@@ -1,6 +1,8 @@
 // ABOUTME: Finds the game's data folder: the data_* folder in the game folder that holds the game's DLL.
 // ABOUTME: Touches neither Godot nor the game, so Tests/Loader.Tests compiles this file directly.
+using System;
 using System.IO;
+using System.Runtime.InteropServices;
 
 namespace MelvorModLoader
 {
@@ -8,12 +10,21 @@ namespace MelvorModLoader
     {
         internal const string GameAssembly = "GamesByMalcs.Melvor2";
 
-        internal static string Locate(string gameFolder)
+        // The Mac game is universal: one data folder per CPU, and .NET refuses the other CPU's game DLL.
+        // Prefer the folder for this process's CPU, else take any folder with the game (one per platform elsewhere).
+        internal static string Locate(string gameFolder, Architecture arch)
         {
-            foreach (string dir in Directory.GetDirectories(gameFolder, "data_*"))
-                if (File.Exists(Path.Combine(dir, GameAssembly + ".dll")))
+            string[] dirs = Directory.GetDirectories(gameFolder, "data_*");
+            string suffix = arch == Architecture.Arm64 ? "_arm64" : "_x86_64";
+            foreach (string dir in dirs)
+                if (dir.EndsWith(suffix, StringComparison.Ordinal) && HasGame(dir))
+                    return dir;
+            foreach (string dir in dirs)
+                if (HasGame(dir))
                     return dir;
             throw new DirectoryNotFoundException($"No {GameAssembly}.dll next to the loader. Install the loader into the game folder.");
         }
+
+        static bool HasGame(string dir) => File.Exists(Path.Combine(dir, GameAssembly + ".dll"));
     }
 }

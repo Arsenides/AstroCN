@@ -2,6 +2,7 @@
 // ABOUTME: Each test builds a real game folder layout in a temp directory.
 using System;
 using System.IO;
+using System.Runtime.InteropServices;
 using MelvorModLoader;
 using Xunit;
 
@@ -28,7 +29,26 @@ namespace MelvorModLoader.Tests
         {
             string expected = DataFolder("data_GamesByMalcs.Melvor2_windows_x86_64", withGameDll: true);
 
-            Assert.Equal(expected, GameDataFolder.Locate(_game));
+            Assert.Equal(expected, GameDataFolder.Locate(_game, Architecture.X64));
+        }
+
+        [Theory]
+        [InlineData(Architecture.Arm64, "data_GamesByMalcs.Melvor2_macos_arm64")]
+        [InlineData(Architecture.X64, "data_GamesByMalcs.Melvor2_macos_x86_64")]
+        public void Picks_the_data_folder_for_the_process_architecture_when_the_game_ships_several(Architecture arch, string expectedName)
+        {
+            DataFolder("data_GamesByMalcs.Melvor2_macos_arm64", withGameDll: true);
+            DataFolder("data_GamesByMalcs.Melvor2_macos_x86_64", withGameDll: true);
+
+            Assert.Equal(Path.Combine(_game, expectedName), GameDataFolder.Locate(_game, arch));
+        }
+
+        [Fact]
+        public void Takes_the_only_game_data_folder_when_none_matches_the_process_architecture()
+        {
+            string expected = DataFolder("data_GamesByMalcs.Melvor2_linuxbsd_x86_64", withGameDll: true);
+
+            Assert.Equal(expected, GameDataFolder.Locate(_game, Architecture.Arm64));
         }
 
         [Fact]
@@ -37,7 +57,7 @@ namespace MelvorModLoader.Tests
             DataFolder("data_MelvorModLoader_windows_x86_64", withGameDll: false);
             string expected = DataFolder("data_GamesByMalcs.Melvor2_windows_x86_64", withGameDll: true);
 
-            Assert.Equal(expected, GameDataFolder.Locate(_game));
+            Assert.Equal(expected, GameDataFolder.Locate(_game, Architecture.X64));
         }
 
         [Fact]
@@ -45,7 +65,7 @@ namespace MelvorModLoader.Tests
         {
             DataFolder("mods", withGameDll: true);
 
-            Assert.Throws<DirectoryNotFoundException>(() => GameDataFolder.Locate(_game));
+            Assert.Throws<DirectoryNotFoundException>(() => GameDataFolder.Locate(_game, Architecture.X64));
         }
 
         [Fact]
@@ -53,7 +73,7 @@ namespace MelvorModLoader.Tests
         {
             DataFolder("data_MelvorModLoader_windows_x86_64", withGameDll: false);
 
-            var e = Assert.Throws<DirectoryNotFoundException>(() => GameDataFolder.Locate(_game));
+            var e = Assert.Throws<DirectoryNotFoundException>(() => GameDataFolder.Locate(_game, Architecture.X64));
             Assert.Equal("No GamesByMalcs.Melvor2.dll next to the loader. Install the loader into the game folder.", e.Message);
         }
     }

@@ -53,7 +53,7 @@ namespace MelvorModLoader
             Log.Open(GameFolder);
             Log.Write($"{Loader.Name} {Version} on .NET {Environment.Version}");
 
-            GameData = GameDataFolder.Locate(GameFolder);
+            GameData = GameDataFolder.Locate(GameFolder, RuntimeInformation.ProcessArchitecture);
             Context = AssemblyLoadContext.GetLoadContext(me)!;
             LookIn(GameData);
             Context.Resolving += OnResolving;
