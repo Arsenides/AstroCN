@@ -1,0 +1,46 @@
+#!/bin/bash
+# ABOUTME: Builds the loader into the Mac game's Melvor2.app, writes override.cfg, then builds every mod under Mods/.
+# ABOUTME: Mac counterpart of Install.cmd; set MI2_GAME_DIR when the game is not in the default Steam folder.
+GAME="${MI2_GAME_DIR:-$HOME/Library/Application Support/Steam/steamapps/common/Melvor Idle 2}"
+APP="$GAME/Melvor2.app"
+if [ ! -d "$APP" ]; then
+  echo "Melvor2.app was not found in \"$GAME\"."
+  echo "Set MI2_GAME_DIR to your game folder and run this again."
+  exit 1
+fi
+# Only this game folder's Melvor2 counts: a game started from another folder does not use these files. comm is the
+# executable's path, so grep doesn't find itself; no -q, so ps isn't cut off mid-listing.
+if ps -axo comm= | grep -xF "$APP/Contents/MacOS/Melvor2" >/dev/null; then
+  echo "Close Melvor Idle 2 first."
+  exit 1
+fi
+if ! command -v dotnet >/dev/null; then
+  echo "The .NET 10 SDK is needed: https://dotnet.microsoft.com/download"
+  exit 1
+fi
+REPO="$(cd "$(dirname "$0")" && pwd)"
+
+echo "Building the loader..."
+# The build picks the loader folder for this Mac's CPU (or GameArch); ask it rather than work the path out twice.
+LOADER="$(dotnet msbuild "$REPO/Loader/Loader.csproj" -getProperty:LoaderOut "-p:GameDir=$GAME")" || { echo "$LOADER"; echo "Loader build failed."; exit 1; }
+if ! dotnet publish "$REPO/Loader/Loader.csproj" -c Release -o "$LOADER" "-p:GameDir=$GAME" -nologo -v:minimal; then
+  echo "Loader build failed."
+  exit 1
+fi
+# createdump (the runtime's crash-dump helper) is never used.
+rm -f "$LOADER/createdump"
+
+printf '[dotnet]\n\nproject/assembly_name="MelvorModLoader"\n' > "$APP/Contents/MacOS/override.cfg"
+mkdir -p "$GAME/mods"
+
+for project in "$REPO"/Mods/*/*.csproj; do
+  mod="$(basename "$(dirname "$project")")"
+  echo "Building $mod..."
+  if ! dotnet build "$project" -c Release "-p:GameDir=$GAME" -nologo -v:minimal; then
+    echo "$mod failed to build."
+    exit 1
+  fi
+done
+
+echo
+echo "Installed. Start the game from Steam; a green \"Astrolabe Loader\" tag shows top-left. F1 (fn+F1 on a Mac keyboard) opens the Mods menu."

@@ -1,0 +1,201 @@
+// ABOUTME: Tests Install.sh and Uninstall.sh by running them against temp folders laid out like a Mac game install.
+// ABOUTME: The full install test borrows the real game's data folders (read-only) and is skipped when the game is absent.
+using System;
+using System.Diagnostics;
+using System.IO;
+using System.Runtime.InteropServices;
+using Xunit;
+
+namespace MelvorModLoader.Tests
+{
+    public sealed class InstallScriptsTests : IDisposable
+    {
+        readonly string _root = Path.Combine(Path.GetTempPath(), "LoaderTests-" + Guid.NewGuid().ToString("N"));
+        readonly string _game;
+        readonly string _resources;
+        readonly string _overrideCfg;
+
+        public InstallScriptsTests()
+        {
+            _game = Path.Combine(_root, "Melvor Idle 2");
+            _resources = Path.Combine(_game, "Melvor2.app", "Contents", "Resources");
+            _overrideCfg = Path.Combine(_game, "Melvor2.app", "Contents", "MacOS", "override.cfg");
+            Directory.CreateDirectory(_resources);
+            Directory.CreateDirectory(Path.GetDirectoryName(_overrideCfg)!);
+        }
+
+        public void Dispose() => Directory.Delete(_root, recursive: true);
+
+        [MacFact]
+        public void Uninstall_removes_override_cfg_and_every_loader_folder_and_keeps_the_mods()
+        {
+            File.WriteAllText(_overrideCfg, "[dotnet]\n\nproject/assembly_name=\"MelvorModLoader\"\n");
+            Directory.CreateDirectory(Path.Combine(_resources, "data_MelvorModLoader_macos_arm64"));
+            Directory.CreateDirectory(Path.Combine(_resources, "data_MelvorModLoader_macos_x86_64"));
+            string mod = Path.Combine(_game, "mods", "Anchor", "Anchor.dll");
+            Directory.CreateDirectory(Path.GetDirectoryName(mod)!);
+            File.WriteAllText(mod, "");
+
+            (int exitCode, string output) = Run("Uninstall.sh");
+
+            Assert.True(exitCode == 0, output);
+            Assert.False(File.Exists(_overrideCfg));
+            Assert.False(Directory.Exists(Path.Combine(_resources, "data_MelvorModLoader_macos_arm64")));
+            Assert.False(Directory.Exists(Path.Combine(_resources, "data_MelvorModLoader_macos_x86_64")));
+            Assert.True(File.Exists(mod));
+            Assert.Contains("Loader removed", output);
+        }
+
+        [MacFact]
+        public void Uninstall_stops_when_the_game_folder_has_no_melvor2_app()
+        {
+            Directory.Delete(Path.Combine(_game, "Melvor2.app"), recursive: true);
+
+            (int exitCode, string output) = Run("Uninstall.sh");
+
+            Assert.NotEqual(0, exitCode);
+            Assert.Contains("Melvor2.app was not found in \"" + _game + "\"", output);
+            Assert.DoesNotContain("Loader removed", output);
+        }
+
+        [MacFact]
+        public void Install_stops_when_the_game_folder_has_no_melvor2_app()
+        {
+            Directory.Delete(Path.Combine(_game, "Melvor2.app"), recursive: true);
+
+            (int exitCode, string output) = Run("Install.sh");
+
+            Assert.NotEqual(0, exitCode);
+            Assert.Contains("Melvor2.app was not found in \"" + _game + "\"", output);
+            Assert.Contains("MI2_GAME_DIR", output);
+            Assert.False(Directory.Exists(Path.Combine(_game, "mods")));
+        }
+
+        [MacFact]
+        public void Install_stops_while_the_game_is_running()
+        {
+            using Process game = StartFakeGame(Path.Combine(_game, "Melvor2.app", "Contents", "MacOS", "Melvor2"));
+            try
+            {
+                (int exitCode, string output) = Run("Install.sh");
+
+                Assert.NotEqual(0, exitCode);
+                Assert.Contains("Close Melvor Idle 2 first.", output);
+                Assert.False(Directory.Exists(Path.Combine(_game, "mods")));
+            }
+            finally
+            {
+                game.Kill();
+                game.WaitForExit();
+            }
+        }
+
+        [MacFact]
+        public void Install_is_not_stopped_by_a_game_running_from_another_folder()
+        {
+            using Process game = StartFakeGame(Path.Combine(_root, "Other", "Melvor2.app", "Contents", "MacOS", "Melvor2"));
+            try
+            {
+                // Without dotnet the script stops at the next check, so getting that far shows it went past this one.
+                (int exitCode, string output) = Run("Install.sh", path: "/usr/bin:/bin");
+
+                Assert.NotEqual(0, exitCode);
+                Assert.DoesNotContain("Close Melvor Idle 2 first.", output);
+                Assert.Contains("The .NET 10 SDK is needed", output);
+            }
+            finally
+            {
+                game.Kill();
+                game.WaitForExit();
+            }
+        }
+
+        // A long-running process at the given path, as the game's is. A link, since macOS kills a copied system binary.
+        static Process StartFakeGame(string melvor2)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(melvor2)!);
+            File.CreateSymbolicLink(melvor2, "/bin/sleep");
+            return Process.Start(melvor2, "60");
+        }
+
+        [MacFact]
+        public void Install_stops_when_dotnet_is_not_installed()
+        {
+            (int exitCode, string output) = Run("Install.sh", path: "/usr/bin:/bin");
+
+            Assert.NotEqual(0, exitCode);
+            Assert.Contains("The .NET 10 SDK is needed: https://dotnet.microsoft.com/download", output);
+            Assert.False(Directory.Exists(Path.Combine(_game, "mods")));
+        }
+
+        [MacGameFact]
+        public void Install_puts_the_loader_override_cfg_and_every_mod_in_the_game()
+        {
+            // The game's data folders are linked, not copied: the build only reads them.
+            foreach (string data in Directory.GetDirectories(MacGameFactAttribute.Resources, "data_GamesByMalcs.Melvor2_macos_*"))
+                Directory.CreateSymbolicLink(Path.Combine(_resources, Path.GetFileName(data)), data);
+            string arch = RuntimeInformation.OSArchitecture == Architecture.Arm64 ? "arm64" : "x86_64";
+            string loader = Path.Combine(_resources, "data_MelvorModLoader_macos_" + arch);
+
+            (int exitCode, string output) = Run("Install.sh");
+
+            Assert.True(exitCode == 0, output);
+            Assert.True(File.Exists(Path.Combine(loader, "MelvorModLoader.dll")), output);
+            Assert.False(File.Exists(Path.Combine(loader, "createdump")));
+            Assert.Equal("[dotnet]\n\nproject/assembly_name=\"MelvorModLoader\"\n", File.ReadAllText(_overrideCfg));
+            foreach (string project in Directory.GetFiles(Path.Combine(RepoRoot(), "Mods"), "*.csproj", SearchOption.AllDirectories))
+            {
+                string mod = Path.GetFileNameWithoutExtension(project);
+                Assert.True(File.Exists(Path.Combine(_game, "mods", mod, mod + ".dll")), mod + " was not built:\n" + output);
+            }
+            Assert.Contains("Installed.", output);
+        }
+
+        (int ExitCode, string Output) Run(string script) => Run(script, Environment.GetEnvironmentVariable("PATH")!);
+
+        // Runs a repo script with MI2_GAME_DIR set to the temp game folder and the given PATH.
+        (int ExitCode, string Output) Run(string script, string path)
+        {
+            var psi = new ProcessStartInfo("/bin/bash") { RedirectStandardOutput = true, RedirectStandardError = true, RedirectStandardInput = true };
+            psi.ArgumentList.Add(Path.Combine(RepoRoot(), script));
+            psi.Environment["MI2_GAME_DIR"] = _game;
+            psi.Environment["PATH"] = path;
+            using Process run = Process.Start(psi)!;
+            run.StandardInput.Close();
+            var errors = run.StandardError.ReadToEndAsync();
+            string output = run.StandardOutput.ReadToEnd();
+            run.WaitForExit();
+            return (run.ExitCode, output + errors.Result);
+        }
+
+        static string RepoRoot()
+        {
+            string dir = AppContext.BaseDirectory;
+            while (!File.Exists(Path.Combine(dir, "global.json")))
+                dir = Path.GetDirectoryName(dir) ?? throw new DirectoryNotFoundException("No global.json above " + AppContext.BaseDirectory);
+            return dir;
+        }
+    }
+
+    // The scripts are bash for the Mac game; on other systems these tests report as skipped.
+    public sealed class MacFactAttribute : FactAttribute
+    {
+        public MacFactAttribute()
+        {
+            if (!RuntimeInformation.IsOSPlatform(OSPlatform.OSX)) Skip = "Install.sh and Uninstall.sh are for the Mac game.";
+        }
+    }
+
+    // Needs the Mac game in its default Steam folder, whose DLLs the loader and mods compile against; skipped without it.
+    public sealed class MacGameFactAttribute : FactAttribute
+    {
+        public static readonly string Resources = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+            "Library", "Application Support", "Steam", "steamapps", "common", "Melvor Idle 2", "Melvor2.app", "Contents", "Resources");
+
+        public MacGameFactAttribute()
+        {
+            if (!RuntimeInformation.IsOSPlatform(OSPlatform.OSX)) Skip = "Install.sh is for the Mac game.";
+            else if (!Directory.Exists(Resources)) Skip = "Melvor Idle 2 is not installed in the default Steam folder.";
+        }
+    }
+}
