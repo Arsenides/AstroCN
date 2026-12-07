@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- ABOUTME: Unit tests for the loader's Godot-free logic; runs with dotnet test without the game installed. -->
+  <!-- ABOUTME: Does not reference Loader.csproj (it needs the game's DLLs); compiles only the Godot-free source files. -->
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.5" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Only files that touch neither Godot nor the game belong here. -->
+    <Compile Include="..\..\Loader\GameDataFolder.cs" Link="Loader\GameDataFolder.cs" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,40 @@
+# Tests
+
+## Loader.Tests: logic that does not need the game
+
+```
+dotnet test Tests/Loader.Tests
+```
+
+Runs on Windows, Linux and macOS with only the .NET 10 SDK. The game does not
+need to be installed.
+
+`Loader.csproj` compiles against the game's `GodotSharp.dll` and
+`GamesByMalcs.Melvor2.dll`, so the test project does not reference it. Instead,
+logic that touches neither Godot nor the game lives in its own file under
+`Loader/`, and `Loader.Tests.csproj` compiles that file directly with
+`<Compile Include>`. To test more loader logic, move it into such a file and
+add the file to the test project.
+
+The tests use real files in a temp folder, not mocks. For example,
+`GameDataFolderTests` lays out a game folder with `data_*` folders and checks
+which one the loader picks.
+
+## Launching the game: manual checklist
+
+The rest of the loader (starting Godot, loading mods, the Mods menu) only runs
+inside the game, so a real launch is how it gets checked. Before a release,
+on each platform you changed:
+
+1. Install the loader into the game folder (`Install.cmd` on Windows).
+2. Start the game from Steam.
+3. Open `AstrolabeLoader.log`, which is written next to the loader's data
+   folder: the game folder on Windows and Linux,
+   `Melvor2.app/Contents/Resources/` on Mac. Check that:
+   - it has `Game started from` followed by the game's data folder for this
+     platform and CPU (for example `..._windows_x86_64`, or `..._macos_arm64`
+     on Apple Silicon);
+   - it has no `Could not start`.
+4. In the game, check the green "Astrolabe Loader" tag top-left, then press F1
+   (fn+F1 on a Mac keyboard) and check that the Mods menu opens and lists the
+   installed mods.
