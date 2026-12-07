@@ -44,6 +44,15 @@ namespace MelvorModLoader.Tests
         }
 
         [Fact]
+        public void Skips_the_process_architecture_folder_when_it_lacks_the_game_dll()
+        {
+            DataFolder("data_MelvorModLoader_macos_arm64", withGameDll: false);
+            string expected = DataFolder("data_GamesByMalcs.Melvor2_macos_x86_64", withGameDll: true);
+
+            Assert.Equal(expected, GameDataFolder.Locate(_game, Architecture.Arm64));
+        }
+
+        [Fact]
         public void Takes_the_only_game_data_folder_when_none_matches_the_process_architecture()
         {
             string expected = DataFolder("data_GamesByMalcs.Melvor2_linuxbsd_x86_64", withGameDll: true);

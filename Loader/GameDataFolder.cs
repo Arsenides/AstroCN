@@ -12,6 +12,7 @@ namespace MelvorModLoader
 
         // The Mac game is universal: one data folder per CPU, and .NET refuses the other CPU's game DLL.
         // Prefer the folder for this process's CPU, else take any folder with the game (one per platform elsewhere).
+        // The game ships only arm64 and x86_64 builds, so any CPU other than Arm64 looks for _x86_64.
         internal static string Locate(string gameFolder, Architecture arch)
         {
             string[] dirs = Directory.GetDirectories(gameFolder, "data_*");
