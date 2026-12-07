@@ -1,10 +1,12 @@
 // ABOUTME: Tests the Mac scripts (Install.sh, Uninstall.sh, Package.sh, Install-Release.sh) against temp game folders.
 // ABOUTME: Tests that build borrow the real game's data folders (read-only) and are skipped when the game is absent.
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
+using System.Text.Json;
 using System.Xml.Linq;
 using Xunit;
 
@@ -16,6 +18,8 @@ namespace MelvorModLoader.Tests
         readonly string _game;
         // What the scripts get as MI2_GAME_DIR: the temp game folder unless a test spells it another way.
         string _mi2GameDir;
+        // What Install-Release.sh gets as ASTROLABE_RELEASE_API: unset (GitHub) unless a test points it at a release file.
+        string? _releaseApi;
         readonly string _resources;
         readonly string _overrideCfg;
 
@@ -284,18 +288,115 @@ namespace MelvorModLoader.Tests
             Assert.False(Directory.Exists(Path.Combine(_game, "mods")));
         }
 
-        // A small zip laid out like a release zip, optionally marked as downloaded the way a browser marks it.
-        string ReleaseZip(bool markDownloaded)
+        [MacFact]
+        public void Install_release_installs_the_latest_releases_mac_all_zip_by_default()
         {
-            string stage = Path.Combine(_root, "stage");
+            _releaseApi = LatestRelease(ReleaseZip("AstrolabeAll-Mac-9.9.9.zip", withMods: true, markDownloaded: false),
+                ReleaseZip("AstrolabeLoader-Mac-9.9.9.zip", withMods: false, markDownloaded: false));
+
+            (int exitCode, string output) = RunPiped("Install-Release.sh");
+
+            Assert.True(exitCode == 0, output);
+            Assert.Contains("AstrolabeAll-Mac-9.9.9.zip", output);
+            Assert.True(File.Exists(Path.Combine(_game, "mods", "Course", "Course.dll")));
+        }
+
+        [MacFact]
+        public void Install_release_with_loader_only_installs_the_mac_loader_zip()
+        {
+            _releaseApi = LatestRelease(ReleaseZip("AstrolabeAll-Mac-9.9.9.zip", withMods: true, markDownloaded: false),
+                ReleaseZip("AstrolabeLoader-Mac-9.9.9.zip", withMods: false, markDownloaded: false));
+
+            (int exitCode, string output) = RunPiped("Install-Release.sh", "--loader-only");
+
+            Assert.True(exitCode == 0, output);
+            Assert.True(File.Exists(Path.Combine(_resources, "data_MelvorModLoader_macos_arm64", "MelvorModLoader.dll")));
+            Assert.False(Directory.Exists(Path.Combine(_game, "mods", "Course")));
+        }
+
+        [MacFact]
+        public void Install_release_says_so_when_the_latest_release_has_no_mac_zip()
+        {
+            _releaseApi = LatestRelease();
+
+            (int exitCode, string output) = RunPiped("Install-Release.sh");
+
+            Assert.NotEqual(0, exitCode);
+            Assert.Contains("The latest release has no AstrolabeAll-Mac zip yet.", output);
+            Assert.False(Directory.Exists(Path.Combine(_game, "mods")));
+        }
+
+        [MacFact]
+        public void Install_release_stops_on_an_option_it_does_not_know()
+        {
+            (int exitCode, string output) = RunPiped("Install-Release.sh", "--loaderonly");
+
+            Assert.NotEqual(0, exitCode);
+            Assert.Contains("Unknown option --loaderonly", output);
+            Assert.False(Directory.Exists(Path.Combine(_game, "mods")));
+        }
+
+        [MacFact]
+        public void Install_release_installs_a_downloaded_zip_given_by_its_path_without_the_downloaded_mark()
+        {
+            string zip = ReleaseZip("AstrolabeCourse-9.9.9.zip", withMods: true, markDownloaded: true);
+
+            (int exitCode, string output) = RunPiped("Install-Release.sh", zip);
+
+            Assert.True(exitCode == 0, output);
+            string dll = Path.Combine(_game, "mods", "Course", "Course.dll");
+            Assert.Equal("course", File.ReadAllText(dll));
+            Assert.False(HasDownloadedMark(dll), "the installed mod carries com.apple.quarantine");
+        }
+
+        [MacFact]
+        public void Install_release_stops_while_the_game_is_running_when_mi2_game_dir_ends_in_a_slash()
+        {
+            _mi2GameDir = _game + "/";
+            using Process game = StartFakeGame(Path.Combine(_game, "Melvor2.app", "Contents", "MacOS", "Melvor2"));
+            try
+            {
+                (int exitCode, string output) = RunPiped("Install-Release.sh", "file://" + ReleaseZip(markDownloaded: false));
+
+                Assert.NotEqual(0, exitCode);
+                Assert.Contains("Close Melvor Idle 2 first.", output);
+            }
+            finally
+            {
+                game.Kill();
+                game.WaitForExit();
+            }
+        }
+
+        // A file:// URL to a latest-release reply in GitHub's format, listing the Windows and Linux zips and the given
+        // Mac zips. The Windows and Linux zips don't exist, so installing one of them fails the test.
+        string LatestRelease(params string[] macZips)
+        {
+            var assets = new[] { "AstrolabeAll-9.9.9.zip", "AstrolabeAll-Linux-9.9.9.zip", "AstrolabeLoader-9.9.9.zip" }
+                .Select(name => Path.Combine(_root, "elsewhere", name)).Concat(macZips)
+                .Select(zip => new Dictionary<string, string> { ["name"] = Path.GetFileName(zip), ["browser_download_url"] = "file://" + zip });
+            string release = Path.Combine(_root, "latest.json");
+            File.WriteAllText(release, JsonSerializer.Serialize(new { tag_name = "v9.9.9", assets }, new JsonSerializerOptions { WriteIndented = true }));
+            return "file://" + release;
+        }
+
+        string ReleaseZip(bool markDownloaded) => ReleaseZip("AstrolabeAll-Mac-9.9.9.zip", withMods: true, markDownloaded);
+
+        // A small zip laid out like a release zip, optionally marked as downloaded the way a browser marks it.
+        string ReleaseZip(string name, bool withMods, bool markDownloaded)
+        {
+            string stage = Path.Combine(_root, "stage-" + name);
             string loader = Path.Combine(stage, "Melvor2.app", "Contents", "Resources", "data_MelvorModLoader_macos_arm64");
             Directory.CreateDirectory(loader);
             File.WriteAllText(Path.Combine(loader, "MelvorModLoader.dll"), "loader");
             Directory.CreateDirectory(Path.Combine(stage, "Melvor2.app", "Contents", "MacOS"));
             File.WriteAllText(Path.Combine(stage, "Melvor2.app", "Contents", "MacOS", "override.cfg"), "[dotnet]\n");
-            Directory.CreateDirectory(Path.Combine(stage, "mods", "Course"));
-            File.WriteAllText(Path.Combine(stage, "mods", "Course", "Course.dll"), "course");
-            string zip = Path.Combine(_root, "AstrolabeAll-Mac-9.9.9.zip");
+            if (withMods)
+            {
+                Directory.CreateDirectory(Path.Combine(stage, "mods", "Course"));
+                File.WriteAllText(Path.Combine(stage, "mods", "Course", "Course.dll"), "course");
+            }
+            string zip = Path.Combine(_root, name);
             Tool("/usr/bin/ditto", "-c", "-k", stage, zip);
             if (markDownloaded) Tool("/usr/bin/xattr", "-w", "com.apple.quarantine", "0083;00000000;Safari;", zip);
             return zip;
@@ -317,21 +418,9 @@ namespace MelvorModLoader.Tests
         }
 
         // Runs a script the way its one-line install does: piped into bash, with the arguments after "bash -s --".
-        (int ExitCode, string Output) RunPiped(string script, params string[] args)
-        {
-            var psi = new ProcessStartInfo("/bin/bash") { RedirectStandardOutput = true, RedirectStandardError = true, RedirectStandardInput = true };
-            psi.ArgumentList.Add("-s");
-            psi.ArgumentList.Add("--");
-            foreach (string arg in args) psi.ArgumentList.Add(arg);
-            psi.Environment["MI2_GAME_DIR"] = _game;
-            using Process run = Process.Start(psi)!;
-            run.StandardInput.Write(File.ReadAllText(Path.Combine(Repo.Root(), script)));
-            run.StandardInput.Close();
-            var errors = run.StandardError.ReadToEndAsync();
-            string output = run.StandardOutput.ReadToEnd();
-            run.WaitForExit();
-            return (run.ExitCode, output + errors.Result);
-        }
+        (int ExitCode, string Output) RunPiped(string script, params string[] args) =>
+            Bash(new[] { "-s", "--" }.Concat(args), Environment.GetEnvironmentVariable("PATH")!,
+                stdin: File.ReadAllText(Path.Combine(Repo.Root(), script)));
 
         [MacGameFact]
         public void Package_makes_mac_loader_and_all_zips_that_unpack_into_a_working_install()
@@ -420,15 +509,21 @@ namespace MelvorModLoader.Tests
 
         (int ExitCode, string Output) Run(string script, string path) => Run(script, path, Repo.Root());
 
-        // Runs a script from the given repo with MI2_GAME_DIR set to the temp game folder and the given PATH.
-        (int ExitCode, string Output) Run(string script, string path, string repo, params string[] args)
+        // Runs a script from the given repo with the given PATH.
+        (int ExitCode, string Output) Run(string script, string path, string repo, params string[] args) =>
+            Bash(new[] { Path.Combine(repo, script) }.Concat(args), path, stdin: "");
+
+        // Runs bash with MI2_GAME_DIR and ASTROLABE_RELEASE_API as the test set them, and the given PATH and stdin.
+        (int ExitCode, string Output) Bash(IEnumerable<string> args, string path, string stdin)
         {
             var psi = new ProcessStartInfo("/bin/bash") { RedirectStandardOutput = true, RedirectStandardError = true, RedirectStandardInput = true };
-            psi.ArgumentList.Add(Path.Combine(repo, script));
             foreach (string arg in args) psi.ArgumentList.Add(arg);
             psi.Environment["MI2_GAME_DIR"] = _mi2GameDir;
+            if (_releaseApi == null) psi.Environment.Remove("ASTROLABE_RELEASE_API");
+            else psi.Environment["ASTROLABE_RELEASE_API"] = _releaseApi;
             psi.Environment["PATH"] = path;
             using Process run = Process.Start(psi)!;
+            run.StandardInput.Write(stdin);
             run.StandardInput.Close();
             var errors = run.StandardError.ReadToEndAsync();
             string output = run.StandardOutput.ReadToEnd();
