@@ -41,7 +41,7 @@ namespace MelvorModLoader.Tests
         }
 
         [Fact]
-        public void Ignores_folders_not_named_data_()
+        public void Ignores_folders_without_the_data_prefix()
         {
             DataFolder("mods", withGameDll: true);
 

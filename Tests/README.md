@@ -26,7 +26,16 @@ The rest of the loader (starting Godot, loading mods, the Mods menu) only runs
 inside the game, so a real launch is how it gets checked. Before a release,
 on each platform you changed:
 
-1. Install the loader into the game folder (`Install.cmd` on Windows).
+1. Install the loader into the game folder: `Install.cmd` on Windows, the
+   Linux zip from `Package.cmd` on Linux. On Mac, with `APP` set to the
+   path of `Melvor2.app`, publish into the bundle and write `override.cfg`
+   in `Contents/MacOS/` (the same three lines `Install.cmd` writes):
+   ```
+   dotnet publish Loader/Loader.csproj -c Release -r osx-arm64 \
+     "-p:GameDir=$APP" \
+     "-p:GameData=$APP/Contents/Resources/data_GamesByMalcs.Melvor2_macos_arm64" \
+     -o "$APP/Contents/Resources/data_MelvorModLoader_macos_arm64"
+   ```
 2. Start the game from Steam.
 3. Open `AstrolabeLoader.log`, which is written next to the loader's data
    folder: the game folder on Windows and Linux,
