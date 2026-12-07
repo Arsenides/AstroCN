@@ -1,10 +1,11 @@
-// ABOUTME: Tests the Mac scripts (Install.sh, Uninstall.sh) by running them against temp folders laid out like a game install.
+// ABOUTME: Tests the Mac scripts (Install.sh, Uninstall.sh, Package.sh) by running them against temp folders laid out like a game install.
 // ABOUTME: Tests that build borrow the real game's data folders (read-only) and are skipped when the game is absent.
 using System;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
+using System.Xml.Linq;
 using Xunit;
 
 namespace MelvorModLoader.Tests
@@ -194,6 +195,57 @@ namespace MelvorModLoader.Tests
             Assert.False(Directory.Exists(Path.Combine(_game, "mods", "ActionQueue")));
         }
 
+        [MacGameFact]
+        public void Package_makes_mac_loader_and_all_zips_that_unpack_into_a_working_install()
+        {
+            LinkGameData();
+            string dist = Path.Combine(_root, "dist");
+            string version = XDocument.Load(Path.Combine(Repo.Root(), "Loader", "Loader.csproj")).Descendants("Version").First().Value;
+
+            (int exitCode, string output) = Run("Package.sh", Environment.GetEnvironmentVariable("PATH")!, Repo.Root(), dist);
+
+            Assert.True(exitCode == 0, output);
+            Assert.Equal(new[] { $"AstrolabeAll-Mac-{version}.zip", $"AstrolabeLoader-Mac-{version}.zip" },
+                Directory.GetFiles(dist, "*.zip").Select(Path.GetFileName).Order());
+
+            string loaderOnly = UnpackIntoAGame(Path.Combine(dist, $"AstrolabeLoader-Mac-{version}.zip"), "loader-only");
+            AssertLoaderInstalled(loaderOnly);
+            Assert.Empty(Directory.GetFileSystemEntries(Path.Combine(loaderOnly, "mods")));
+
+            string all = UnpackIntoAGame(Path.Combine(dist, $"AstrolabeAll-Mac-{version}.zip"), "all");
+            AssertLoaderInstalled(all);
+            foreach (string project in Directory.GetFiles(Path.Combine(Repo.Root(), "Mods"), "*.csproj", SearchOption.AllDirectories))
+            {
+                string mod = Path.GetFileNameWithoutExtension(project);
+                Assert.True(File.Exists(Path.Combine(all, "mods", mod, mod + ".dll")), mod + " is not in the All zip");
+                Assert.True(File.Exists(Path.Combine(all, "mods", mod, "README.md")), mod + "'s README is not in the All zip");
+            }
+        }
+
+        // A game folder with a stand-in game in Melvor2.app, and the zip unpacked over it the way its README says.
+        string UnpackIntoAGame(string zip, string name)
+        {
+            string game = Path.Combine(_root, name);
+            string executable = Path.Combine(game, "Melvor2.app", "Contents", "MacOS", "Melvor2");
+            Directory.CreateDirectory(Path.GetDirectoryName(executable)!);
+            File.WriteAllText(executable, "the game");
+            var ditto = Process.Start("/usr/bin/ditto", new[] { "-x", "-k", zip, game })!;
+            ditto.WaitForExit();
+            Assert.Equal(0, ditto.ExitCode);
+            Assert.Equal("the game", File.ReadAllText(executable));
+            return game;
+        }
+
+        static void AssertLoaderInstalled(string game)
+        {
+            string loader = Path.Combine(game, "Melvor2.app", "Contents", "Resources", "data_MelvorModLoader_macos_arm64");
+            Assert.True(File.Exists(Path.Combine(loader, "MelvorModLoader.dll")));
+            Assert.False(File.Exists(Path.Combine(loader, "createdump")));
+            Assert.Equal("[dotnet]\n\nproject/assembly_name=\"MelvorModLoader\"\n",
+                File.ReadAllText(Path.Combine(game, "Melvor2.app", "Contents", "MacOS", "override.cfg")));
+            Assert.True(File.Exists(Path.Combine(game, "Astrolabe Loader README.txt")));
+        }
+
         // The game's data folders are linked, not copied: the build only reads them.
         void LinkGameData()
         {
@@ -226,10 +278,11 @@ namespace MelvorModLoader.Tests
         (int ExitCode, string Output) Run(string script, string path) => Run(script, path, Repo.Root());
 
         // Runs a script from the given repo with MI2_GAME_DIR set to the temp game folder and the given PATH.
-        (int ExitCode, string Output) Run(string script, string path, string repo)
+        (int ExitCode, string Output) Run(string script, string path, string repo, params string[] args)
         {
             var psi = new ProcessStartInfo("/bin/bash") { RedirectStandardOutput = true, RedirectStandardError = true, RedirectStandardInput = true };
             psi.ArgumentList.Add(Path.Combine(repo, script));
+            foreach (string arg in args) psi.ArgumentList.Add(arg);
             psi.Environment["MI2_GAME_DIR"] = _mi2GameDir;
             psi.Environment["PATH"] = path;
             using Process run = Process.Start(psi)!;

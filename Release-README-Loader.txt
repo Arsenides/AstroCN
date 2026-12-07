@@ -5,6 +5,7 @@ WHICH ZIP
 - Windows: AstrolabeLoader-<version>.zip (or AstrolabeAll-<version>.zip for everything).
 - Linux and Steam Deck, native game: the -Linux- zips.
 - Linux or Steam Deck with the game running through Proton (Properties > Compatibility): the Windows zips.
+- Mac with Apple Silicon (M1 or later): the -Mac- zips.
 The mod zips are the same on every system.
 
 INSTALL
@@ -15,6 +16,17 @@ INSTALL
 3. Start the game. A green "Astrolabe Loader" tag shows in the top-left corner; F1 opens the Mods menu.
    On the Deck the mods work in Game Mode too; F1 and the other keys need a keyboard or Steam Input bindings.
 
+INSTALL ON MAC
+Finder cannot add files into the game's Melvor2.app, so unpack the zip with Terminal instead:
+1. Close the game.
+2. In Terminal, run this, with the zip's real path in place of the one shown:
+   ditto -x -k ~/Downloads/AstrolabeLoader-Mac-<version>.zip ~/Library/Application\ Support/Steam/steamapps/common/Melvor\ Idle\ 2
+   If the game is in another Steam library, use that folder: the one holding Melvor2.app.
+3. Start the game. A green "Astrolabe Loader" tag shows in the top-left corner; F1 (fn+F1 on most Mac keyboards)
+   opens the Mods menu.
+Do not double-click the zip and drag the "Melvor2.app" it unpacks onto the game: choosing Replace swaps out the whole game.
+Mod zips and updates go in with the same command.
+
 MODS
 Each mod zip extracts into the game folder the same way and lands in "mods/<ModName>/".
 Astrolabe mods also run on Melvor Mod Loader, and Melvor Mod Loader mods run here. Install one loader, not both:
@@ -23,6 +35,8 @@ both use the same "data_MelvorModLoader_..." folder so mods made for either load
 UNINSTALL
 Delete "override.cfg" and the folder "data_MelvorModLoader_windows_x86_64"
 (on Linux, "data_MelvorModLoader_linuxbsd_x86_64"). The game then runs untouched. Your "mods" folder can stay.
+On Mac both are inside the game: right-click Melvor2.app > Show Package Contents, then delete
+"Contents/MacOS/override.cfg" and "Contents/Resources/data_MelvorModLoader_macos_arm64".
 
 THE MODS MENU (F1)
 - Each mod's version and whether it is working. Hover a status for details.
