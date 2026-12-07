@@ -15,6 +15,7 @@
 
     <!-- Godot starts .NET from the data folder named after the assembly, so that folder needs its own runtime.
          Same runtime version as the game. Package.cmd also publishes it with -r linux-x64 for the Linux game. -->
+    <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == ''">$(GameRuntime)</RuntimeIdentifier>
     <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == ''">win-x64</RuntimeIdentifier>
     <SelfContained>true</SelfContained>
     <RuntimeFrameworkVersion>10.0.15</RuntimeFrameworkVersion>

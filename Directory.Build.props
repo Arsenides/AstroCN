@@ -1,7 +1,10 @@
 <Project>
-  <!-- Where Melvor Idle 2 is installed. Override with the MI2_GAME_DIR environment variable. -->
+  <!-- Where Melvor Idle 2 is installed (on Mac, the folder holding Melvor2.app). Override with the MI2_GAME_DIR
+       environment variable. -->
+
   <PropertyGroup>
     <GameDir Condition="'$(GameDir)' == '' And '$(MI2_GAME_DIR)' != ''">$(MI2_GAME_DIR)</GameDir>
+    <GameDir Condition="'$(GameDir)' == '' And Exists('$(HOME)/Library/Application Support/Steam/steamapps/common/Melvor Idle 2/Melvor2.app')">$(HOME)/Library/Application Support/Steam/steamapps/common/Melvor Idle 2</GameDir>
     <GameDir Condition="'$(GameDir)' == ''">F:\SteamLibrary\steamapps\common\Melvor Idle 2</GameDir>
     <GameData>$(GameDir)\data_GamesByMalcs.Melvor2_windows_x86_64</GameData>
     <LoaderOut>$(GameDir)\data_MelvorModLoader_windows_x86_64</LoaderOut>
@@ -11,5 +14,15 @@
     <ImplicitUsings>disable</ImplicitUsings>
     <DebugType>none</DebugType>
     <Authors>Elocrypt</Authors>
+  </PropertyGroup>
+  <!-- Mac: the game folder holds Melvor2.app, which has one set of data folders per CPU. GameArch picks the set
+       (arm64 or x86_64; this Mac's CPU unless set) and the loader's runtime. -->
+  <PropertyGroup Condition="Exists('$(GameDir)/Melvor2.app')">
+    <GameArch Condition="'$(GameArch)' == '' And '$([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture)' == 'Arm64'">arm64</GameArch>
+    <GameArch Condition="'$(GameArch)' == ''">x86_64</GameArch>
+    <GameData>$(GameDir)/Melvor2.app/Contents/Resources/data_GamesByMalcs.Melvor2_macos_$(GameArch)</GameData>
+    <LoaderOut>$(GameDir)/Melvor2.app/Contents/Resources/data_MelvorModLoader_macos_$(GameArch)</LoaderOut>
+    <GameRuntime Condition="'$(GameArch)' == 'arm64'">osx-arm64</GameRuntime>
+    <GameRuntime Condition="'$(GameArch)' == 'x86_64'">osx-x64</GameRuntime>
   </PropertyGroup>
 </Project>
