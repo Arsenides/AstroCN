@@ -38,6 +38,12 @@ rm -f "$LOADER/createdump"
 printf '[dotnet]\n\nproject/assembly_name="MelvorModLoader"\n' > "$APP/Contents/MacOS/override.cfg"
 mkdir -p "$GAME/mods"
 
+# Action Queue was renamed to Course in 0.6; a newer source zip unpacked over an older one still has its source, which
+# would be built and loaded next to Course. No Mac game ever had its DLLs, so unlike Install.cmd there are none to drop.
+if [ -f "$REPO/Mods/ActionQueue/ActionQueue.csproj" ]; then rm -rf "$REPO/Mods/ActionQueue"; fi
+
+# No mods means no builds, not one for the unmatched pattern.
+shopt -s nullglob
 for project in "$REPO"/Mods/*/*.csproj; do
   mod="$(basename "$(dirname "$project")")"
   echo "Building $mod..."

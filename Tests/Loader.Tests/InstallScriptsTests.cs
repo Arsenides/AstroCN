@@ -3,6 +3,7 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Runtime.InteropServices;
 using Xunit;
 
@@ -135,9 +136,7 @@ namespace MelvorModLoader.Tests
         [MacGameFact]
         public void Install_puts_the_loader_override_cfg_and_every_mod_in_the_game()
         {
-            // The game's data folders are linked, not copied: the build only reads them.
-            foreach (string data in Directory.GetDirectories(MacGameFactAttribute.Resources, "data_GamesByMalcs.Melvor2_macos_*"))
-                Directory.CreateSymbolicLink(Path.Combine(_resources, Path.GetFileName(data)), data);
+            LinkGameData();
             string arch = RuntimeInformation.OSArchitecture == Architecture.Arm64 ? "arm64" : "x86_64";
             string loader = Path.Combine(_resources, "data_MelvorModLoader_macos_" + arch);
 
@@ -155,13 +154,60 @@ namespace MelvorModLoader.Tests
             Assert.Contains("Installed.", output);
         }
 
+        [MacGameFact]
+        public void Install_drops_a_leftover_action_queue_source_folder_instead_of_building_it()
+        {
+            // Action Queue was renamed to Course in 0.6; a newer source zip unpacked over an older one still has it.
+            LinkGameData();
+            string repo = CopyRepoWithoutMods();
+            string actionQueue = Path.Combine(repo, "Mods", "ActionQueue");
+            Directory.CreateDirectory(actionQueue);
+            File.WriteAllText(Path.Combine(actionQueue, "ActionQueue.csproj"), "<Project Sdk=\"Microsoft.NET.Sdk\" />");
+            File.WriteAllText(Path.Combine(actionQueue, "Broken.cs"), "this does not compile");
+
+            (int exitCode, string output) = Run("Install.sh", Environment.GetEnvironmentVariable("PATH")!, repo);
+
+            Assert.True(exitCode == 0, output);
+            Assert.False(Directory.Exists(actionQueue));
+            Assert.False(Directory.Exists(Path.Combine(_game, "mods", "ActionQueue")));
+        }
+
+        // The game's data folders are linked, not copied: the build only reads them.
+        void LinkGameData()
+        {
+            foreach (string data in Directory.GetDirectories(MacGameFactAttribute.Resources, "data_GamesByMalcs.Melvor2_macos_*"))
+                Directory.CreateSymbolicLink(Path.Combine(_resources, Path.GetFileName(data)), data);
+        }
+
+        // A repo with Install.sh and what the loader build needs, and no mods, so a test can change Mods/ freely.
+        string CopyRepoWithoutMods()
+        {
+            string repo = Path.Combine(_root, "repo");
+            foreach (string file in new[] { "Install.sh", "global.json", "Directory.Build.props", Path.Combine("Mods", "Directory.Build.props") })
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(repo, file))!);
+                File.Copy(Path.Combine(RepoRoot(), file), Path.Combine(repo, file));
+            }
+            foreach (string dir in new[] { "Loader", "Kit" })
+                foreach (string file in Directory.GetFiles(Path.Combine(RepoRoot(), dir), "*", SearchOption.AllDirectories))
+                {
+                    string relative = Path.GetRelativePath(RepoRoot(), file);
+                    if (relative.Split(Path.DirectorySeparatorChar) is var parts && (parts.Contains("bin") || parts.Contains("obj"))) continue;
+                    Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(repo, relative))!);
+                    File.Copy(file, Path.Combine(repo, relative));
+                }
+            return repo;
+        }
+
         (int ExitCode, string Output) Run(string script) => Run(script, Environment.GetEnvironmentVariable("PATH")!);
 
-        // Runs a repo script with MI2_GAME_DIR set to the temp game folder and the given PATH.
-        (int ExitCode, string Output) Run(string script, string path)
+        (int ExitCode, string Output) Run(string script, string path) => Run(script, path, RepoRoot());
+
+        // Runs a script from the given repo with MI2_GAME_DIR set to the temp game folder and the given PATH.
+        (int ExitCode, string Output) Run(string script, string path, string repo)
         {
             var psi = new ProcessStartInfo("/bin/bash") { RedirectStandardOutput = true, RedirectStandardError = true, RedirectStandardInput = true };
-            psi.ArgumentList.Add(Path.Combine(RepoRoot(), script));
+            psi.ArgumentList.Add(Path.Combine(repo, script));
             psi.Environment["MI2_GAME_DIR"] = _game;
             psi.Environment["PATH"] = path;
             using Process run = Process.Start(psi)!;
