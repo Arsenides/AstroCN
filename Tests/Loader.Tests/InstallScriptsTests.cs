@@ -168,7 +168,7 @@ namespace MelvorModLoader.Tests
             Assert.True(File.Exists(Path.Combine(loader, "MelvorModLoader.dll")), output);
             Assert.False(File.Exists(Path.Combine(loader, "createdump")));
             Assert.Equal("[dotnet]\n\nproject/assembly_name=\"MelvorModLoader\"\n", File.ReadAllText(_overrideCfg));
-            foreach (string project in Directory.GetFiles(Path.Combine(RepoRoot(), "Mods"), "*.csproj", SearchOption.AllDirectories))
+            foreach (string project in Directory.GetFiles(Path.Combine(Repo.Root(), "Mods"), "*.csproj", SearchOption.AllDirectories))
             {
                 string mod = Path.GetFileNameWithoutExtension(project);
                 Assert.True(File.Exists(Path.Combine(_game, "mods", mod, mod + ".dll")), mod + " was not built:\n" + output);
@@ -208,12 +208,12 @@ namespace MelvorModLoader.Tests
             foreach (string file in new[] { "Install.sh", "global.json", "Directory.Build.props", Path.Combine("Mods", "Directory.Build.props") })
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(repo, file))!);
-                File.Copy(Path.Combine(RepoRoot(), file), Path.Combine(repo, file));
+                File.Copy(Path.Combine(Repo.Root(), file), Path.Combine(repo, file));
             }
             foreach (string dir in new[] { "Loader", "Kit" })
-                foreach (string file in Directory.GetFiles(Path.Combine(RepoRoot(), dir), "*", SearchOption.AllDirectories))
+                foreach (string file in Directory.GetFiles(Path.Combine(Repo.Root(), dir), "*", SearchOption.AllDirectories))
                 {
-                    string relative = Path.GetRelativePath(RepoRoot(), file);
+                    string relative = Path.GetRelativePath(Repo.Root(), file);
                     if (relative.Split(Path.DirectorySeparatorChar) is var parts && (parts.Contains("bin") || parts.Contains("obj"))) continue;
                     Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(repo, relative))!);
                     File.Copy(file, Path.Combine(repo, relative));
@@ -223,7 +223,7 @@ namespace MelvorModLoader.Tests
 
         (int ExitCode, string Output) Run(string script) => Run(script, Environment.GetEnvironmentVariable("PATH")!);
 
-        (int ExitCode, string Output) Run(string script, string path) => Run(script, path, RepoRoot());
+        (int ExitCode, string Output) Run(string script, string path) => Run(script, path, Repo.Root());
 
         // Runs a script from the given repo with MI2_GAME_DIR set to the temp game folder and the given PATH.
         (int ExitCode, string Output) Run(string script, string path, string repo)
@@ -246,14 +246,6 @@ namespace MelvorModLoader.Tests
             Directory.CreateDirectory(Path.GetDirectoryName(melvor2)!);
             File.CreateSymbolicLink(melvor2, "/bin/sleep");
             return Process.Start(melvor2, "60");
-        }
-
-        static string RepoRoot()
-        {
-            string dir = AppContext.BaseDirectory;
-            while (!File.Exists(Path.Combine(dir, "global.json")))
-                dir = Path.GetDirectoryName(dir) ?? throw new DirectoryNotFoundException("No global.json above " + AppContext.BaseDirectory);
-            return dir;
         }
     }
 

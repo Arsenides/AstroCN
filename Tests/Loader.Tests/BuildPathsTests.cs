@@ -117,7 +117,7 @@ namespace MelvorModLoader.Tests
 
         static (int ExitCode, string Output) Run(string? gameDir, string home, params string[] args)
         {
-            var psi = new ProcessStartInfo("dotnet") { RedirectStandardOutput = true, RedirectStandardError = true, WorkingDirectory = RepoRoot() };
+            var psi = new ProcessStartInfo("dotnet") { RedirectStandardOutput = true, RedirectStandardError = true, WorkingDirectory = Repo.Root() };
             foreach (string arg in args) psi.ArgumentList.Add(arg);
             if (gameDir == null) psi.Environment.Remove("MI2_GAME_DIR");
             else psi.Environment["MI2_GAME_DIR"] = gameDir;
@@ -127,14 +127,6 @@ namespace MelvorModLoader.Tests
             string errors = run.StandardError.ReadToEnd();
             run.WaitForExit();
             return (run.ExitCode, output + errors);
-        }
-
-        static string RepoRoot()
-        {
-            string dir = AppContext.BaseDirectory;
-            while (!File.Exists(Path.Combine(dir, "global.json")))
-                dir = Path.GetDirectoryName(dir) ?? throw new DirectoryNotFoundException("No global.json above " + AppContext.BaseDirectory);
-            return dir;
         }
     }
 }
