@@ -26,10 +26,12 @@ namespace MelvorModLoader.Tests
             Assert.Equal(Path.Combine(s_game, "mods"), ModsPath.ForExecutable(executable));
         }
 
-        [Fact]
-        public void Stays_next_to_the_executable_when_its_folders_only_look_like_an_app_bundle()
+        [Theory]
+        [InlineData("Melvor2", "Contents")]
+        [InlineData("Melvor2.app", "Resources")]
+        public void Stays_next_to_the_executable_when_its_folders_only_look_like_an_app_bundle(string app, string contents)
         {
-            string folder = Path.Combine(s_game, "Melvor2", "Contents", "MacOS");
+            string folder = Path.Combine(s_game, app, contents, "MacOS");
 
             Assert.Equal(Path.Combine(folder, "mods"), ModsPath.ForExecutable(Path.Combine(folder, "Melvor2.x86_64")));
         }
