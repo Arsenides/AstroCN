@@ -1,5 +1,5 @@
-// ABOUTME: Tests Install.sh and Uninstall.sh by running them against temp folders laid out like a Mac game install.
-// ABOUTME: The full install test borrows the real game's data folders (read-only) and is skipped when the game is absent.
+// ABOUTME: Tests the Mac scripts (Install.sh, Uninstall.sh) by running them against temp folders laid out like a game install.
+// ABOUTME: Tests that build borrow the real game's data folders (read-only) and are skipped when the game is absent.
 using System;
 using System.Diagnostics;
 using System.IO;
@@ -9,7 +9,7 @@ using Xunit;
 
 namespace MelvorModLoader.Tests
 {
-    public sealed class InstallScriptsTests : IDisposable
+    public sealed class MacScriptsTests : IDisposable
     {
         readonly string _root = Path.Combine(Path.GetTempPath(), "LoaderTests-" + Guid.NewGuid().ToString("N"));
         readonly string _game;
@@ -18,7 +18,7 @@ namespace MelvorModLoader.Tests
         readonly string _resources;
         readonly string _overrideCfg;
 
-        public InstallScriptsTests()
+        public MacScriptsTests()
         {
             _game = Path.Combine(_root, "Melvor Idle 2");
             _mi2GameDir = _game;
@@ -254,7 +254,7 @@ namespace MelvorModLoader.Tests
     {
         public MacFactAttribute()
         {
-            if (!RuntimeInformation.IsOSPlatform(OSPlatform.OSX)) Skip = "Install.sh and Uninstall.sh are for the Mac game.";
+            if (!RuntimeInformation.IsOSPlatform(OSPlatform.OSX)) Skip = "The Mac scripts run only on macOS.";
         }
     }
 
@@ -266,7 +266,7 @@ namespace MelvorModLoader.Tests
 
         public MacGameFactAttribute()
         {
-            if (!RuntimeInformation.IsOSPlatform(OSPlatform.OSX)) Skip = "Install.sh is for the Mac game.";
+            if (!RuntimeInformation.IsOSPlatform(OSPlatform.OSX)) Skip = "The Mac scripts run only on macOS.";
             else if (!Directory.Exists(Resources)) Skip = "Melvor Idle 2 is not installed in the default Steam folder.";
         }
     }
