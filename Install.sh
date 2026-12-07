@@ -23,6 +23,11 @@ REPO="$(cd "$(dirname "$0")" && pwd)"
 echo "Building the loader..."
 # The build picks the loader folder for this Mac's CPU (or GameArch); ask it rather than work the path out twice.
 LOADER="$(dotnet msbuild "$REPO/Loader/Loader.csproj" -getProperty:LoaderOut "-p:GameDir=$GAME")" || { echo "$LOADER"; echo "Loader build failed."; exit 1; }
+# Publishing and deleting below only ever happen in a loader folder inside this game's bundle.
+case "$LOADER" in
+  "$APP/Contents/Resources/data_MelvorModLoader_macos_"*) ;;
+  *) echo "The build gave an unexpected loader folder: \"$LOADER\"."; echo "Loader build failed."; exit 1 ;;
+esac
 if ! dotnet publish "$REPO/Loader/Loader.csproj" -c Release -o "$LOADER" "-p:GameDir=$GAME" -nologo -v:minimal; then
   echo "Loader build failed."
   exit 1

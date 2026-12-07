@@ -110,12 +110,16 @@ namespace MelvorModLoader.Tests
             }
         }
 
-        // A long-running process at the given path, as the game's is. A link, since macOS kills a copied system binary.
-        static Process StartFakeGame(string melvor2)
+        [MacFact]
+        public void Install_stops_without_override_cfg_or_mods_when_the_loader_build_fails()
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(melvor2)!);
-            File.CreateSymbolicLink(melvor2, "/bin/sleep");
-            return Process.Start(melvor2, "60");
+            // No game data folders, so the loader has no game DLLs to compile against.
+            (int exitCode, string output) = Run("Install.sh");
+
+            Assert.NotEqual(0, exitCode);
+            Assert.Contains("Loader build failed.", output);
+            Assert.False(File.Exists(_overrideCfg));
+            Assert.False(Directory.Exists(Path.Combine(_game, "mods")));
         }
 
         [MacFact]
@@ -166,6 +170,14 @@ namespace MelvorModLoader.Tests
             string output = run.StandardOutput.ReadToEnd();
             run.WaitForExit();
             return (run.ExitCode, output + errors.Result);
+        }
+
+        // A long-running process at the given path, as the game's is. A link, since macOS kills a copied system binary.
+        static Process StartFakeGame(string melvor2)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(melvor2)!);
+            File.CreateSymbolicLink(melvor2, "/bin/sleep");
+            return Process.Start(melvor2, "60");
         }
 
         static string RepoRoot()
