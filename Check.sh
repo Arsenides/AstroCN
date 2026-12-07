@@ -20,6 +20,8 @@ step() {
 step "Tests/Loader.Tests" dotnet test Tests/Loader.Tests -warnaserror -nologo -v:quiet
 step "the loader build" dotnet build Loader/Loader.csproj -c Release -warnaserror -o "$OUT/loader" -nologo -v:quiet
 # Mods compile against the loader just built, not the one installed in the game.
+# No mods means no builds, not one for the unmatched pattern.
+shopt -s nullglob
 for project in Mods/*/*.csproj; do
   mod="$(basename "$(dirname "$project")")"
   step "the $mod build" dotnet build "$project" -c Release -warnaserror "-p:OutputPath=$OUT/$mod/" "-p:LoaderOut=$OUT/loader" -nologo -v:quiet
