@@ -37,9 +37,9 @@ on each platform you changed:
      -o "$APP/Contents/Resources/data_MelvorModLoader_macos_arm64"
    ```
 2. Start the game from Steam.
-3. Open `AstrolabeLoader.log`, which is written next to the loader's data
-   folder: the game folder on Windows and Linux,
-   `Melvor2.app/Contents/Resources/` on Mac. Check that:
+3. Open `AstrolabeLoader.log`, which is written next to the `mods` folder:
+   the game folder on Windows and Linux, the folder holding `Melvor2.app`
+   on Mac. Check that:
    - it has `Game started from` followed by the game's data folder for this
      platform and CPU (for example `..._windows_x86_64`, or `..._macos_arm64`
      on Apple Silicon);
@@ -47,3 +47,5 @@ on each platform you changed:
 4. In the game, check the green "Astrolabe Loader" tag top-left, then press F1
    (on a Mac, with fn held if the keyboard settings need it) and check that the
    Mods menu opens and lists the installed mods.
+5. In the Mods menu, check that "Open mods folder" opens the `mods` folder
+   from step 3, and "Open log" opens the log from step 3.
