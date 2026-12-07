@@ -5,6 +5,7 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Runtime.Loader;
+using Astrolabe.UI;
 
 // Godot calls GodotPlugins.Game.Main.InitializeFromGameProject in the assembly that the project setting
 // dotnet/project/assembly_name names. override.cfg sets that name to ours, so the engine calls this method
@@ -50,9 +51,12 @@ namespace MelvorModLoader
             Home = Path.GetDirectoryName(Path.GetFullPath(me.Location))!;
             GameFolder = Path.GetDirectoryName(Home)!;
             // The same folder the kit finds from Godot's executable path; on Mac it is outside Melvor2.app.
-            ModsFolder = Environment.ProcessPath is { } exe ? Astrolabe.UI.ModsPath.ForExecutable(exe) : Path.Combine(GameFolder, "mods");
+            // On Windows and Linux that is GameFolder/mods, since the loader folder sits next to the executable.
+            string? exe = Environment.ProcessPath;
+            ModsFolder = exe != null ? ModsPath.ForExecutable(exe) : Path.Combine(GameFolder, "mods");
             Log.Open(Path.GetDirectoryName(ModsFolder)!);
             Log.Write($"{Loader.Name} {Version} on .NET {Environment.Version}");
+            if (exe == null) Log.Write("No executable path, so the mods folder is next to the loader: " + ModsFolder);
 
             GameData = GameDataFolder.Locate(GameFolder, RuntimeInformation.ProcessArchitecture);
             Context = AssemblyLoadContext.GetLoadContext(me)!;
