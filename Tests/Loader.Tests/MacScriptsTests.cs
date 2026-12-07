@@ -7,6 +7,7 @@ using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using Xunit;
 
@@ -34,6 +35,33 @@ namespace MelvorModLoader.Tests
         }
 
         public void Dispose() => Directory.Delete(_root, recursive: true);
+
+        // Install-Release.sh runs piped into bash, so it can't source a shared file: these blocks are copies by design.
+        [Fact]
+        public void The_scripts_that_check_for_a_running_game_check_the_same_way()
+        {
+            Assert.Equal(Block("Install.sh", "game_running() {"), Block("Install-Release.sh", "game_running() {"));
+        }
+
+        [Fact]
+        public void Every_mac_script_defaults_to_the_same_game_folder()
+        {
+            string[] scripts = { "Install.sh", "Uninstall.sh", "Package.sh", "Install-Release.sh" };
+            var defaults = scripts.Select(script =>
+                Regex.Match(File.ReadAllText(Path.Combine(Repo.Root(), script)), @"\$\{MI2_GAME_DIR:-([^}]+)\}").Groups[1].Value).ToArray();
+
+            Assert.All(defaults, d => Assert.Equal("$HOME/Library/Application Support/Steam/steamapps/common/Melvor Idle 2", d));
+        }
+
+        // The lines of a script from the one starting with start through the next line that is only "}".
+        static string Block(string script, string start)
+        {
+            string[] lines = File.ReadAllLines(Path.Combine(Repo.Root(), script));
+            int from = Array.FindIndex(lines, line => line.StartsWith(start, StringComparison.Ordinal));
+            Assert.True(from >= 0, script + " has no " + start);
+            int to = Array.FindIndex(lines, from, line => line == "}");
+            return string.Join("\n", lines[from..(to + 1)]);
+        }
 
         [MacFact]
         public void Uninstall_removes_override_cfg_and_every_loader_folder_and_keeps_the_mods()
