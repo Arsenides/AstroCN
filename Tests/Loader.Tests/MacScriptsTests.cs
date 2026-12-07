@@ -1,4 +1,4 @@
-// ABOUTME: Tests the Mac scripts (Install.sh, Uninstall.sh, Package.sh, Install-Release.sh) against temp game folders.
+// ABOUTME: Tests the Mac scripts (Install.sh, Uninstall.sh, Package.sh, Install-Release.sh, Tests/Launch.sh) on temp game folders.
 // ABOUTME: Tests that build borrow the real game's data folders (read-only) and are skipped when the game is absent.
 using System;
 using System.Collections.Generic;
@@ -21,6 +21,11 @@ namespace MelvorModLoader.Tests
         string _mi2GameDir;
         // What Install-Release.sh gets as ASTROLABE_RELEASE_API: unset (GitHub) unless a test points it at a release file.
         string? _releaseApi;
+        // What Tests/Launch.sh gets as MI2_LAUNCH_TIMEOUT, in seconds: short, as the stand-in game writes its log at once.
+        string _launchTimeout = "10";
+        // What Tests/Launch.sh gets as MI2_LAUNCH: a stand-in game when a test makes one, else nothing that opens, so a
+        // test never starts the real game through Steam.
+        string _launch;
         readonly string _resources;
         readonly string _overrideCfg;
 
@@ -28,25 +33,32 @@ namespace MelvorModLoader.Tests
         {
             _game = Path.Combine(_root, "Melvor Idle 2");
             _mi2GameDir = _game;
+            _launch = Path.Combine(_root, "Nothing to open.app");
             _resources = Path.Combine(_game, "Melvor2.app", "Contents", "Resources");
             _overrideCfg = Path.Combine(_game, "Melvor2.app", "Contents", "MacOS", "override.cfg");
             Directory.CreateDirectory(_resources);
             Directory.CreateDirectory(Path.GetDirectoryName(_overrideCfg)!);
         }
 
-        public void Dispose() => Directory.Delete(_root, recursive: true);
+        public void Dispose()
+        {
+            // Stand-in games that are still running; each one's command line is a path in _root.
+            Tool(allowFailure: true, "/usr/bin/pkill", "-f", _root);
+            Directory.Delete(_root, recursive: true);
+        }
 
         // Install-Release.sh runs piped into bash, so it can't source a shared file: these blocks are copies by design.
         [Fact]
         public void The_scripts_that_check_for_a_running_game_check_the_same_way()
         {
             Assert.Equal(Block("Install.sh", "game_running() {"), Block("Install-Release.sh", "game_running() {"));
+            Assert.Equal(Block("Install.sh", "game_running() {"), Block("Tests/Launch.sh", "game_running() {"));
         }
 
         [Fact]
         public void Every_mac_script_defaults_to_the_same_game_folder()
         {
-            string[] scripts = { "Install.sh", "Uninstall.sh", "Package.sh", "Install-Release.sh" };
+            string[] scripts = { "Install.sh", "Uninstall.sh", "Package.sh", "Install-Release.sh", "Tests/Launch.sh" };
             var defaults = scripts.Select(script =>
                 Regex.Match(File.ReadAllText(Path.Combine(Repo.Root(), script)), @"\$\{MI2_GAME_DIR:-([^}]+)\}").Groups[1].Value).ToArray();
 
@@ -396,6 +408,165 @@ namespace MelvorModLoader.Tests
             }
         }
 
+        [MacFact]
+        public void Launch_stops_when_the_game_folder_has_no_melvor2_app()
+        {
+            Directory.Delete(Path.Combine(_game, "Melvor2.app"), recursive: true);
+
+            (int exitCode, string output) = Run("Tests/Launch.sh");
+
+            Assert.NotEqual(0, exitCode);
+            Assert.Contains("Melvor2.app was not found in \"" + _game + "\"", output);
+            Assert.Contains("MI2_GAME_DIR", output);
+        }
+
+        [MacFact]
+        public void Launch_stops_while_the_game_is_running()
+        {
+            using Process game = StartFakeGame(Path.Combine(_game, "Melvor2.app", "Contents", "MacOS", "Melvor2"));
+            try
+            {
+                (int exitCode, string output) = Run("Tests/Launch.sh");
+
+                Assert.NotEqual(0, exitCode);
+                Assert.Contains("Close Melvor Idle 2 first.", output);
+            }
+            finally
+            {
+                game.Kill();
+                game.WaitForExit();
+            }
+        }
+
+        [MacFact]
+        public void Launch_passes_when_the_game_started_from_this_macs_data_folder()
+        {
+            string started = "Game started from " + ThisMacsGameData();
+            StandInGame("19:27:39 Astrolabe Loader 0.5.8 on .NET 10.0.15", "19:27:39 " + started,
+                "19:27:40 Loaded Anchor 0.3.2", "19:27:40 1 mod(s) loaded", "19:27:40 Game version 0.11.8");
+
+            (int exitCode, string output) = Run("Tests/Launch.sh");
+
+            Assert.True(exitCode == 0, output);
+            Assert.Contains(started, output);
+            // The stand-in has no window; the real game's is captured, which only a real launch can check.
+            Assert.Contains("No screenshot: no Melvor2 window on screen.", output);
+        }
+
+        [MacFact]
+        public void Launch_fails_with_the_log_when_the_game_does_not_start_in_time()
+        {
+            _launchTimeout = "1";
+            StandInGame("19:27:39 Astrolabe Loader 0.5.8 on .NET 10.0.15");
+
+            (int exitCode, string output) = Run("Tests/Launch.sh");
+
+            Assert.NotEqual(0, exitCode);
+            Assert.Contains("No \"Game started from\" in the log after 1s", output);
+            Assert.Contains("Astrolabe Loader 0.5.8 on .NET 10.0.15", output);
+        }
+
+        [MacFact]
+        public void Launch_fails_with_the_log_line_when_the_loader_could_not_start()
+        {
+            StandInGame("19:27:39 Astrolabe Loader 0.5.8 on .NET 10.0.15",
+                "19:27:39 Could not start: System.IO.FileLoadException: assembly architecture is not compatible");
+
+            (int exitCode, string output) = Run("Tests/Launch.sh");
+
+            Assert.NotEqual(0, exitCode);
+            Assert.Contains("Could not start: System.IO.FileLoadException: assembly architecture is not compatible", output);
+            // Stopped on the line, rather than waiting out the timeout for a start that will never come.
+            Assert.DoesNotContain("in the log after", output);
+        }
+
+        [MacFact]
+        public void Launch_fails_when_the_game_started_from_the_other_cpus_data_folder()
+        {
+            string other = RuntimeInformation.OSArchitecture == Architecture.Arm64 ? "x86_64" : "arm64";
+            string started = "Game started from " + Path.Combine(_resources, "data_GamesByMalcs.Melvor2_macos_" + other);
+            StandInGame("19:27:39 " + started, "19:27:40 1 mod(s) loaded", "19:27:40 Game version 0.11.8");
+
+            (int exitCode, string output) = Run("Tests/Launch.sh");
+
+            Assert.NotEqual(0, exitCode);
+            Assert.Contains(started, output);
+            Assert.Contains("not this Mac's", output);
+        }
+
+        [MacFact]
+        public void Launch_fails_with_the_log_lines_when_a_mod_failed_to_load()
+        {
+            StandInGame("19:27:39 Game started from " + ThisMacsGameData(), "19:27:40 FAILED Anchor: System.Exception: boom",
+                "19:27:40 Loaded Course 0.15.1", "19:27:40 1 mod(s) loaded", "19:27:40 Game version 0.11.8");
+
+            (int exitCode, string output) = Run("Tests/Launch.sh");
+
+            Assert.NotEqual(0, exitCode);
+            Assert.Contains("FAILED Anchor: System.Exception: boom", output);
+        }
+
+        [MacFact]
+        public void Launch_fails_with_the_log_line_when_the_loader_failed_after_the_game_started()
+        {
+            StandInGame("19:27:39 Game started from " + ThisMacsGameData(), "19:27:40 Loader failed: System.NullReferenceException: boom");
+
+            (int exitCode, string output) = Run("Tests/Launch.sh");
+
+            Assert.NotEqual(0, exitCode);
+            Assert.Contains("Loader failed: System.NullReferenceException: boom", output);
+            Assert.DoesNotContain("in the log after", output);
+        }
+
+        [MacFact]
+        public void Launch_reads_the_log_of_this_start_not_the_last_ones()
+        {
+            File.WriteAllText(Path.Combine(_game, "AstrolabeLoader.log"), "18:00:00 Could not start: last time\n");
+            StandInGame("19:27:39 Game started from " + ThisMacsGameData(), "19:27:40 0 mod(s) loaded", "19:27:40 Game version 0.11.8");
+
+            (int exitCode, string output) = Run("Tests/Launch.sh");
+
+            Assert.True(exitCode == 0, output);
+            Assert.DoesNotContain("last time", output);
+        }
+
+        [MacFact]
+        public void Launch_fails_when_the_game_quits_after_it_started()
+        {
+            StandInGame(staysOpen: false, "19:27:39 Game started from " + ThisMacsGameData(), "19:27:40 0 mod(s) loaded",
+                "19:27:40 Game version 0.11.8");
+
+            (int exitCode, string output) = Run("Tests/Launch.sh");
+
+            Assert.NotEqual(0, exitCode);
+            Assert.Contains("The game quit after it started.", output);
+        }
+
+        string ThisMacsGameData() =>
+            Path.Combine(_resources, "data_GamesByMalcs.Melvor2_macos_" + (RuntimeInformation.OSArchitecture == Architecture.Arm64 ? "arm64" : "x86_64"));
+
+        void StandInGame(params string[] logLines) => StandInGame(staysOpen: true, logLines);
+
+        // A Melvor2.app for the script to open in place of Steam's game, which writes the given lines as the loader's log.
+        // Staying open, it then turns into a Melvor2 process running from Contents/MacOS, as the game is: it replaces
+        // itself with a link to sleep and runs that, since a script's own process is named for bash, not Melvor2.
+        void StandInGame(bool staysOpen, params string[] logLines)
+        {
+            string contents = Path.Combine(_game, "Melvor2.app", "Contents");
+            string log = Path.Combine(_root, "log-to-write.txt");
+            File.WriteAllLines(log, logLines);
+            string melvor2 = Path.Combine(contents, "MacOS", "Melvor2");
+            File.WriteAllText(melvor2, $"#!/bin/bash\ncp \"{log}\" \"{Path.Combine(_game, "AstrolabeLoader.log")}\"\n" +
+                (staysOpen ? "ln -sf /bin/sleep \"$0\"\nexec \"$0\" 60\n" : ""));
+            Tool("/bin/chmod", "+x", melvor2);
+            // A bundle id of its own, so `open` starts this stand-in rather than bringing forward one already running.
+            File.WriteAllText(Path.Combine(contents, "Info.plist"),
+                "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<plist version=\"1.0\"><dict>" +
+                "<key>CFBundleExecutable</key><string>Melvor2</string>" +
+                $"<key>CFBundleIdentifier</key><string>test.astrolabe.{Guid.NewGuid():N}</string></dict></plist>\n");
+            _launch = Path.Combine(_game, "Melvor2.app");
+        }
+
         // A file:// URL to a latest-release reply in GitHub's format, listing the Windows and Linux zips and the given
         // Mac zips. The Windows and Linux zips don't exist, so installing one of them fails the test.
         string LatestRelease(params string[] macZips)
@@ -541,7 +712,7 @@ namespace MelvorModLoader.Tests
         (int ExitCode, string Output) Run(string script, string path, string repo, params string[] args) =>
             Bash(new[] { Path.Combine(repo, script) }.Concat(args), path, stdin: "");
 
-        // Runs bash with MI2_GAME_DIR and ASTROLABE_RELEASE_API as the test set them, and the given PATH and stdin.
+        // Runs bash with MI2_GAME_DIR, ASTROLABE_RELEASE_API, MI2_LAUNCH_TIMEOUT and MI2_LAUNCH as the test set them, and the given PATH and stdin.
         (int ExitCode, string Output) Bash(IEnumerable<string> args, string path, string stdin)
         {
             var psi = new ProcessStartInfo("/bin/bash") { RedirectStandardOutput = true, RedirectStandardError = true, RedirectStandardInput = true };
@@ -549,6 +720,8 @@ namespace MelvorModLoader.Tests
             psi.Environment["MI2_GAME_DIR"] = _mi2GameDir;
             if (_releaseApi == null) psi.Environment.Remove("ASTROLABE_RELEASE_API");
             else psi.Environment["ASTROLABE_RELEASE_API"] = _releaseApi;
+            psi.Environment["MI2_LAUNCH_TIMEOUT"] = _launchTimeout;
+            psi.Environment["MI2_LAUNCH"] = _launch;
             psi.Environment["PATH"] = path;
             using Process run = Process.Start(psi)!;
             run.StandardInput.Write(stdin);
