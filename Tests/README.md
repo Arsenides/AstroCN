@@ -9,10 +9,11 @@ dotnet test Tests/Loader.Tests
 Runs on Windows, Linux and macOS with only the .NET 10 SDK. The game does not
 need to be installed.
 
-`MacScriptsTests` runs the Mac scripts (`Install.sh`, `Uninstall.sh`) against a
-temp game folder. It runs only on macOS; the tests that build also need the
-game in Steam's default folder, link its data folders into the temp one and
-only read them, and are reported as skipped without it.
+`MacScriptsTests` runs the Mac scripts (`Install.sh`, `Uninstall.sh`,
+`Package.sh`) against a temp game folder. It runs only on macOS; the tests
+that build also need the game in Steam's default folder, link its data
+folders into the temp one and only read them, and are reported as skipped
+without it.
 
 `Loader.csproj` compiles against the game's `GodotSharp.dll` and
 `GamesByMalcs.Melvor2.dll`, so the test project does not reference it. Instead,

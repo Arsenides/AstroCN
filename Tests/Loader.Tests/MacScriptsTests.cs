@@ -195,6 +195,34 @@ namespace MelvorModLoader.Tests
             Assert.False(Directory.Exists(Path.Combine(_game, "mods", "ActionQueue")));
         }
 
+        [MacFact]
+        public void Package_stops_when_the_game_folder_has_no_arm64_game_dll()
+        {
+            Directory.CreateDirectory(Path.Combine(_resources, "data_GamesByMalcs.Melvor2_macos_arm64"));
+            string dist = Path.Combine(_root, "dist");
+
+            (int exitCode, string output) = Run("Package.sh", Environment.GetEnvironmentVariable("PATH")!, Repo.Root(), dist);
+
+            Assert.NotEqual(0, exitCode);
+            Assert.Contains("The Mac game was not found in \"" + _game + "\"", output);
+            Assert.False(Directory.Exists(dist));
+        }
+
+        [MacFact]
+        public void Package_stops_when_dotnet_is_not_installed()
+        {
+            string data = Path.Combine(_resources, "data_GamesByMalcs.Melvor2_macos_arm64");
+            Directory.CreateDirectory(data);
+            File.WriteAllText(Path.Combine(data, "GamesByMalcs.Melvor2.dll"), "");
+            string dist = Path.Combine(_root, "dist");
+
+            (int exitCode, string output) = Run("Package.sh", "/usr/bin:/bin", Repo.Root(), dist);
+
+            Assert.NotEqual(0, exitCode);
+            Assert.Contains("The .NET 10 SDK is needed: https://dotnet.microsoft.com/download", output);
+            Assert.False(Directory.Exists(dist));
+        }
+
         [MacGameFact]
         public void Package_makes_mac_loader_and_all_zips_that_unpack_into_a_working_install()
         {
@@ -202,10 +230,15 @@ namespace MelvorModLoader.Tests
             string dist = Path.Combine(_root, "dist");
             string version = XDocument.Load(Path.Combine(Repo.Root(), "Loader", "Loader.csproj")).Descendants("Version").First().Value;
 
+            // An older Mac zip is replaced; the Windows zips Package.cmd made are not Package.sh's to remove.
+            Directory.CreateDirectory(dist);
+            File.WriteAllText(Path.Combine(dist, "AstrolabeLoader-Mac-0.0.1.zip"), "");
+            File.WriteAllText(Path.Combine(dist, "AstrolabeLoader-0.0.1.zip"), "");
+
             (int exitCode, string output) = Run("Package.sh", Environment.GetEnvironmentVariable("PATH")!, Repo.Root(), dist);
 
             Assert.True(exitCode == 0, output);
-            Assert.Equal(new[] { $"AstrolabeAll-Mac-{version}.zip", $"AstrolabeLoader-Mac-{version}.zip" },
+            Assert.Equal(new[] { $"AstrolabeAll-Mac-{version}.zip", "AstrolabeLoader-0.0.1.zip", $"AstrolabeLoader-Mac-{version}.zip" },
                 Directory.GetFiles(dist, "*.zip").Select(Path.GetFileName).Order());
 
             string loaderOnly = UnpackIntoAGame(Path.Combine(dist, $"AstrolabeLoader-Mac-{version}.zip"), "loader-only");
