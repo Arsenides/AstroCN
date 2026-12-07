@@ -45,5 +45,5 @@ on each platform you changed:
      on Apple Silicon);
    - it has no `Could not start`.
 4. In the game, check the green "Astrolabe Loader" tag top-left, then press F1
-   (fn+F1 on a Mac keyboard) and check that the Mods menu opens and lists the
-   installed mods.
+   (on a Mac, with fn held if the keyboard settings need it) and check that the
+   Mods menu opens and lists the installed mods.
