@@ -10,7 +10,9 @@ Runs on Windows, Linux and macOS with only the .NET 10 SDK. The game does not
 need to be installed.
 
 `MacScriptsTests` runs the Mac scripts (`Install.sh`, `Uninstall.sh`,
-`Package.sh`, `Install-Release.sh`) against a temp game folder. It runs only on
+`Package.sh`, `Install-Release.sh`, `Tests/Launch.sh`) against a temp game
+folder; `Tests/Launch.sh` opens a stand-in `Melvor2.app` there in place of
+Steam's game. It runs only on
 macOS; the tests that build also need the game in Steam's default folder, link
 its data folders into the temp one and only read them, and are reported as
 skipped without it.
@@ -36,7 +38,16 @@ on each platform you changed:
    Linux zip from `Package.cmd` on Linux, `./Install.sh` on Mac. `Install.sh`
    finds the game in Steam's default folder; set `MI2_GAME_DIR` to the folder
    holding `Melvor2.app` if it is elsewhere.
-2. Start the game from Steam.
+2. Start the game from Steam. On Mac, with Steam open and the game closed,
+   `./Tests/Launch.sh` from the repo does this step and the next: it starts
+   the game through Steam, waits for the log, and exits non-zero with the log
+   line that failed. It also fails when a mod failed to load or the game quit
+   straight after starting. It finds the game the way `Install.sh` does
+   (`MI2_GAME_DIR`), waits up to 60 seconds for each log line
+   (`MI2_LAUNCH_TIMEOUT` to change that), and leaves the game running for
+   step 4. When it finds the game window it saves a picture of it and prints
+   the path, to check the green tag of step 4; that needs Screen Recording
+   permission for the terminal.
 3. Open `AstrolabeLoader.log`, which is written next to the `mods` folder:
    the game folder on Windows and Linux, the folder holding `Melvor2.app`
    on Mac. Check that:
