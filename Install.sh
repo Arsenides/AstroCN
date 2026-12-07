@@ -54,4 +54,4 @@ for project in "$REPO"/Mods/*/*.csproj; do
 done
 
 echo
-echo "Installed. Start the game from Steam; a green \"Astrolabe Loader\" tag shows top-left. F1 (fn+F1 on a Mac keyboard) opens the Mods menu."
+echo "Installed. Start the game from Steam; a green \"Astrolabe Loader\" tag shows top-left. F1 opens the Mods menu (hold fn too if your keyboard settings need it)."
