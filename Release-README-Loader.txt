@@ -30,6 +30,8 @@ or Replace, and Replace deletes the game's own files, leaving only the loader's.
 
 MODS
 Each mod zip extracts into the game folder the same way and lands in "mods/<ModName>/".
+On Mac, give a downloaded mod zip's path to the install line: end it with "bash -s -- " and the path, for example
+   curl -fsSL https://raw.githubusercontent.com/Astrolabe-Melvor/loader/main/Install-Release.sh | bash -s -- ~/Downloads/SomeMod.zip
 Astrolabe mods also run on Melvor Mod Loader, and Melvor Mod Loader mods run here. Install one loader, not both:
 both use the same "data_MelvorModLoader_..." folder so mods made for either load on either.
 
@@ -48,6 +50,7 @@ Each mod window has Help and a Tour in its title bar.
 
 UPDATING
 Close the game, extract the new zips over the old ones. Your settings in "mods" are kept.
+On Mac, close the game and paste the install line again.
 
 AFTER A GAME UPDATE
 The loader's tag in the top-left says when the game updated and which mods may be affected.
