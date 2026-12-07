@@ -1,4 +1,4 @@
-// ABOUTME: Tests the Mac scripts (Install.sh, Uninstall.sh, Package.sh) by running them against temp folders laid out like a game install.
+// ABOUTME: Tests the Mac scripts (Install.sh, Uninstall.sh, Package.sh, Install-Release.sh) against temp game folders.
 // ABOUTME: Tests that build borrow the real game's data folders (read-only) and are skipped when the game is absent.
 using System;
 using System.Diagnostics;
@@ -221,6 +221,116 @@ namespace MelvorModLoader.Tests
             Assert.NotEqual(0, exitCode);
             Assert.Contains("The .NET 10 SDK is needed: https://dotnet.microsoft.com/download", output);
             Assert.False(Directory.Exists(dist));
+        }
+
+        [MacFact]
+        public void Install_release_unpacks_the_zip_into_the_game_without_the_downloaded_mark()
+        {
+            File.WriteAllText(Path.Combine(_resources, "Melvor2.pck"), "the game");
+            string zip = ReleaseZip(markDownloaded: true);
+
+            (int exitCode, string output) = RunPiped("Install-Release.sh", "file://" + zip);
+
+            Assert.True(exitCode == 0, output);
+            string dll = Path.Combine(_resources, "data_MelvorModLoader_macos_arm64", "MelvorModLoader.dll");
+            Assert.Equal("loader", File.ReadAllText(dll));
+            Assert.Equal("[dotnet]\n", File.ReadAllText(_overrideCfg));
+            Assert.Equal("course", File.ReadAllText(Path.Combine(_game, "mods", "Course", "Course.dll")));
+            Assert.Equal("the game", File.ReadAllText(Path.Combine(_resources, "Melvor2.pck")));
+            Assert.False(HasDownloadedMark(dll), "the installed loader carries com.apple.quarantine");
+            Assert.Contains("Installed.", output);
+        }
+
+        [MacFact]
+        public void Install_release_stops_when_the_game_folder_has_no_melvor2_app()
+        {
+            Directory.Delete(Path.Combine(_game, "Melvor2.app"), recursive: true);
+
+            (int exitCode, string output) = RunPiped("Install-Release.sh", "file://" + ReleaseZip(markDownloaded: false));
+
+            Assert.NotEqual(0, exitCode);
+            Assert.Contains("Melvor2.app was not found in \"" + _game + "\"", output);
+            Assert.False(Directory.Exists(Path.Combine(_game, "mods")));
+        }
+
+        [MacFact]
+        public void Install_release_stops_while_the_game_is_running()
+        {
+            using Process game = StartFakeGame(Path.Combine(_game, "Melvor2.app", "Contents", "MacOS", "Melvor2"));
+            try
+            {
+                (int exitCode, string output) = RunPiped("Install-Release.sh", "file://" + ReleaseZip(markDownloaded: false));
+
+                Assert.NotEqual(0, exitCode);
+                Assert.Contains("Close Melvor Idle 2 first.", output);
+                Assert.False(Directory.Exists(Path.Combine(_game, "mods")));
+            }
+            finally
+            {
+                game.Kill();
+                game.WaitForExit();
+            }
+        }
+
+        [MacFact]
+        public void Install_release_stops_when_the_zip_cannot_be_downloaded()
+        {
+            string missing = Path.Combine(_root, "missing.zip");
+
+            (int exitCode, string output) = RunPiped("Install-Release.sh", "file://" + missing);
+
+            Assert.NotEqual(0, exitCode);
+            Assert.Contains("Could not download file://" + missing, output);
+            Assert.False(Directory.Exists(Path.Combine(_game, "mods")));
+        }
+
+        // A small zip laid out like a release zip, optionally marked as downloaded the way a browser marks it.
+        string ReleaseZip(bool markDownloaded)
+        {
+            string stage = Path.Combine(_root, "stage");
+            string loader = Path.Combine(stage, "Melvor2.app", "Contents", "Resources", "data_MelvorModLoader_macos_arm64");
+            Directory.CreateDirectory(loader);
+            File.WriteAllText(Path.Combine(loader, "MelvorModLoader.dll"), "loader");
+            Directory.CreateDirectory(Path.Combine(stage, "Melvor2.app", "Contents", "MacOS"));
+            File.WriteAllText(Path.Combine(stage, "Melvor2.app", "Contents", "MacOS", "override.cfg"), "[dotnet]\n");
+            Directory.CreateDirectory(Path.Combine(stage, "mods", "Course"));
+            File.WriteAllText(Path.Combine(stage, "mods", "Course", "Course.dll"), "course");
+            string zip = Path.Combine(_root, "AstrolabeAll-Mac-9.9.9.zip");
+            Tool("/usr/bin/ditto", "-c", "-k", stage, zip);
+            if (markDownloaded) Tool("/usr/bin/xattr", "-w", "com.apple.quarantine", "0083;00000000;Safari;", zip);
+            return zip;
+        }
+
+        static bool HasDownloadedMark(string file) => Tool(allowFailure: true, "/usr/bin/xattr", "-p", "com.apple.quarantine", file) == 0;
+
+        static int Tool(string tool, params string[] args) => Tool(allowFailure: false, tool, args);
+
+        static int Tool(bool allowFailure, string tool, params string[] args)
+        {
+            var psi = new ProcessStartInfo(tool) { RedirectStandardOutput = true, RedirectStandardError = true };
+            foreach (string arg in args) psi.ArgumentList.Add(arg);
+            using Process run = Process.Start(psi)!;
+            string output = run.StandardOutput.ReadToEnd() + run.StandardError.ReadToEnd();
+            run.WaitForExit();
+            Assert.True(allowFailure || run.ExitCode == 0, tool + " failed:\n" + output);
+            return run.ExitCode;
+        }
+
+        // Runs a script the way its one-line install does: piped into bash, with the arguments after "bash -s --".
+        (int ExitCode, string Output) RunPiped(string script, params string[] args)
+        {
+            var psi = new ProcessStartInfo("/bin/bash") { RedirectStandardOutput = true, RedirectStandardError = true, RedirectStandardInput = true };
+            psi.ArgumentList.Add("-s");
+            psi.ArgumentList.Add("--");
+            foreach (string arg in args) psi.ArgumentList.Add(arg);
+            psi.Environment["MI2_GAME_DIR"] = _game;
+            using Process run = Process.Start(psi)!;
+            run.StandardInput.Write(File.ReadAllText(Path.Combine(Repo.Root(), script)));
+            run.StandardInput.Close();
+            var errors = run.StandardError.ReadToEndAsync();
+            string output = run.StandardOutput.ReadToEnd();
+            run.WaitForExit();
+            return (run.ExitCode, output + errors.Result);
         }
 
         [MacGameFact]
