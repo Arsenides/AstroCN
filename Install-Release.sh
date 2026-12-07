@@ -58,7 +58,8 @@ main() {
   trap 'rm -rf "$TMP"' EXIT
   echo "Downloading $url..."
   # curl, unlike a browser, doesn't mark the file as downloaded (com.apple.quarantine), so neither are the files
-  # unpacked from it, and Gatekeeper leaves the loader alone. That holds for a zip a browser already marked, too.
+  # unpacked from it. That holds for a zip a browser already marked, too. Marked files would still load: the loader's
+  # native libraries are notarized, the game allows libraries signed by others, and it reads the DLLs as data.
   if ! curl -fsSL -o "$TMP/astrolabe.zip" "$url"; then
     echo "Could not download $url."
     exit 1
