@@ -49,8 +49,9 @@ namespace MelvorModLoader
             Assembly me = typeof(Startup).Assembly;
             Home = Path.GetDirectoryName(Path.GetFullPath(me.Location))!;
             GameFolder = Path.GetDirectoryName(Home)!;
-            ModsFolder = Path.Combine(GameFolder, "mods");
-            Log.Open(GameFolder);
+            // The same folder the kit finds from Godot's executable path; on Mac it is outside Melvor2.app.
+            ModsFolder = Environment.ProcessPath is { } exe ? Astrolabe.UI.ModsPath.ForExecutable(exe) : Path.Combine(GameFolder, "mods");
+            Log.Open(Path.GetDirectoryName(ModsFolder)!);
             Log.Write($"{Loader.Name} {Version} on .NET {Environment.Version}");
 
             GameData = GameDataFolder.Locate(GameFolder, RuntimeInformation.ProcessArchitecture);
