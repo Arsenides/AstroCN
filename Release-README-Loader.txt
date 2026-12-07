@@ -25,6 +25,8 @@ INSTALL ON MAC
    If the game is in another Steam library, put MI2_GAME_DIR="<the folder holding Melvor2.app>" before "bash".
 3. Start the game. A green "Astrolabe Loader" tag shows in the top-left corner; F1 opens the Mods menu
    (hold fn too if your keyboard settings need it).
+   macOS takes some F-keys for itself (Mission Control, for example). If a mod's key does nothing, turn that
+   shortcut off in System Settings > Keyboard > Keyboard Shortcuts, or change the mod's key in the Mods menu.
 Do not double-click the zip and drag the "Melvor2.app" it unpacks onto the game. Finder offers only Keep Both, Stop
 or Replace, and Replace deletes the game's own files, leaving only the loader's.
 

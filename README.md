@@ -31,6 +31,8 @@ To remove, delete `override.cfg` and the folder `data_MelvorModLoader_windows_x8
 | Deckhand | F3 | Ranching petting and repairs, the grain mill kept running, farming warnings. |
 | Chart | F2 | A combat simulator running the game's own combat on a hidden copy of you: every fight ranked per hour (slayer tasks too), setups compared, and the best gear, prayers, potions and spell for a fight or a drop, with the upgrades worth getting. |
 
+On a Mac, hold fn with these keys if your keyboard settings need it. macOS takes some F-keys for itself (Mission Control, for example): turn that shortcut off in System Settings > Keyboard > Keyboard Shortcuts, or change the mod's key in the Mods menu.
+
 Found a bug? F1 > **Report a bug** copies everything needed; paste it into [a new issue](https://github.com/Astrolabe-Melvor/loader/issues/new).
 
 ## The Mods menu (F1)
