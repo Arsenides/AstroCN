@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- ABOUTME: Unit tests for the loader's Godot-free logic; runs with dotnet test without the game installed. -->
+  <!-- ABOUTME: Tests for the loader's Godot-free logic and the build's game paths; runs without the game installed. -->
   <!-- ABOUTME: Does not reference Loader.csproj (it needs the game's DLLs); compiles only the Godot-free source files. -->
   <PropertyGroup>
     <IsPackable>false</IsPackable>
