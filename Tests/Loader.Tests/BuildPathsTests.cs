@@ -54,24 +54,79 @@ namespace MelvorModLoader.Tests
                 p.GetProperty("GameData").GetString());
         }
 
-        JsonElement Evaluate(params string[] extraArgs) => Evaluate(_game, home: null, extraArgs);
+        [Fact]
+        public void A_mac_install_builds_for_this_machines_cpu_unless_told_otherwise()
+        {
+            Directory.CreateDirectory(Path.Combine(_game, "Melvor2.app"));
+            bool arm = System.Runtime.InteropServices.RuntimeInformation.OSArchitecture == System.Runtime.InteropServices.Architecture.Arm64;
+
+            JsonElement p = Evaluate();
+
+            Assert.Equal(arm ? "osx-arm64" : "osx-x64", p.GetProperty("RuntimeIdentifier").GetString());
+        }
+
+        [Fact]
+        public void Without_mi2_game_dir_or_a_mac_steam_install_the_windows_default_is_used()
+        {
+            JsonElement p = Evaluate(gameDir: null, EmptyHome());
+
+            Assert.Equal(@"F:\SteamLibrary\steamapps\common\Melvor Idle 2", p.GetProperty("GameDir").GetString());
+        }
+
+        [Fact]
+        public void Mi2_game_dir_wins_over_the_mac_steam_install()
+        {
+            string home = EmptyHome();
+            Directory.CreateDirectory(Path.Combine(home, "Library", "Application Support", "Steam", "steamapps", "common", "Melvor Idle 2", "Melvor2.app"));
+
+            JsonElement p = Evaluate(_game, home);
+
+            Assert.Equal(_game, p.GetProperty("GameDir").GetString());
+        }
+
+        [Fact]
+        public void An_unknown_game_arch_stops_the_build_with_the_values_it_takes()
+        {
+            Directory.CreateDirectory(Path.Combine(_game, "Melvor2.app"));
+
+            (int exitCode, string output) = Run(_game, EmptyHome(), "msbuild", Path.Combine("Loader", "Loader.csproj"), "-p:GameArch=x64");
+
+            Assert.NotEqual(0, exitCode);
+            Assert.Contains("GameArch must be arm64 or x86_64, not x64", output);
+        }
+
+        // A HOME with no Steam install, so the real one on this machine can't change the result.
+        string EmptyHome()
+        {
+            string home = Path.Combine(Path.GetDirectoryName(_game)!, "home");
+            Directory.CreateDirectory(home);
+            return home;
+        }
+
+        JsonElement Evaluate(params string[] extraArgs) => Evaluate(_game, EmptyHome(), extraArgs);
 
         // Evaluates Loader.csproj with the given MI2_GAME_DIR (unset when null) and HOME; nothing is built.
-        static JsonElement Evaluate(string? gameDir, string? home, params string[] extraArgs)
+        static JsonElement Evaluate(string? gameDir, string home, params string[] extraArgs)
+        {
+            string[] args = new[] { "msbuild", Path.Combine("Loader", "Loader.csproj"),
+                "-getProperty:GameDir", "-getProperty:GameData", "-getProperty:LoaderOut", "-getProperty:RuntimeIdentifier" };
+            (int exitCode, string output) = Run(gameDir, home, [.. args, .. extraArgs]);
+            Assert.True(exitCode == 0, "dotnet msbuild failed:\n" + output);
+            return JsonDocument.Parse(output).RootElement.GetProperty("Properties");
+        }
+
+        static (int ExitCode, string Output) Run(string? gameDir, string home, params string[] args)
         {
             var psi = new ProcessStartInfo("dotnet") { RedirectStandardOutput = true, RedirectStandardError = true, WorkingDirectory = RepoRoot() };
-            foreach (string arg in new[] { "msbuild", Path.Combine("Loader", "Loader.csproj"), "-getProperty:GameData", "-getProperty:LoaderOut", "-getProperty:RuntimeIdentifier" })
-                psi.ArgumentList.Add(arg);
-            foreach (string arg in extraArgs) psi.ArgumentList.Add(arg);
+            foreach (string arg in args) psi.ArgumentList.Add(arg);
             if (gameDir == null) psi.Environment.Remove("MI2_GAME_DIR");
             else psi.Environment["MI2_GAME_DIR"] = gameDir;
-            if (home != null) psi.Environment["HOME"] = home;
+            psi.Environment["HOME"] = home;
             using Process run = Process.Start(psi)!;
             string output = run.StandardOutput.ReadToEnd();
             string errors = run.StandardError.ReadToEnd();
             run.WaitForExit();
-            Assert.True(run.ExitCode == 0, $"dotnet msbuild failed:\n{output}\n{errors}");
-            return JsonDocument.Parse(output).RootElement.GetProperty("Properties");
+            return (run.ExitCode, output + errors);
         }
 
         static string RepoRoot()

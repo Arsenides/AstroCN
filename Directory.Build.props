@@ -1,7 +1,6 @@
-<Project>
+<Project InitialTargets="CheckGameArch">
   <!-- Where Melvor Idle 2 is installed (on Mac, the folder holding Melvor2.app). Override with the MI2_GAME_DIR
        environment variable. -->
-
   <PropertyGroup>
     <GameDir Condition="'$(GameDir)' == '' And '$(MI2_GAME_DIR)' != ''">$(MI2_GAME_DIR)</GameDir>
     <GameDir Condition="'$(GameDir)' == '' And Exists('$(HOME)/Library/Application Support/Steam/steamapps/common/Melvor Idle 2/Melvor2.app')">$(HOME)/Library/Application Support/Steam/steamapps/common/Melvor Idle 2</GameDir>
@@ -25,4 +24,8 @@
     <GameRuntime Condition="'$(GameArch)' == 'arm64'">osx-arm64</GameRuntime>
     <GameRuntime Condition="'$(GameArch)' == 'x86_64'">osx-x64</GameRuntime>
   </PropertyGroup>
+  <!-- Any other GameArch would mix one CPU's game folders with another platform's loader runtime. -->
+  <Target Name="CheckGameArch" Condition="Exists('$(GameDir)/Melvor2.app') And '$(GameRuntime)' == ''">
+    <Error Text="GameArch must be arm64 or x86_64, not $(GameArch)." />
+  </Target>
 </Project>
