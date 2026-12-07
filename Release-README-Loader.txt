@@ -22,9 +22,10 @@ Finder cannot add files into the game's Melvor2.app, so unpack the zip with Term
 2. In Terminal, run this, with the zip's real path in place of the one shown:
    ditto -x -k ~/Downloads/AstrolabeLoader-Mac-<version>.zip ~/Library/Application\ Support/Steam/steamapps/common/Melvor\ Idle\ 2
    If the game is in another Steam library, use that folder: the one holding Melvor2.app.
-3. Start the game. A green "Astrolabe Loader" tag shows in the top-left corner; F1 (fn+F1 on most Mac keyboards)
-   opens the Mods menu.
-Do not double-click the zip and drag the "Melvor2.app" it unpacks onto the game: choosing Replace swaps out the whole game.
+3. Start the game. A green "Astrolabe Loader" tag shows in the top-left corner; F1 opens the Mods menu
+   (hold fn too if your keyboard settings need it).
+Do not double-click the zip and drag the "Melvor2.app" it unpacks onto the game. Finder offers only Keep Both, Stop
+or Replace, and Replace deletes the game's own files, leaving only the loader's.
 Mod zips and updates go in with the same command.
 
 MODS
