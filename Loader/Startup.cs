@@ -35,7 +35,7 @@ namespace MelvorModLoader
 {
     internal static class Startup
     {
-        internal const string GameAssembly = "GamesByMalcs.Melvor2";
+        internal const string GameAssembly = GameDataFolder.GameAssembly;
 
         internal static string Home = "", GameFolder = "", GameData = "", ModsFolder = "";
         internal static AssemblyLoadContext Context = null!;
@@ -53,7 +53,7 @@ namespace MelvorModLoader
             Log.Open(GameFolder);
             Log.Write($"{Loader.Name} {Version} on .NET {Environment.Version}");
 
-            GameData = LocateGameData();
+            GameData = GameDataFolder.Locate(GameFolder);
             Context = AssemblyLoadContext.GetLoadContext(me)!;
             LookIn(GameData);
             Context.Resolving += OnResolving;
@@ -76,14 +76,6 @@ namespace MelvorModLoader
 
         [MethodImpl(MethodImplOptions.NoInlining)]
         static void QueueLoader() => Loader.Queue();
-
-        static string LocateGameData()
-        {
-            foreach (string dir in Directory.GetDirectories(GameFolder, "data_*"))
-                if (File.Exists(Path.Combine(dir, GameAssembly + ".dll")))
-                    return dir;
-            throw new DirectoryNotFoundException($"No {GameAssembly}.dll next to the loader. Install the loader into the game folder.");
-        }
 
         internal static void LookIn(string dir)
         {
