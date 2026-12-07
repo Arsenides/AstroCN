@@ -13,5 +13,6 @@
   <ItemGroup>
     <!-- Only files that touch neither Godot nor the game belong here. -->
     <Compile Include="..\..\Loader\GameDataFolder.cs" Link="Loader\GameDataFolder.cs" />
+    <Compile Include="..\..\Kit\ModsPath.cs" Link="Kit\ModsPath.cs" />
   </ItemGroup>
 </Project>

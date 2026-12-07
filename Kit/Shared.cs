@@ -43,8 +43,8 @@ static class KitPaths
 {
     static string? s_mods;
 
-    /// <summary>The game's mods folder, next to Melvor2.exe.</summary>
-    public static string Mods => s_mods ??= Path.Combine(Path.GetDirectoryName(OS.GetExecutablePath()) ?? ".", "mods");
+    /// <summary>The game's mods folder, next to Melvor2.exe (next to Melvor2.app on Mac).</summary>
+    public static string Mods => s_mods ??= ModsPath.ForExecutable(OS.GetExecutablePath());
 }
 
 /// <summary>
