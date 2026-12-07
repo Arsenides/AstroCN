@@ -8,9 +8,18 @@ if [ ! -d "$APP" ]; then
   echo "Set MI2_GAME_DIR to your game folder and run this again."
   exit 1
 fi
-# Only this game folder's Melvor2 counts: a game started from another folder does not use these files. comm is the
-# executable's path, so grep doesn't find itself; no -q, so ps isn't cut off mid-listing.
-if ps -axo comm= | grep -xF "$APP/Contents/MacOS/Melvor2" >/dev/null; then
+# Only this game folder's Melvor2 counts: a game started from another folder does not use these files. Folders are
+# compared resolved, so a trailing "/" or a symlink in MI2_GAME_DIR or in the path the game was started by still match.
+game_running() {
+  local macos pid exe
+  macos="$(cd "$APP/Contents/MacOS" 2>/dev/null && pwd -P)" || return 1
+  for pid in $(pgrep -x Melvor2); do
+    exe="$(ps -o comm= -p "$pid")"
+    if [ "$(cd "$(dirname "$exe")" 2>/dev/null && pwd -P)" = "$macos" ]; then return 0; fi
+  done
+  return 1
+}
+if game_running; then
   echo "Close Melvor Idle 2 first."
   exit 1
 fi

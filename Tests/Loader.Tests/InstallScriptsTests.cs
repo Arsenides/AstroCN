@@ -13,12 +13,15 @@ namespace MelvorModLoader.Tests
     {
         readonly string _root = Path.Combine(Path.GetTempPath(), "LoaderTests-" + Guid.NewGuid().ToString("N"));
         readonly string _game;
+        // What the scripts get as MI2_GAME_DIR: the temp game folder unless a test spells it another way.
+        string _mi2GameDir;
         readonly string _resources;
         readonly string _overrideCfg;
 
         public InstallScriptsTests()
         {
             _game = Path.Combine(_root, "Melvor Idle 2");
+            _mi2GameDir = _game;
             _resources = Path.Combine(_game, "Melvor2.app", "Contents", "Resources");
             _overrideCfg = Path.Combine(_game, "Melvor2.app", "Contents", "MacOS", "override.cfg");
             Directory.CreateDirectory(_resources);
@@ -83,6 +86,25 @@ namespace MelvorModLoader.Tests
                 Assert.NotEqual(0, exitCode);
                 Assert.Contains("Close Melvor Idle 2 first.", output);
                 Assert.False(Directory.Exists(Path.Combine(_game, "mods")));
+            }
+            finally
+            {
+                game.Kill();
+                game.WaitForExit();
+            }
+        }
+
+        [MacFact]
+        public void Install_stops_while_the_game_is_running_when_mi2_game_dir_ends_in_a_slash()
+        {
+            _mi2GameDir = _game + "/";
+            using Process game = StartFakeGame(Path.Combine(_game, "Melvor2.app", "Contents", "MacOS", "Melvor2"));
+            try
+            {
+                (int exitCode, string output) = Run("Install.sh");
+
+                Assert.NotEqual(0, exitCode);
+                Assert.Contains("Close Melvor Idle 2 first.", output);
             }
             finally
             {
@@ -208,7 +230,7 @@ namespace MelvorModLoader.Tests
         {
             var psi = new ProcessStartInfo("/bin/bash") { RedirectStandardOutput = true, RedirectStandardError = true, RedirectStandardInput = true };
             psi.ArgumentList.Add(Path.Combine(repo, script));
-            psi.Environment["MI2_GAME_DIR"] = _game;
+            psi.Environment["MI2_GAME_DIR"] = _mi2GameDir;
             psi.Environment["PATH"] = path;
             using Process run = Process.Start(psi)!;
             run.StandardInput.Close();
