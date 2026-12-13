@@ -18,13 +18,27 @@ To remove, delete `override.cfg` and the folder `data_MelvorModLoader_windows_x8
 
 **Linux and Steam Deck:** the native game takes `AstrolabeAll-Linux-<version>.zip` (or `AstrolabeLoader-Linux-<version>.zip` plus the mods). If Steam runs the game through Proton, use the Windows zips. Mod zips are the same everywhere. On the Deck, install from Desktop Mode; the mods then work in Game Mode too.
 
-**Mac (Apple Silicon):** don't extract the zips; Finder can't merge them into `Melvor2.app`, and its Replace deletes the game's own files. Close the game, open Terminal and paste:
+**Mac (Apple Silicon):** close the game, open Terminal and paste:
 
 ```
 curl -fsSL https://raw.githubusercontent.com/Astrolabe-Melvor/loader/main/Install-Release.sh | bash
 ```
 
 It installs the loader and every mod from the latest release (the `-Mac-` zips). Paste it again to update, or if a game update ever leaves no green tag. For the loader alone, end the line with `bash -s -- --loader-only`; for a mod zip you downloaded, `bash -s -- ~/Downloads/<Mod>.zip`. If the game is in another Steam library, put `MI2_GAME_DIR="<the folder holding Melvor2.app>"` before `bash`. To remove, right-click `Melvor2.app` > Show Package Contents and delete `Contents/MacOS/override.cfg` and `Contents/Resources/data_MelvorModLoader_macos_arm64`; the `mods` folder next to `Melvor2.app` can stay. Intel Macs are not supported yet.
+
+Without the install line, close the game and either unpack a downloaded zip with one command, which adds its files to the game and replaces the old ones (a mod zip works the same way):
+
+```
+ditto -x -k ~/Downloads/AstrolabeAll-Mac-<version>.zip "$HOME/Library/Application Support/Steam/steamapps/common/Melvor Idle 2"
+```
+
+or copy it in by hand in Finder:
+
+1. Double-click the zip to unpack it, and open the game folder (Steam > right-click Melvor Idle 2 > Manage > Browse local files).
+2. Right-click the unpacked `Melvor2.app` > Show Package Contents, select `Contents` and press Command-C. Right-click the game's `Melvor2.app` > Show Package Contents, press Command-V and choose **Merge**.
+3. Select the unpacked `mods` folder, press Command-C, then Command-V in the game folder, and choose **Merge** if asked.
+
+Copy and paste; don't drag. A drag offers only Replace, and so does pasting `Melvor2.app` itself. Replace deletes the game's own files, or your mod settings. Merge keeps the newer copy of each file, so going back to an older version needs `ditto` or the install line.
 
 **Already using Melvor Mod Loader?** Keep it: extract only the mod zips you want (not the Loader zip). Astrolabe's mods run on it too; Astrolabe Loader adds the update check, Report a bug and mod health to the Mods menu.
 
