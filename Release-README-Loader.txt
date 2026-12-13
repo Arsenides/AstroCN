@@ -57,6 +57,8 @@ On Mac, close the game and paste the install line again.
 AFTER A GAME UPDATE
 The loader's tag in the top-left says when the game updated and which mods may be affected.
 If the game does not start, delete "override.cfg" and wait for an updated loader.
+On Mac, "override.cfg" is inside the game: right-click Melvor2.app > Show Package Contents > Contents > MacOS.
+If the green tag is gone after a game update, close the game and paste the install line again.
 
 Not affiliated with Games by Malcs or Jagex. Source: https://github.com/Astrolabe-Melvor/loader
 Nexus Mods: https://www.nexusmods.com/melvoridle2/mods/55
