@@ -1,4 +1,4 @@
-<Project InitialTargets="CheckGameArch">
+<Project InitialTargets="CheckGameArch;CheckGameData">
   <!-- Where Melvor Idle 2 is installed (on Mac, the folder holding Melvor2.app). Override with the MI2_GAME_DIR
        environment variable. -->
   <PropertyGroup>
@@ -27,5 +27,10 @@
   <!-- Any other GameArch would mix one CPU's game folders with another platform's loader runtime. -->
   <Target Name="CheckGameArch" Condition="Exists('$(GameDir)/Melvor2.app') And '$(GameRuntime)' == ''">
     <Error Text="GameArch must be arm64 or x86_64, not $(GameArch)." />
+  </Target>
+  <!-- A wrong game folder (MI2_GAME_DIR set to Melvor2.app itself, or no game there) otherwise falls to the Windows
+       paths and fails later as an unresolved GodotSharp. The tests build without the game, so they skip this. -->
+  <Target Name="CheckGameData" Condition="'$(IsTestProject)' != 'true' And !Exists('$(GameData)/GamesByMalcs.Melvor2.dll')">
+    <Error Text="The game's DLLs are not in &quot;$(GameData)&quot;. Set MI2_GAME_DIR to the game folder: the one holding Melvor2.exe on Windows, or Melvor2.app on a Mac (not Melvor2.app itself)." />
   </Target>
 </Project>

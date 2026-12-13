@@ -95,6 +95,41 @@ namespace MelvorModLoader.Tests
             Assert.Contains("GameArch must be arm64 or x86_64, not x64", output);
         }
 
+        [Fact]
+        public void Mi2_game_dir_set_to_melvor2_app_itself_stops_the_build_naming_mi2_game_dir()
+        {
+            string app = Path.Combine(_game, "Melvor2.app");
+            Directory.CreateDirectory(Path.Combine(app, "Contents", "Resources", "data_GamesByMalcs.Melvor2_macos_arm64"));
+
+            (int exitCode, string output) = Run(app, EmptyHome(), "msbuild", Path.Combine("Loader", "Loader.csproj"));
+
+            Assert.NotEqual(0, exitCode);
+            Assert.Contains("Set MI2_GAME_DIR to the game folder", output);
+            Assert.Contains("not Melvor2.app itself", output);
+        }
+
+        [Fact]
+        public void A_game_folder_without_the_game_stops_the_build_naming_mi2_game_dir()
+        {
+            (int exitCode, string output) = Run(_game, EmptyHome(), "msbuild", Path.Combine("Loader", "Loader.csproj"));
+
+            Assert.NotEqual(0, exitCode);
+            Assert.Contains("The game's DLLs are not in", output);
+            Assert.Contains("Set MI2_GAME_DIR to the game folder", output);
+        }
+
+        [Fact]
+        public void A_game_folder_with_the_game_passes_the_check()
+        {
+            string data = Path.Combine(_game, "Melvor2.app", "Contents", "Resources", "data_GamesByMalcs.Melvor2_macos_arm64");
+            Directory.CreateDirectory(data);
+            File.WriteAllText(Path.Combine(data, "GamesByMalcs.Melvor2.dll"), "");
+
+            (int exitCode, string output) = Run(_game, EmptyHome(), "msbuild", Path.Combine("Loader", "Loader.csproj"), "-t:CheckGameData", "-p:GameArch=arm64");
+
+            Assert.True(exitCode == 0, "the check failed:\n" + output);
+        }
+
         // A HOME with no Steam install, so the real one on this machine can't change the result.
         string EmptyHome()
         {
