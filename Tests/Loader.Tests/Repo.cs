@@ -1,10 +1,12 @@
-// ABOUTME: Finds the repo's root folder from the test binaries, for tests that run the build or the repo's scripts.
-// ABOUTME: The root is the first folder above the test output that holds global.json.
 using System;
 using System.IO;
 
 namespace MelvorModLoader.Tests
 {
+    /// <summary>
+    /// Finds the repo's root folder from the test binaries, for tests that run the build or the repo's scripts. The
+    /// root is the first folder above the test output that holds global.json.
+    /// </summary>
     internal static class Repo
     {
         internal static string Root()

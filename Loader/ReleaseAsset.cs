@@ -1,9 +1,11 @@
-// ABOUTME: Reads a GitHub release zip's name as the loader or mod it updates and that version, for the update check.
-// ABOUTME: Touches neither Godot nor the game, so Tests/Loader.Tests compiles this file directly.
 using System.Text.RegularExpressions;
 
 namespace MelvorModLoader
 {
+    /// <summary>
+    /// Reads a GitHub release zip's name as the loader or mod it updates and that version, for the update check.
+    /// Touches neither Godot nor the game, so Tests/Loader.Tests compiles this file directly.
+    /// </summary>
     internal static class ReleaseAsset
     {
         // "Astrolabe<Name>-<version>.zip". The -Linux- and -Mac- zips have the platform where the version goes, so they

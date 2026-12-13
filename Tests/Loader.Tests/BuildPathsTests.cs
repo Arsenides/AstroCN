@@ -1,5 +1,3 @@
-// ABOUTME: Tests the build's game paths (GameData, LoaderOut, RuntimeIdentifier) for Windows and Mac game installs.
-// ABOUTME: Runs dotnet msbuild -getProperty on Loader.csproj against temp folders laid out like each install.
 using System;
 using System.Diagnostics;
 using System.IO;
@@ -8,6 +6,10 @@ using Xunit;
 
 namespace MelvorModLoader.Tests
 {
+    /// <summary>
+    /// Tests the build's game paths (GameData, LoaderOut, RuntimeIdentifier) for Windows and Mac game installs. Runs
+    /// dotnet msbuild -getProperty on Loader.csproj against temp folders laid out like each install.
+    /// </summary>
     public sealed class BuildPathsTests : IDisposable
     {
         readonly string _game = Path.Combine(Path.GetTempPath(), "LoaderTests-" + Guid.NewGuid().ToString("N"), "Melvor Idle 2");

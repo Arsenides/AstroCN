@@ -1,5 +1,3 @@
-// ABOUTME: Tests how the loader finds the game's data folder (the data_* folder holding GamesByMalcs.Melvor2.dll).
-// ABOUTME: Each test builds a real game folder layout in a temp directory.
 using System;
 using System.IO;
 using System.Runtime.InteropServices;
@@ -8,6 +6,10 @@ using Xunit;
 
 namespace MelvorModLoader.Tests
 {
+    /// <summary>
+    /// Tests how the loader finds the game's data folder (the data_* folder holding GamesByMalcs.Melvor2.dll). Each
+    /// test builds a real game folder layout in a temp directory.
+    /// </summary>
     public sealed class GameDataFolderTests : IDisposable
     {
         readonly string _game = Path.Combine(Path.GetTempPath(), "LoaderTests-" + Guid.NewGuid().ToString("N"));

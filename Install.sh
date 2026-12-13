@@ -1,6 +1,6 @@
 #!/bin/bash
-# ABOUTME: Builds the loader into the Mac game's Melvor2.app, writes override.cfg, then builds every mod under Mods/.
-# ABOUTME: Mac counterpart of Install.cmd; set MI2_GAME_DIR when the game is not in the default Steam folder.
+# Builds the loader into the Mac game's Melvor2.app, writes override.cfg, then builds every mod under Mods/.
+# Mac counterpart of Install.cmd; set MI2_GAME_DIR when the game is not in the default Steam folder.
 GAME="${MI2_GAME_DIR:-$HOME/Library/Application Support/Steam/steamapps/common/Melvor Idle 2}"
 APP="$GAME/Melvor2.app"
 if [ ! -d "$APP" ]; then

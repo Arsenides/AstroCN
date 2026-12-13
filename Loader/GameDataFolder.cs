@@ -1,11 +1,13 @@
-// ABOUTME: Finds the game's data folder: the data_* folder in the game folder that holds the game's DLL.
-// ABOUTME: Touches neither Godot nor the game, so Tests/Loader.Tests compiles this file directly.
 using System;
 using System.IO;
 using System.Runtime.InteropServices;
 
 namespace MelvorModLoader
 {
+    /// <summary>
+    /// Finds the game's data folder: the data_* folder in the game folder that holds the game's DLL. Touches neither
+    /// Godot nor the game, so Tests/Loader.Tests compiles this file directly.
+    /// </summary>
     internal static class GameDataFolder
     {
         internal const string GameAssembly = "GamesByMalcs.Melvor2";

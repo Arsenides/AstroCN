@@ -1,10 +1,12 @@
-// ABOUTME: Tests which GitHub release zips the update check reads as a loader or mod update, and which it ignores.
-// ABOUTME: Only the Windows names count: they carry the same versions as the Linux and Mac zips.
 using MelvorModLoader;
 using Xunit;
 
 namespace MelvorModLoader.Tests
 {
+    /// <summary>
+    /// Tests which GitHub release zips the update check reads as a loader or mod update, and which it ignores. Only the
+    /// Windows names count: they carry the same versions as the Linux and Mac zips.
+    /// </summary>
     public sealed class ReleaseAssetTests
     {
         [Theory]

@@ -1,6 +1,6 @@
 #!/bin/bash
-# ABOUTME: Builds the Mac release zips into dist/ (or the folder given): the loader alone, and the loader with every mod.
-# ABOUTME: Each zip mirrors the game folder (Melvor2.app/Contents/..., mods/), so ditto -x -k unpacks it into place.
+# Builds the Mac release zips into dist/ (or the folder given): the loader alone, and the loader with every mod.
+# Each zip mirrors the game folder (Melvor2.app/Contents/..., mods/), so ditto -x -k unpacks it into place.
 GAME="${MI2_GAME_DIR:-$HOME/Library/Application Support/Steam/steamapps/common/Melvor Idle 2}"
 # The zips hold only the arm64 loader folder, for Apple Silicon Macs.
 ARCH=arm64

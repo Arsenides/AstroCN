@@ -1,6 +1,6 @@
 #!/bin/bash
-# ABOUTME: Checks the repo on a Mac, warnings as errors: the loader's tests, the loader build and every mod build.
-# ABOUTME: Needs the game installed (builds compile against its DLLs) but only reads it; stops at and names the first failure.
+# Checks the repo on a Mac, warnings as errors: the loader's tests, the loader build and every mod build.
+# Needs the game installed (builds compile against its DLLs) but only reads it; stops at and names the first failure.
 REPO="$(cd "$(dirname "$0")" && pwd)"
 cd "$REPO" || exit 1
 OUT="$(mktemp -d)"

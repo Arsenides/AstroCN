@@ -1,11 +1,13 @@
-// ABOUTME: Tests where the loader and the UI kit put the mods folder, given the game executable's path.
-// ABOUTME: Paths are built for each platform's install layout; nothing is created on disk.
 using System.IO;
 using Astrolabe.UI;
 using Xunit;
 
 namespace MelvorModLoader.Tests
 {
+    /// <summary>
+    /// Tests where the loader and the UI kit put the mods folder, given the game executable's path. Paths are built for
+    /// each platform's install layout; nothing is created on disk.
+    /// </summary>
     public sealed class ModsPathTests
     {
         static readonly string s_game = Path.Combine(Path.GetTempPath(), "steamapps", "common", "Melvor Idle 2");

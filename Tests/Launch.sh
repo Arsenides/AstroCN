@@ -1,6 +1,6 @@
 #!/bin/bash
-# ABOUTME: Starts the Mac game and checks AstrolabeLoader.log for a good loader start; exits non-zero with the bad line.
-# ABOUTME: The end-to-end check for the Mac loader; set MI2_GAME_DIR when the game is not in the default Steam folder.
+# Starts the Mac game and checks AstrolabeLoader.log for a good loader start; exits non-zero with the bad line.
+# The end-to-end check for the Mac loader; set MI2_GAME_DIR when the game is not in the default Steam folder.
 #
 # Assumptions:
 # - The game is started through Steam, since one started any other way fails Steam's licence check and quits; so

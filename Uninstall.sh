@@ -1,6 +1,6 @@
 #!/bin/bash
-# ABOUTME: Removes the loader from the Mac game: override.cfg and the loader folders in Melvor2.app.
-# ABOUTME: The game runs untouched again. Your mods folder is kept.
+# Removes the loader from the Mac game: override.cfg and the loader folders in Melvor2.app.
+# The game runs untouched again. Your mods folder is kept.
 GAME="${MI2_GAME_DIR:-$HOME/Library/Application Support/Steam/steamapps/common/Melvor Idle 2}"
 APP="$GAME/Melvor2.app"
 if [ ! -d "$APP" ]; then

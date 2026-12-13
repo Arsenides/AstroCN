@@ -1,6 +1,6 @@
 #!/bin/bash
-# ABOUTME: Installs or updates Astrolabe Loader and every mod on the Mac game from the latest GitHub release, in one line:
-# ABOUTME: curl -fsSL <this script's URL> | bash. Arguments after "bash -s --": --loader-only, or a zip's path or URL.
+# Installs or updates Astrolabe Loader and every mod on the Mac game from the latest GitHub release, in one line:
+# curl -fsSL <this script's URL> | bash. Arguments after "bash -s --": --loader-only, or a zip's path or URL.
 #
 # Assumptions:
 # - Release versions are plain numbers (1.2.3); the latest-release lookup skips pre-releases, as GitHub's does.

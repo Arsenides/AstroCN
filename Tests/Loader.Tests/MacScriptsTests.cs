@@ -1,5 +1,3 @@
-// ABOUTME: Tests the Mac scripts (Install.sh, Uninstall.sh, Package.sh, Install-Release.sh, Tests/Launch.sh) on temp game folders.
-// ABOUTME: Tests that build borrow the real game's data folders (read-only) and are skipped when the game is absent.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -13,6 +11,11 @@ using Xunit;
 
 namespace MelvorModLoader.Tests
 {
+    /// <summary>
+    /// Tests the Mac scripts (Install.sh, Uninstall.sh, Package.sh, Install-Release.sh, Tests/Launch.sh) on temp game
+    /// folders. Tests that build borrow the real game's data folders (read-only) and are skipped when the game is
+    /// absent.
+    /// </summary>
     public sealed class MacScriptsTests : IDisposable
     {
         readonly string _root = Path.Combine(Path.GetTempPath(), "LoaderTests-" + Guid.NewGuid().ToString("N"));

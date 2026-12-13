@@ -1,10 +1,11 @@
-// ABOUTME: Where the game's mods folder is, worked out from the game executable's path.
-// ABOUTME: Touches neither Godot nor the game, so Tests/Loader.Tests compiles this file directly.
 using System.IO;
 
 namespace Astrolabe.UI;
 
-/// <summary>The one mods folder the loader and every copy of the kit agree on.</summary>
+/// <summary>
+/// The game's mods folder, worked out from the game executable's path: the one folder the loader and every copy of the
+/// kit agree on. Touches neither Godot nor the game, so Tests/Loader.Tests compiles this file directly.
+/// </summary>
 static class ModsPath
 {
     // Next to the executable, except on Mac, where the executable sits in X.app/Contents/MacOS: then next to X.app,
