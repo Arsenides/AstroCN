@@ -691,11 +691,14 @@ namespace MelvorModLoader.Tests
         string CopyRepoWithoutMods()
         {
             string repo = Path.Combine(_root, "repo");
-            foreach (string file in new[] { "Install.sh", "global.json", "Directory.Build.props", Path.Combine("Mods", "Directory.Build.props") })
+            foreach (string file in new[] { "Install.sh", "Directory.Build.props", Path.Combine("Mods", "Directory.Build.props") })
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(repo, file))!);
                 File.Copy(Path.Combine(Repo.Root(), file), Path.Combine(repo, file));
             }
+            // The SDK pin, when the repo has one, so the copy builds with the same SDK.
+            string pin = Path.Combine(Repo.Root(), "global.json");
+            if (File.Exists(pin)) File.Copy(pin, Path.Combine(repo, "global.json"));
             foreach (string dir in new[] { "Loader", "Kit" })
                 foreach (string file in Directory.GetFiles(Path.Combine(Repo.Root(), dir), "*", SearchOption.AllDirectories))
                 {
