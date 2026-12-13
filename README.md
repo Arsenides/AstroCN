@@ -20,7 +20,7 @@ To remove, delete `override.cfg` and the folder `data_MelvorModLoader_windows_x8
 
 **Mac (Apple Silicon):** close the game, open Terminal and paste:
 
-```
+```sh
 curl -fsSL https://raw.githubusercontent.com/Astrolabe-Melvor/loader/main/Install-Release.sh | bash
 ```
 
@@ -28,7 +28,7 @@ It installs the loader and every mod from the latest release (the `-Mac-` zips).
 
 Without the install line, close the game and either unpack a downloaded zip with one command, which adds its files to the game and replaces the old ones (a mod zip works the same way):
 
-```
+```sh
 ditto -x -k ~/Downloads/AstrolabeAll-Mac-<version>.zip "$HOME/Library/Application Support/Steam/steamapps/common/Melvor Idle 2"
 ```
 
