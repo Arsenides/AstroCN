@@ -2,7 +2,7 @@
 
 Mods for Melvor Idle 2 that look like part of the game: queue your actions, see what your bank is worth and sell by rules, get alerts, look up any item, keep save backups. Unofficial; no game files are changed.
 
-Tested on game version 0.11.7 (Steam, Windows).
+Tested on game version 0.11.7 (Steam, Windows) and 0.11.8 (Steam, Mac with Apple Silicon).
 
 ## Download
 
@@ -17,6 +17,14 @@ To update, close the game and extract the new zips over the old ones; your setti
 To remove, delete `override.cfg` and the folder `data_MelvorModLoader_windows_x86_64` (`..._linuxbsd_x86_64` on Linux). The `mods` folder can stay.
 
 **Linux and Steam Deck:** the native game takes `AstrolabeAll-Linux-<version>.zip` (or `AstrolabeLoader-Linux-<version>.zip` plus the mods). If Steam runs the game through Proton, use the Windows zips. Mod zips are the same everywhere. On the Deck, install from Desktop Mode; the mods then work in Game Mode too.
+
+**Mac (Apple Silicon):** don't extract the zips; Finder can't merge them into `Melvor2.app`, and its Replace deletes the game's own files. Close the game, open Terminal and paste:
+
+```
+curl -fsSL https://raw.githubusercontent.com/Astrolabe-Melvor/loader/main/Install-Release.sh | bash
+```
+
+It installs the loader and every mod from the latest release (the `-Mac-` zips). Paste it again to update, or if a game update ever leaves no green tag. For the loader alone, end the line with `bash -s -- --loader-only`; for a mod zip you downloaded, `bash -s -- ~/Downloads/<Mod>.zip`. If the game is in another Steam library, put `MI2_GAME_DIR="<the folder holding Melvor2.app>"` before `bash`. To remove, right-click `Melvor2.app` > Show Package Contents and delete `Contents/MacOS/override.cfg` and `Contents/Resources/data_MelvorModLoader_macos_arm64`; the `mods` folder next to `Melvor2.app` can stay. Intel Macs are not supported yet.
 
 **Already using Melvor Mod Loader?** Keep it: extract only the mod zips you want (not the Loader zip). Astrolabe's mods run on it too; Astrolabe Loader adds the update check, Report a bug and mod health to the Mods menu.
 
@@ -40,7 +48,7 @@ Found a bug? F1 > **Report a bug** copies everything needed; paste it into [a ne
 - Every mod's version and health: loaded, did not load, paused after repeated errors, or calling game code that a game update removed. Hover a status for the details.
 - Every mod window with its key. Click a key to change it.
 - **Updates**: once a day the loader reads the newest release on GitHub and lists the mods that have a newer version. Nothing is downloaded or changed; **Get updates** opens the release page. Untick **Check daily** to turn it off.
-- **Report a bug**: puts together your versions, mods, errors and the end of the log (with your Windows user name taken out), then copies it, saves it to `mods\bug-reports\`, or opens a GitHub issue to paste it into.
+- **Report a bug**: puts together your versions, mods, errors and the end of the log (with your user name and home folder taken out), then copies it, saves it to `mods\bug-reports\`, or opens a GitHub issue to paste it into.
 
 After a game update the loader says so in its top-left tag, checks every mod for game calls that no longer exist, and tells mods that cache game data to refresh.
 
@@ -56,13 +64,17 @@ Start the game. A green tag in the top-left confirms the loader, and **F1** open
 
 `Uninstall.cmd` removes `override.cfg` and the loader folder. The game then runs untouched.
 
+On a Mac, run `./Install.sh` and `./Uninstall.sh` instead. They work on `Melvor2.app` in Steam's default folder; set `MI2_GAME_DIR` to the folder holding `Melvor2.app` for another library. `./Check.sh` runs the loader's tests (`Tests/Loader.Tests`) and builds the loader and every mod, warnings as errors, without touching the game. `Tests/README.md` has the checks to do in the running game.
+
 ## Releases
 
-`Package.cmd` builds ready-to-share zips into `dist\`: `AstrolabeLoader-<version>.zip` and `AstrolabeLoader-Linux-<version>.zip`, one `Astrolabe<Mod>-<version>.zip` per mod, and `AstrolabeAll-<version>.zip` and `AstrolabeAll-Linux-<version>.zip` with everything. The Linux loader is the same code published for `linux-x64`; `Zip.ps1` writes the zips with `/` paths so they extract cleanly on Linux. Each extracts straight into the game folder. `Package.cmd release` also uploads them to a GitHub Release of this repo (needs the [gh CLI](https://cli.github.com), logged in), with `RELEASE-NOTES.md` as the release text. The build needs the game installed, because mods compile against its DLLs. The update check reads the asset names, so keep the `Astrolabe<Mod>-<version>.zip` pattern (it skips the `-Linux-` names).
+`Package.cmd` builds ready-to-share zips into `dist\`: `AstrolabeLoader-<version>.zip` and `AstrolabeLoader-Linux-<version>.zip`, one `Astrolabe<Mod>-<version>.zip` per mod, and `AstrolabeAll-<version>.zip` and `AstrolabeAll-Linux-<version>.zip` with everything. The Linux loader is the same code published for `linux-x64`; `Zip.ps1` writes the zips with `/` paths so they extract cleanly on Linux. Each extracts straight into the game folder. `Package.cmd release` also uploads them to a GitHub Release of this repo (needs the [gh CLI](https://cli.github.com), logged in), with `RELEASE-NOTES.md` as the release text. The build needs the game installed, because mods compile against its DLLs. The update check reads the asset names, so keep the `Astrolabe<Mod>-<version>.zip` pattern (it skips the `-Linux-` and `-Mac-` names).
+
+`Package.cmd` does not build the Mac zips. On a Mac, `./Package.sh` writes `AstrolabeLoader-Mac-<version>.zip` and `AstrolabeAll-Mac-<version>.zip` (Apple Silicon) into `dist/`; upload them to the same release. They are laid out like the game folder (`Melvor2.app/Contents/...` and `mods/`) for `Install-Release.sh`, which installs the latest release's `AstrolabeAll-Mac` (or `AstrolabeLoader-Mac`) zip.
 
 ## How it works
 
-Godot reads `override.cfg` before the project settings. Ours sets `dotnet/project/assembly_name` to `MelvorModLoader`, so the engine starts .NET from `data_MelvorModLoader_windows_x86_64` (`data_MelvorModLoader_linuxbsd_x86_64` on Linux) and calls our entry point instead of the game's. The loader boots the game exactly as Godot's own entry point would, then loads every DLL in `mods\` and `mods\<Mod>\` that has a public `IMod` class.
+Godot reads `override.cfg` before the project settings. Ours sets `dotnet/project/assembly_name` to `MelvorModLoader`, so the engine starts .NET from `data_MelvorModLoader_windows_x86_64` (`data_MelvorModLoader_linuxbsd_x86_64` on Linux, `Melvor2.app/Contents/Resources/data_MelvorModLoader_macos_arm64` on a Mac, where `override.cfg` sits in `Contents/MacOS`) and calls our entry point instead of the game's. The loader boots the game exactly as Godot's own entry point would, then loads every DLL in `mods\` and `mods\<Mod>\` that has a public `IMod` class.
 
 No game files are changed or shipped.
 
