@@ -150,7 +150,17 @@ sealed partial class QueueWindow
         _goal.ItemSelected += _ => { RefreshTargets(); Suggest(); };
         _keep = Kit.Label("keep", null, 13, "Dim");
         _amount = Kit.Spin(new SpinBox { MinValue = 1, MaxValue = 10_000_000, Value = 100, CustomMinimumSize = new Vector2(130, 0) });
-        _amount.ValueChanged += _ => { SyncTimeFromAmount(); UpdateSummary(); };
+        // Typing "20" goes through "2" first. With the minimum at the next level (6), each first digit would become 6,
+        // so the box takes lower numbers while you type and goes up to the minimum when you leave it or press Enter.
+        _amount.AllowLesser = true;
+        _amount.GetLineEdit().FocusExited += RaiseAmountToMin;
+        _amount.GetLineEdit().TextSubmitted += _ => RaiseAmountToMin();
+        _amount.ValueChanged += _ =>
+        {
+            if (!_amount.GetLineEdit().HasFocus()) RaiseAmountToMin();   // the arrows or the mouse wheel
+            SyncTimeFromAmount();
+            UpdateSummary();
+        };
         _hours = Kit.Spin(new SpinBox { MinValue = 0, MaxValue = 1666, Suffix = "h", CustomMinimumSize = new Vector2(100, 0), Visible = false });
         _minutes = Kit.Spin(new SpinBox { MinValue = 0, MaxValue = 59, Suffix = "min", CustomMinimumSize = new Vector2(110, 0), Visible = false });
         _hours.ValueChanged += _ => SyncAmountFromTime();
@@ -396,8 +406,8 @@ sealed partial class QueueWindow
         _status.ClipText = true;
         _win.Body.AddChild(_status);
         _finish = Kit.Label("", null, 13, "Dim");
-        _finish.TooltipText = "The running step goes by its pace so far; the rest by the planner's rates (the game's base speeds, or your own from Astrolabe Tools), "
-            + "with levels and bank counts carried from step to step. Bonuses make it quicker.";
+        _finish.TooltipText = "The running step goes by its pace so far; the rest by the planner's rates (your own for the making skills, the rest the game's base speeds or your own from Astrolabe Tools), "
+            + "with levels and bank counts carried from step to step. Where base speeds are used, your bonuses make it quicker.";
         _finish.MouseFilter = Control.MouseFilterEnum.Pass;
         _win.Body.AddChild(_finish);
 
@@ -875,6 +885,14 @@ sealed partial class QueueWindow
         UpdateSummary();
     }
 
+    void RaiseAmountToMin()
+    {
+        if (_amount.Value < _amount.MinValue) _amount.Value = _amount.MinValue;
+    }
+
+    /// <summary>The goal amount, never under the box's minimum (it can be while you're still typing).</summary>
+    int AmountValue() => (int)Math.Max(_amount.Value, _amount.MinValue);
+
     void SetAmount(double min, double max, double value)
     {
         _amount.MinValue = min;
@@ -1115,7 +1133,7 @@ sealed partial class QueueWindow
                 Action = _do.IsOpen
                     ? new ActionRef { Entity = Starter.OpenEntity, Label = $"Open from bank: {item.Text}" }
                     : new ActionRef { Entity = Starter.SellEntity, Label = $"Sell from bank: {item.Text}" },
-                Goal = Goal.BankCount, Amount = (int)_amount.Value, Item = item.Id, ItemName = item.Text,
+                Goal = Goal.BankCount, Amount = AmountValue(), Item = item.Id, ItemName = item.Text,
             };
         }
         ActionRef? a = _do.Selected;
@@ -1123,7 +1141,7 @@ sealed partial class QueueWindow
         bool fight = _gearRow.Visible;
         var s = new Step
         {
-            Action = a, Goal = SelectedGoal, Amount = (int)_amount.Value,
+            Action = a, Goal = SelectedGoal, Amount = AmountValue(),
             Gear = fight ? SelectedGear : Gear.SkillDefault, Weapon = fight ? SelectedWeapon : "", Stance = fight ? SelectedStance : "",
             Belt = _beltRow.Visible ? SelectedBelt : "",
             SellOutput = !_goldRow.Visible || _sellOut.ButtonPressed,
@@ -1387,7 +1405,10 @@ sealed partial class QueueWindow
         _planKey.Text = string.Join("  ", key);
         _planKey.Visible = key.Count > 0;
         bool baseRates = !PlanData.Source.StartsWith("your");
-        _planNote.Text = $"Using {PlanData.Source}." + (baseRates ? " For your own rates, run the Astrolabe Tools desktop app:" : "");
+        _planNote.Text = LiveRates.Count == 0
+            ? $"Using {PlanData.Source}." + (baseRates ? " For your own rates, run the Astrolabe Tools desktop app:" : "")
+            : $"Using your own rates for {LiveRates.Skills}, from the game; {PlanData.Source} for the other skills."
+              + (baseRates ? " For your own rates there too, run the Astrolabe Tools desktop app:" : "");
         _toolsLink.Visible = baseRates;
         _planAdd.Disabled = steps.Count == 0;
         if (steps.Count > 0) _planAdd.Text = $"Add {steps.Count} step{(steps.Count == 1 ? "" : "s")} to the queue";

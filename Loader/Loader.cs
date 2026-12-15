@@ -70,6 +70,11 @@ public static class Loader
             .OrderBy(f => f, StringComparer.OrdinalIgnoreCase)
             .ToList();
 
+        // Astrolabe's own Action Queue became Course in 0.6. Course moves its queues over and deletes the old folder; the
+        // old DLL is left there for Course to tell it from falorfrozen's Action Queue (same folder name), so it must not
+        // load next to Course (and a loaded DLL can't be deleted on Windows).
+        files.RemoveAll(IsOldActionQueue);
+
         // Every mod folder is searched for dependencies, so a mod can ship its own libraries.
         foreach (string f in files) Startup.LookIn(Path.GetDirectoryName(f)!);
 
@@ -118,6 +123,21 @@ public static class Loader
             }
         }
         Log.Write($"{s_mods.Count} mod(s) loaded");
+    }
+
+    /// <summary>Astrolabe's Action Queue from before 0.6 (now Course), by the same test Course uses before it moves the
+    /// old folder's data. falorfrozen's Action Queue has the same file name and still loads.</summary>
+    static bool IsOldActionQueue(string file)
+    {
+        if (!Path.GetFileName(file).Equals("ActionQueue.dll", StringComparison.OrdinalIgnoreCase)) return false;
+        try
+        {
+            var info = System.Diagnostics.FileVersionInfo.GetVersionInfo(file);
+            if (info.CompanyName != "Elocrypt" && info.ProductName?.Contains("Astrolabe") != true) return false;
+            Log.Write("Not loading the old Action Queue (now Course; Course moves its queues over): " + file);
+            return true;
+        }
+        catch { return false; }
     }
 
     internal static void AddFrame(ModContext owner, Action run) => s_frame.Add(new FrameHandler { Owner = owner, Run = run });

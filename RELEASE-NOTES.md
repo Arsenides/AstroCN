@@ -2,6 +2,12 @@ Extract the zips into the Melvor Idle 2 game folder (next to the game's program)
 
 Already using Melvor Mod Loader? Keep it and extract only the mod zips you want. Astrolabe mods now run on either loader. Update all Astrolabe mods together with this release.
 
+## 0.5.10
+- Course 0.16.1: the planner uses your own rates for Smithing, Crafting, Fletching, Runecrafting, Beastcrafting and Cooking, read from the game (gear, upgrades, mastery and the rest), without Astrolabe Tools.
+- Course 0.16.1: "until a skill reaches" takes any level you type: typing 20 no longer turns the 2 into your next level.
+- Loader 0.5.10: Mac (Apple Silicon) zips and a one-line Terminal install (thanks jonbarksdale, #6).
+- Loader 0.5.10: Astrolabe's old Action Queue (now Course) is no longer loaded, so Course can move its saved queues over; Install.cmd keeps its DLL for that and leaves falorfrozen's Action Queue alone (#7).
+
 ## 0.5.9
 - Chart 0.1.0 (new, F2): a combat simulator using the game's own combat on a hidden copy of you. Ranks every fight per hour with 95% ranges (slayer tasks too), compares setups on the same dice, and finds the best gear, prayers, potions and spell for a fight or a drop, the best of what you own, and the items and upgrades worth getting.
 - Course 0.16.0: equip tasks keep the item on when Chart finds it's an upgrade for the fight you're in.

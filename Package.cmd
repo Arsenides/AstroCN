@@ -1,7 +1,7 @@
 @echo off
 setlocal enabledelayedexpansion
-rem Builds ready-to-share zips into dist\: the loader (Windows and Linux), one zip per mod, and everything in one zip for
-rem each. Each zip extracts straight into the game folder. Mod zips are the same on both. "Package.cmd release" also uploads them to a GitHub Release (needs the gh CLI, logged in).
+rem Builds ready-to-share zips into dist\: the loader (Windows, Linux and Mac), one zip per mod, and everything in one zip
+rem for each. Each zip extracts straight into the game folder. Mod zips are the same on all of them. "Package.cmd release" also uploads them to a GitHub Release (needs the gh CLI, logged in).
 cd /d "%~dp0"
 set "GAME=%MI2_GAME_DIR%"
 if "%GAME%"=="" set "GAME=F:\SteamLibrary\steamapps\common\Melvor Idle 2"
@@ -14,8 +14,10 @@ set "STAGE=%DIST%\stage"
 rem Old zips would be uploaded with the new ones; start clean.
 if exist "%DIST%\*.zip" del /q "%DIST%\*.zip"
 set "STAGEX=%DIST%\stage-linux"
+set "STAGEM=%DIST%\stage-mac"
 if exist "%STAGE%" rmdir /s /q "%STAGE%"
 if exist "%STAGEX%" rmdir /s /q "%STAGEX%"
+if exist "%STAGEM%" rmdir /s /q "%STAGEM%"
 mkdir "%STAGE%"
 mkdir "%STAGEX%"
 
@@ -56,6 +58,18 @@ mkdir "%LX%\mods"
 copy /y "%~dp0Release-README-Loader.txt" "%LX%\Astrolabe Loader README.txt" >nul
 call :zip "%LX%" "%DIST%\AstrolabeLoader-Linux-%LVER%.zip"
 
+rem ---- the loader for the native Mac game (Apple Silicon), laid out like the game folder as Package.sh does it:
+rem inside Melvor2.app, with the mods folder next to it. Install-Release.sh installs these. A failed Mac build only skips
+rem the Mac zips.
+set "MACOK=1"
+set "LM=%STAGEM%\loader"
+set "LMD=%LM%\Melvor2.app\Contents\Resources\data_MelvorModLoader_macos_arm64"
+echo Building Astrolabe Loader %LVER% for Mac...
+dotnet publish "%~dp0Loader\Loader.csproj" -c Release -r osx-arm64 --self-contained -o "%LMD%" "-p:GameDir=%GAME%" -nologo -v:quiet
+if errorlevel 1 set "MACOK=0"
+if "%MACOK%"=="0" echo The Mac loader failed to build, so there are no Mac zips this time.
+if "%MACOK%"=="1" call :macloader
+
 rem ---- each mod, built against the loader just staged ----
 for /d %%M in ("%~dp0Mods\*") do (
   if exist "%%M\%%~nxM.csproj" (
@@ -81,6 +95,8 @@ set "ALLX=%STAGEX%\all"
 xcopy /e /i /y /q "%LX%" "%ALLX%" >nul
 for /d %%S in ("%STAGE%\*") do if /i not "%%~nxS"=="all" if /i not "%%~nxS"=="loader" xcopy /e /i /y /q "%%S" "%ALLX%" >nul
 call :zip "%ALLX%" "%DIST%\AstrolabeAll-Linux-%LVER%.zip"
+rem And for Mac: the Mac loader plus every mod (the mods folder sits next to Melvor2.app, as on Windows).
+if "%MACOK%"=="1" call :macall
 
 echo.
 echo Zips in %DIST%:
@@ -95,6 +111,22 @@ if /i "%~1"=="release" (
   gh release upload !TAG! "%DIST%\*.zip" -R Astrolabe-Melvor/loader --clobber
 )
 pause
+exit /b 0
+
+:macloader
+if exist "%LMD%\createdump" del /q "%LMD%\createdump"
+mkdir "%LM%\Melvor2.app\Contents\MacOS"
+copy /y "%L%\override.cfg" "%LM%\Melvor2.app\Contents\MacOS\override.cfg" >nul
+mkdir "%LM%\mods"
+copy /y "%~dp0Release-README-Loader.txt" "%LM%\Astrolabe Loader README.txt" >nul
+call :zip "%LM%" "%DIST%\AstrolabeLoader-Mac-%LVER%.zip"
+exit /b 0
+
+:macall
+set "ALLM=%STAGEM%\all"
+xcopy /e /i /y /q "%LM%" "%ALLM%" >nul
+for /d %%S in ("%STAGE%\*") do if /i not "%%~nxS"=="all" if /i not "%%~nxS"=="loader" xcopy /e /i /y /q "%%S" "%ALLM%" >nul
+call :zip "%ALLM%" "%DIST%\AstrolabeAll-Mac-%LVER%.zip"
 exit /b 0
 
 :zip

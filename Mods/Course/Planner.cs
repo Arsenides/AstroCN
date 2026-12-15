@@ -29,8 +29,9 @@ sealed class PlanData
     public List<Rate> Rates { get; } = new();
 
     static PlanData? s_data;
-    /// <summary>The data if it has been loaded, without starting a download.</summary>
-    public static PlanData? Loaded => s_data;
+    /// <summary>The data if it has been loaded, without starting a download. Your live rates for the making skills are
+    /// put over it (<see cref="LiveRates"/>).</summary>
+    public static PlanData? Loaded => Live(s_data);
     static Task? s_loading;
     public static string State { get; private set; } = "not loaded";
 
@@ -41,8 +42,23 @@ sealed class PlanData
     public static string Source { get; private set; } = "";
     static DateTime s_loadedAt;
 
-    /// <summary>The data if it is ready; starts loading it otherwise. Refreshed in the background.</summary>
+    static Action<string> s_log = _ => { };
+
+    static PlanData? Live(PlanData? d)
+    {
+        if (d != null) LiveRates.Apply(d, Astrolabe.UI.KitGame.Current, s_log);
+        return d;
+    }
+
+    /// <summary>The data if it is ready; starts loading it otherwise. Refreshed in the background. Your live rates for
+    /// the making skills are put over it (<see cref="LiveRates"/>).</summary>
     public static PlanData? Get(string folder, Action<string> log)
+    {
+        s_log = log;
+        return Live(Fetch(folder, log));
+    }
+
+    static PlanData? Fetch(string folder, Action<string> log)
     {
         if (s_loading != null && !s_loading.IsCompleted) return s_data;
         string file = Path.Combine(folder, "plan.json");
