@@ -1,0 +1,771 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using System.Xml.Linq;
+using Xunit;
+
+namespace MelvorModLoader.Tests
+{
+    /// <summary>
+    /// Tests the Mac scripts (Install.sh, Uninstall.sh, Package.sh, Install-Release.sh, Tests/Launch.sh) on temp game
+    /// folders. Tests that build borrow the real game's data folders (read-only) and are skipped when the game is
+    /// absent.
+    /// </summary>
+    public sealed class MacScriptsTests : IDisposable
+    {
+        readonly string _root = Path.Combine(Path.GetTempPath(), "LoaderTests-" + Guid.NewGuid().ToString("N"));
+        readonly string _game;
+        // What the scripts get as MI2_GAME_DIR: the temp game folder unless a test spells it another way.
+        string _mi2GameDir;
+        // What Install-Release.sh gets as ASTROLABE_RELEASE_API: unset (GitHub) unless a test points it at a release file.
+        string? _releaseApi;
+        // What Tests/Launch.sh gets as MI2_LAUNCH_TIMEOUT, in seconds: short, as the stand-in game writes its log at once.
+        string _launchTimeout = "10";
+        // What Tests/Launch.sh gets as MI2_LAUNCH: a stand-in game when a test makes one, else nothing that opens, so a
+        // test never starts the real game through Steam.
+        string _launch;
+        readonly string _resources;
+        readonly string _overrideCfg;
+
+        public MacScriptsTests()
+        {
+            _game = Path.Combine(_root, "Melvor Idle 2");
+            _mi2GameDir = _game;
+            _launch = Path.Combine(_root, "Nothing to open.app");
+            _resources = Path.Combine(_game, "Melvor2.app", "Contents", "Resources");
+            _overrideCfg = Path.Combine(_game, "Melvor2.app", "Contents", "MacOS", "override.cfg");
+            Directory.CreateDirectory(_resources);
+            Directory.CreateDirectory(Path.GetDirectoryName(_overrideCfg)!);
+        }
+
+        public void Dispose()
+        {
+            // Stand-in games that are still running; each one's command line is a path in _root.
+            Tool(allowFailure: true, "/usr/bin/pkill", "-f", _root);
+            Directory.Delete(_root, recursive: true);
+        }
+
+        // Install-Release.sh runs piped into bash, so it can't source a shared file: these blocks are copies by design.
+        [Fact]
+        public void The_scripts_that_check_for_a_running_game_check_the_same_way()
+        {
+            Assert.Equal(Block("Install.sh", "game_running() {"), Block("Install-Release.sh", "game_running() {"));
+            Assert.Equal(Block("Install.sh", "game_running() {"), Block("Tests/Launch.sh", "game_running() {"));
+        }
+
+        [Fact]
+        public void Every_mac_script_defaults_to_the_same_game_folder()
+        {
+            string[] scripts = { "Install.sh", "Uninstall.sh", "Package.sh", "Install-Release.sh", "Tests/Launch.sh" };
+            var defaults = scripts.Select(script =>
+                Regex.Match(File.ReadAllText(Path.Combine(Repo.Root(), script)), @"\$\{MI2_GAME_DIR:-([^}]+)\}").Groups[1].Value).ToArray();
+
+            Assert.All(defaults, d => Assert.Equal("$HOME/Library/Application Support/Steam/steamapps/common/Melvor Idle 2", d));
+        }
+
+        // The lines of a script from the one starting with start through the next line that is only "}".
+        static string Block(string script, string start)
+        {
+            string[] lines = File.ReadAllLines(Path.Combine(Repo.Root(), script));
+            int from = Array.FindIndex(lines, line => line.StartsWith(start, StringComparison.Ordinal));
+            Assert.True(from >= 0, script + " has no " + start);
+            int to = Array.FindIndex(lines, from, line => line == "}");
+            return string.Join("\n", lines[from..(to + 1)]);
+        }
+
+        [MacFact]
+        public void Uninstall_removes_override_cfg_and_every_loader_folder_and_keeps_the_mods()
+        {
+            File.WriteAllText(_overrideCfg, "[dotnet]\n\nproject/assembly_name=\"MelvorModLoader\"\n");
+            Directory.CreateDirectory(Path.Combine(_resources, "data_MelvorModLoader_macos_arm64"));
+            Directory.CreateDirectory(Path.Combine(_resources, "data_MelvorModLoader_macos_x86_64"));
+            string mod = Path.Combine(_game, "mods", "Anchor", "Anchor.dll");
+            Directory.CreateDirectory(Path.GetDirectoryName(mod)!);
+            File.WriteAllText(mod, "");
+
+            (int exitCode, string output) = Run("Uninstall.sh");
+
+            Assert.True(exitCode == 0, output);
+            Assert.False(File.Exists(_overrideCfg));
+            Assert.False(Directory.Exists(Path.Combine(_resources, "data_MelvorModLoader_macos_arm64")));
+            Assert.False(Directory.Exists(Path.Combine(_resources, "data_MelvorModLoader_macos_x86_64")));
+            Assert.True(File.Exists(mod));
+            Assert.Contains("Loader removed", output);
+        }
+
+        [MacFact]
+        public void Uninstall_stops_when_the_game_folder_has_no_melvor2_app()
+        {
+            Directory.Delete(Path.Combine(_game, "Melvor2.app"), recursive: true);
+
+            (int exitCode, string output) = Run("Uninstall.sh");
+
+            Assert.NotEqual(0, exitCode);
+            Assert.Contains("Melvor2.app was not found in \"" + _game + "\"", output);
+            Assert.DoesNotContain("Loader removed", output);
+        }
+
+        [MacFact]
+        public void Install_stops_when_the_game_folder_has_no_melvor2_app()
+        {
+            Directory.Delete(Path.Combine(_game, "Melvor2.app"), recursive: true);
+
+            (int exitCode, string output) = Run("Install.sh");
+
+            Assert.NotEqual(0, exitCode);
+            Assert.Contains("Melvor2.app was not found in \"" + _game + "\"", output);
+            Assert.Contains("MI2_GAME_DIR", output);
+            Assert.False(Directory.Exists(Path.Combine(_game, "mods")));
+        }
+
+        [MacFact]
+        public void Install_stops_while_the_game_is_running()
+        {
+            using Process game = StartFakeGame(Path.Combine(_game, "Melvor2.app", "Contents", "MacOS", "Melvor2"));
+            try
+            {
+                (int exitCode, string output) = Run("Install.sh");
+
+                Assert.NotEqual(0, exitCode);
+                Assert.Contains("Close Melvor Idle 2 first.", output);
+                Assert.False(Directory.Exists(Path.Combine(_game, "mods")));
+            }
+            finally
+            {
+                game.Kill();
+                game.WaitForExit();
+            }
+        }
+
+        [MacFact]
+        public void Install_stops_while_the_game_is_running_when_mi2_game_dir_ends_in_a_slash()
+        {
+            _mi2GameDir = _game + "/";
+            using Process game = StartFakeGame(Path.Combine(_game, "Melvor2.app", "Contents", "MacOS", "Melvor2"));
+            try
+            {
+                (int exitCode, string output) = Run("Install.sh");
+
+                Assert.NotEqual(0, exitCode);
+                Assert.Contains("Close Melvor Idle 2 first.", output);
+            }
+            finally
+            {
+                game.Kill();
+                game.WaitForExit();
+            }
+        }
+
+        [MacFact]
+        public void Install_is_not_stopped_by_a_game_running_from_another_folder()
+        {
+            using Process game = StartFakeGame(Path.Combine(_root, "Other", "Melvor2.app", "Contents", "MacOS", "Melvor2"));
+            try
+            {
+                // Without dotnet the script stops at the next check, so getting that far shows it went past this one.
+                (int exitCode, string output) = Run("Install.sh", path: "/usr/bin:/bin");
+
+                Assert.NotEqual(0, exitCode);
+                Assert.DoesNotContain("Close Melvor Idle 2 first.", output);
+                Assert.Contains("The .NET 10 SDK is needed", output);
+            }
+            finally
+            {
+                game.Kill();
+                game.WaitForExit();
+            }
+        }
+
+        [MacFact]
+        public void Install_stops_without_override_cfg_or_mods_when_the_loader_build_fails()
+        {
+            // No game data folders, so the loader has no game DLLs to compile against.
+            (int exitCode, string output) = Run("Install.sh");
+
+            Assert.NotEqual(0, exitCode);
+            Assert.Contains("Loader build failed.", output);
+            Assert.False(File.Exists(_overrideCfg));
+            Assert.False(Directory.Exists(Path.Combine(_game, "mods")));
+        }
+
+        [MacFact]
+        public void Install_stops_when_dotnet_is_not_installed()
+        {
+            (int exitCode, string output) = Run("Install.sh", path: "/usr/bin:/bin");
+
+            Assert.NotEqual(0, exitCode);
+            Assert.Contains("The .NET 10 SDK is needed: https://dotnet.microsoft.com/download", output);
+            Assert.False(Directory.Exists(Path.Combine(_game, "mods")));
+        }
+
+        [MacGameFact]
+        public void Install_puts_the_loader_override_cfg_and_every_mod_in_the_game()
+        {
+            LinkGameData();
+            string arch = RuntimeInformation.OSArchitecture == Architecture.Arm64 ? "arm64" : "x86_64";
+            string loader = Path.Combine(_resources, "data_MelvorModLoader_macos_" + arch);
+
+            (int exitCode, string output) = Run("Install.sh");
+
+            Assert.True(exitCode == 0, output);
+            Assert.True(File.Exists(Path.Combine(loader, "MelvorModLoader.dll")), output);
+            Assert.False(File.Exists(Path.Combine(loader, "createdump")));
+            Assert.Equal("[dotnet]\n\nproject/assembly_name=\"MelvorModLoader\"\n", File.ReadAllText(_overrideCfg));
+            foreach (string project in Directory.GetFiles(Path.Combine(Repo.Root(), "Mods"), "*.csproj", SearchOption.AllDirectories))
+            {
+                string mod = Path.GetFileNameWithoutExtension(project);
+                Assert.True(File.Exists(Path.Combine(_game, "mods", mod, mod + ".dll")), mod + " was not built:\n" + output);
+            }
+            Assert.Contains("Installed.", output);
+        }
+
+        [MacGameFact]
+        public void Install_drops_a_leftover_action_queue_source_folder_instead_of_building_it()
+        {
+            // Action Queue was renamed to Course in 0.6; a newer source zip unpacked over an older one still has it.
+            LinkGameData();
+            string repo = CopyRepoWithoutMods();
+            string actionQueue = Path.Combine(repo, "Mods", "ActionQueue");
+            Directory.CreateDirectory(actionQueue);
+            File.WriteAllText(Path.Combine(actionQueue, "ActionQueue.csproj"), "<Project Sdk=\"Microsoft.NET.Sdk\" />");
+            File.WriteAllText(Path.Combine(actionQueue, "Broken.cs"), "this does not compile");
+
+            (int exitCode, string output) = Run("Install.sh", Environment.GetEnvironmentVariable("PATH")!, repo);
+
+            Assert.True(exitCode == 0, output);
+            Assert.False(Directory.Exists(actionQueue));
+            Assert.False(Directory.Exists(Path.Combine(_game, "mods", "ActionQueue")));
+        }
+
+        [MacFact]
+        public void Package_stops_when_the_game_folder_has_no_arm64_game_dll()
+        {
+            Directory.CreateDirectory(Path.Combine(_resources, "data_GamesByMalcs.Melvor2_macos_arm64"));
+            string dist = Path.Combine(_root, "dist");
+
+            (int exitCode, string output) = Run("Package.sh", Environment.GetEnvironmentVariable("PATH")!, Repo.Root(), dist);
+
+            Assert.NotEqual(0, exitCode);
+            Assert.Contains("The Mac game was not found in \"" + _game + "\"", output);
+            Assert.False(Directory.Exists(dist));
+        }
+
+        [MacFact]
+        public void Package_stops_when_dotnet_is_not_installed()
+        {
+            string data = Path.Combine(_resources, "data_GamesByMalcs.Melvor2_macos_arm64");
+            Directory.CreateDirectory(data);
+            File.WriteAllText(Path.Combine(data, "GamesByMalcs.Melvor2.dll"), "");
+            string dist = Path.Combine(_root, "dist");
+
+            (int exitCode, string output) = Run("Package.sh", "/usr/bin:/bin", Repo.Root(), dist);
+
+            Assert.NotEqual(0, exitCode);
+            Assert.Contains("The .NET 10 SDK is needed: https://dotnet.microsoft.com/download", output);
+            Assert.False(Directory.Exists(dist));
+        }
+
+        [MacFact]
+        public void Install_release_unpacks_the_zip_into_the_game_without_the_downloaded_mark()
+        {
+            File.WriteAllText(Path.Combine(_resources, "Melvor2.pck"), "the game");
+            string zip = ReleaseZip(markDownloaded: true);
+
+            (int exitCode, string output) = RunPiped("Install-Release.sh", "file://" + zip);
+
+            Assert.True(exitCode == 0, output);
+            string dll = Path.Combine(_resources, "data_MelvorModLoader_macos_arm64", "MelvorModLoader.dll");
+            Assert.Equal("loader", File.ReadAllText(dll));
+            Assert.Equal("[dotnet]\n", File.ReadAllText(_overrideCfg));
+            Assert.Equal("course", File.ReadAllText(Path.Combine(_game, "mods", "Course", "Course.dll")));
+            Assert.Equal("the game", File.ReadAllText(Path.Combine(_resources, "Melvor2.pck")));
+            Assert.False(HasDownloadedMark(dll), "the installed loader carries com.apple.quarantine");
+            Assert.Contains("Installed.", output);
+        }
+
+        [MacFact]
+        public void Install_release_stops_when_the_game_folder_has_no_melvor2_app()
+        {
+            Directory.Delete(Path.Combine(_game, "Melvor2.app"), recursive: true);
+
+            (int exitCode, string output) = RunPiped("Install-Release.sh", "file://" + ReleaseZip(markDownloaded: false));
+
+            Assert.NotEqual(0, exitCode);
+            Assert.Contains("Melvor2.app was not found in \"" + _game + "\"", output);
+            Assert.False(Directory.Exists(Path.Combine(_game, "mods")));
+        }
+
+        [MacFact]
+        public void Install_release_stops_while_the_game_is_running()
+        {
+            using Process game = StartFakeGame(Path.Combine(_game, "Melvor2.app", "Contents", "MacOS", "Melvor2"));
+            try
+            {
+                (int exitCode, string output) = RunPiped("Install-Release.sh", "file://" + ReleaseZip(markDownloaded: false));
+
+                Assert.NotEqual(0, exitCode);
+                Assert.Contains("Close Melvor Idle 2 first.", output);
+                Assert.False(Directory.Exists(Path.Combine(_game, "mods")));
+            }
+            finally
+            {
+                game.Kill();
+                game.WaitForExit();
+            }
+        }
+
+        [MacFact]
+        public void Install_release_stops_when_the_zip_cannot_be_downloaded()
+        {
+            string missing = Path.Combine(_root, "missing.zip");
+
+            (int exitCode, string output) = RunPiped("Install-Release.sh", "file://" + missing);
+
+            Assert.NotEqual(0, exitCode);
+            Assert.Contains("Could not download file://" + missing, output);
+            Assert.False(Directory.Exists(Path.Combine(_game, "mods")));
+        }
+
+        [MacFact]
+        public void Install_release_installs_the_latest_releases_mac_all_zip_by_default()
+        {
+            _releaseApi = LatestRelease(ReleaseZip("AstrolabeAll-Mac-9.9.9.zip", withMods: true, markDownloaded: false),
+                ReleaseZip("AstrolabeLoader-Mac-9.9.9.zip", withMods: false, markDownloaded: false));
+
+            (int exitCode, string output) = RunPiped("Install-Release.sh");
+
+            Assert.True(exitCode == 0, output);
+            Assert.Contains("AstrolabeAll-Mac-9.9.9.zip", output);
+            Assert.True(File.Exists(Path.Combine(_game, "mods", "Course", "Course.dll")));
+        }
+
+        [MacFact]
+        public void Install_release_with_loader_only_installs_the_mac_loader_zip()
+        {
+            _releaseApi = LatestRelease(ReleaseZip("AstrolabeAll-Mac-9.9.9.zip", withMods: true, markDownloaded: false),
+                ReleaseZip("AstrolabeLoader-Mac-9.9.9.zip", withMods: false, markDownloaded: false));
+
+            (int exitCode, string output) = RunPiped("Install-Release.sh", "--loader-only");
+
+            Assert.True(exitCode == 0, output);
+            Assert.True(File.Exists(Path.Combine(_resources, "data_MelvorModLoader_macos_arm64", "MelvorModLoader.dll")));
+            Assert.False(Directory.Exists(Path.Combine(_game, "mods", "Course")));
+        }
+
+        [MacFact]
+        public void Install_release_says_so_when_the_latest_release_has_no_mac_zip()
+        {
+            _releaseApi = LatestRelease();
+
+            (int exitCode, string output) = RunPiped("Install-Release.sh");
+
+            Assert.NotEqual(0, exitCode);
+            Assert.Contains("The latest release has no AstrolabeAll-Mac zip yet.", output);
+            Assert.False(Directory.Exists(Path.Combine(_game, "mods")));
+        }
+
+        [MacFact]
+        public void Install_release_stops_on_an_option_it_does_not_know()
+        {
+            (int exitCode, string output) = RunPiped("Install-Release.sh", "--loaderonly");
+
+            Assert.NotEqual(0, exitCode);
+            Assert.Contains("Unknown option --loaderonly", output);
+            Assert.False(Directory.Exists(Path.Combine(_game, "mods")));
+        }
+
+        [MacFact]
+        public void Install_release_installs_a_downloaded_zip_given_by_its_path_without_the_downloaded_mark()
+        {
+            string zip = ReleaseZip("AstrolabeCourse-9.9.9.zip", withMods: true, markDownloaded: true);
+
+            (int exitCode, string output) = RunPiped("Install-Release.sh", zip);
+
+            Assert.True(exitCode == 0, output);
+            string dll = Path.Combine(_game, "mods", "Course", "Course.dll");
+            Assert.Equal("course", File.ReadAllText(dll));
+            Assert.False(HasDownloadedMark(dll), "the installed mod carries com.apple.quarantine");
+        }
+
+        [MacFact]
+        public void Install_release_stops_while_the_game_is_running_when_mi2_game_dir_ends_in_a_slash()
+        {
+            _mi2GameDir = _game + "/";
+            using Process game = StartFakeGame(Path.Combine(_game, "Melvor2.app", "Contents", "MacOS", "Melvor2"));
+            try
+            {
+                (int exitCode, string output) = RunPiped("Install-Release.sh", "file://" + ReleaseZip(markDownloaded: false));
+
+                Assert.NotEqual(0, exitCode);
+                Assert.Contains("Close Melvor Idle 2 first.", output);
+            }
+            finally
+            {
+                game.Kill();
+                game.WaitForExit();
+            }
+        }
+
+        [MacFact]
+        public void Launch_stops_when_the_game_folder_has_no_melvor2_app()
+        {
+            Directory.Delete(Path.Combine(_game, "Melvor2.app"), recursive: true);
+
+            (int exitCode, string output) = Run("Tests/Launch.sh");
+
+            Assert.NotEqual(0, exitCode);
+            Assert.Contains("Melvor2.app was not found in \"" + _game + "\"", output);
+            Assert.Contains("MI2_GAME_DIR", output);
+        }
+
+        [MacFact]
+        public void Launch_stops_while_the_game_is_running()
+        {
+            using Process game = StartFakeGame(Path.Combine(_game, "Melvor2.app", "Contents", "MacOS", "Melvor2"));
+            try
+            {
+                (int exitCode, string output) = Run("Tests/Launch.sh");
+
+                Assert.NotEqual(0, exitCode);
+                Assert.Contains("Close Melvor Idle 2 first.", output);
+            }
+            finally
+            {
+                game.Kill();
+                game.WaitForExit();
+            }
+        }
+
+        [MacFact]
+        public void Launch_passes_when_the_game_started_from_this_macs_data_folder()
+        {
+            string started = "Game started from " + ThisMacsGameData();
+            StandInGame("19:27:39 Astrolabe Loader 0.5.8 on .NET 10.0.15", "19:27:39 " + started,
+                "19:27:40 Loaded Anchor 0.3.2", "19:27:40 1 mod(s) loaded", "19:27:40 Game version 0.11.8");
+
+            (int exitCode, string output) = Run("Tests/Launch.sh");
+
+            Assert.True(exitCode == 0, output);
+            Assert.Contains(started, output);
+            // The stand-in has no window; the real game's is captured, which only a real launch can check.
+            Assert.Contains("No screenshot: no Melvor2 window on screen.", output);
+        }
+
+        [MacFact]
+        public void Launch_fails_with_the_log_when_the_game_does_not_start_in_time()
+        {
+            _launchTimeout = "1";
+            StandInGame("19:27:39 Astrolabe Loader 0.5.8 on .NET 10.0.15");
+
+            (int exitCode, string output) = Run("Tests/Launch.sh");
+
+            Assert.NotEqual(0, exitCode);
+            Assert.Contains("No \"Game started from\" in the log after 1s", output);
+            Assert.Contains("Astrolabe Loader 0.5.8 on .NET 10.0.15", output);
+        }
+
+        [MacFact]
+        public void Launch_fails_with_the_log_line_when_the_loader_could_not_start()
+        {
+            StandInGame("19:27:39 Astrolabe Loader 0.5.8 on .NET 10.0.15",
+                "19:27:39 Could not start: System.IO.FileLoadException: assembly architecture is not compatible");
+
+            (int exitCode, string output) = Run("Tests/Launch.sh");
+
+            Assert.NotEqual(0, exitCode);
+            Assert.Contains("Could not start: System.IO.FileLoadException: assembly architecture is not compatible", output);
+            // Stopped on the line, rather than waiting out the timeout for a start that will never come.
+            Assert.DoesNotContain("in the log after", output);
+        }
+
+        [MacFact]
+        public void Launch_fails_when_the_game_started_from_the_other_cpus_data_folder()
+        {
+            string other = RuntimeInformation.OSArchitecture == Architecture.Arm64 ? "x86_64" : "arm64";
+            string started = "Game started from " + Path.Combine(_resources, "data_GamesByMalcs.Melvor2_macos_" + other);
+            StandInGame("19:27:39 " + started, "19:27:40 1 mod(s) loaded", "19:27:40 Game version 0.11.8");
+
+            (int exitCode, string output) = Run("Tests/Launch.sh");
+
+            Assert.NotEqual(0, exitCode);
+            Assert.Contains(started, output);
+            Assert.Contains("not this Mac's", output);
+        }
+
+        [MacFact]
+        public void Launch_fails_with_the_log_lines_when_a_mod_failed_to_load()
+        {
+            StandInGame("19:27:39 Game started from " + ThisMacsGameData(), "19:27:40 FAILED Anchor: System.Exception: boom",
+                "19:27:40 Loaded Course 0.15.1", "19:27:40 1 mod(s) loaded", "19:27:40 Game version 0.11.8");
+
+            (int exitCode, string output) = Run("Tests/Launch.sh");
+
+            Assert.NotEqual(0, exitCode);
+            Assert.Contains("FAILED Anchor: System.Exception: boom", output);
+        }
+
+        [MacFact]
+        public void Launch_fails_with_the_log_line_when_the_loader_failed_after_the_game_started()
+        {
+            StandInGame("19:27:39 Game started from " + ThisMacsGameData(), "19:27:40 Loader failed: System.NullReferenceException: boom");
+
+            (int exitCode, string output) = Run("Tests/Launch.sh");
+
+            Assert.NotEqual(0, exitCode);
+            Assert.Contains("Loader failed: System.NullReferenceException: boom", output);
+            Assert.DoesNotContain("in the log after", output);
+        }
+
+        [MacFact]
+        public void Launch_reads_the_log_of_this_start_not_the_last_ones()
+        {
+            File.WriteAllText(Path.Combine(_game, "AstrolabeLoader.log"), "18:00:00 Could not start: last time\n");
+            StandInGame("19:27:39 Game started from " + ThisMacsGameData(), "19:27:40 0 mod(s) loaded", "19:27:40 Game version 0.11.8");
+
+            (int exitCode, string output) = Run("Tests/Launch.sh");
+
+            Assert.True(exitCode == 0, output);
+            Assert.DoesNotContain("last time", output);
+        }
+
+        [MacFact]
+        public void Launch_fails_when_the_game_quits_after_it_started()
+        {
+            StandInGame(staysOpen: false, "19:27:39 Game started from " + ThisMacsGameData(), "19:27:40 0 mod(s) loaded",
+                "19:27:40 Game version 0.11.8");
+
+            (int exitCode, string output) = Run("Tests/Launch.sh");
+
+            Assert.NotEqual(0, exitCode);
+            Assert.Contains("The game quit after it started.", output);
+        }
+
+        string ThisMacsGameData() =>
+            Path.Combine(_resources, "data_GamesByMalcs.Melvor2_macos_" + (RuntimeInformation.OSArchitecture == Architecture.Arm64 ? "arm64" : "x86_64"));
+
+        void StandInGame(params string[] logLines) => StandInGame(staysOpen: true, logLines);
+
+        // A Melvor2.app for the script to open in place of Steam's game, which writes the given lines as the loader's log.
+        // Staying open, it then turns into a Melvor2 process running from Contents/MacOS, as the game is: it replaces
+        // itself with a link to sleep and runs that, since a script's own process is named for bash, not Melvor2.
+        void StandInGame(bool staysOpen, params string[] logLines)
+        {
+            string contents = Path.Combine(_game, "Melvor2.app", "Contents");
+            string log = Path.Combine(_root, "log-to-write.txt");
+            File.WriteAllLines(log, logLines);
+            string melvor2 = Path.Combine(contents, "MacOS", "Melvor2");
+            File.WriteAllText(melvor2, $"#!/bin/bash\ncp \"{log}\" \"{Path.Combine(_game, "AstrolabeLoader.log")}\"\n" +
+                (staysOpen ? "ln -sf /bin/sleep \"$0\"\nexec \"$0\" 60\n" : ""));
+            Tool("/bin/chmod", "+x", melvor2);
+            // A bundle id of its own, so `open` starts this stand-in rather than bringing forward one already running.
+            File.WriteAllText(Path.Combine(contents, "Info.plist"),
+                "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<plist version=\"1.0\"><dict>" +
+                "<key>CFBundleExecutable</key><string>Melvor2</string>" +
+                $"<key>CFBundleIdentifier</key><string>test.astrolabe.{Guid.NewGuid():N}</string></dict></plist>\n");
+            _launch = Path.Combine(_game, "Melvor2.app");
+        }
+
+        // A file:// URL to a latest-release reply in GitHub's format, listing the Windows and Linux zips and the given
+        // Mac zips. The Windows and Linux zips don't exist, so installing one of them fails the test.
+        string LatestRelease(params string[] macZips)
+        {
+            var assets = new[] { "AstrolabeAll-9.9.9.zip", "AstrolabeAll-Linux-9.9.9.zip", "AstrolabeLoader-9.9.9.zip" }
+                .Select(name => Path.Combine(_root, "elsewhere", name)).Concat(macZips)
+                .Select(zip => new Dictionary<string, string> { ["name"] = Path.GetFileName(zip), ["browser_download_url"] = "file://" + zip });
+            string release = Path.Combine(_root, "latest.json");
+            File.WriteAllText(release, JsonSerializer.Serialize(new { tag_name = "v9.9.9", assets }, new JsonSerializerOptions { WriteIndented = true }));
+            return "file://" + release;
+        }
+
+        string ReleaseZip(bool markDownloaded) => ReleaseZip("AstrolabeAll-Mac-9.9.9.zip", withMods: true, markDownloaded);
+
+        // A small zip laid out like a release zip, optionally marked as downloaded the way a browser marks it.
+        string ReleaseZip(string name, bool withMods, bool markDownloaded)
+        {
+            string stage = Path.Combine(_root, "stage-" + name);
+            string loader = Path.Combine(stage, "Melvor2.app", "Contents", "Resources", "data_MelvorModLoader_macos_arm64");
+            Directory.CreateDirectory(loader);
+            File.WriteAllText(Path.Combine(loader, "MelvorModLoader.dll"), "loader");
+            Directory.CreateDirectory(Path.Combine(stage, "Melvor2.app", "Contents", "MacOS"));
+            File.WriteAllText(Path.Combine(stage, "Melvor2.app", "Contents", "MacOS", "override.cfg"), "[dotnet]\n");
+            if (withMods)
+            {
+                Directory.CreateDirectory(Path.Combine(stage, "mods", "Course"));
+                File.WriteAllText(Path.Combine(stage, "mods", "Course", "Course.dll"), "course");
+            }
+            string zip = Path.Combine(_root, name);
+            Tool("/usr/bin/ditto", "-c", "-k", stage, zip);
+            if (markDownloaded) Tool("/usr/bin/xattr", "-w", "com.apple.quarantine", "0083;00000000;Safari;", zip);
+            return zip;
+        }
+
+        static bool HasDownloadedMark(string file) => Tool(allowFailure: true, "/usr/bin/xattr", "-p", "com.apple.quarantine", file) == 0;
+
+        static int Tool(string tool, params string[] args) => Tool(allowFailure: false, tool, args);
+
+        static int Tool(bool allowFailure, string tool, params string[] args)
+        {
+            var psi = new ProcessStartInfo(tool) { RedirectStandardOutput = true, RedirectStandardError = true };
+            foreach (string arg in args) psi.ArgumentList.Add(arg);
+            using Process run = Process.Start(psi)!;
+            string output = run.StandardOutput.ReadToEnd() + run.StandardError.ReadToEnd();
+            run.WaitForExit();
+            Assert.True(allowFailure || run.ExitCode == 0, tool + " failed:\n" + output);
+            return run.ExitCode;
+        }
+
+        // Runs a script the way its one-line install does: piped into bash, with the arguments after "bash -s --".
+        (int ExitCode, string Output) RunPiped(string script, params string[] args) =>
+            Bash(new[] { "-s", "--" }.Concat(args), Environment.GetEnvironmentVariable("PATH")!,
+                stdin: File.ReadAllText(Path.Combine(Repo.Root(), script)));
+
+        [MacGameFact]
+        public void Package_makes_mac_loader_and_all_zips_that_unpack_into_a_working_install()
+        {
+            LinkGameData();
+            string dist = Path.Combine(_root, "dist");
+            string version = XDocument.Load(Path.Combine(Repo.Root(), "Loader", "Loader.csproj")).Descendants("Version").First().Value;
+
+            // An older Mac zip is replaced; the Windows zips Package.cmd made are not Package.sh's to remove.
+            Directory.CreateDirectory(dist);
+            File.WriteAllText(Path.Combine(dist, "AstrolabeLoader-Mac-0.0.1.zip"), "");
+            File.WriteAllText(Path.Combine(dist, "AstrolabeLoader-0.0.1.zip"), "");
+
+            (int exitCode, string output) = Run("Package.sh", Environment.GetEnvironmentVariable("PATH")!, Repo.Root(), dist);
+
+            Assert.True(exitCode == 0, output);
+            Assert.Equal(new[] { $"AstrolabeAll-Mac-{version}.zip", "AstrolabeLoader-0.0.1.zip", $"AstrolabeLoader-Mac-{version}.zip" },
+                Directory.GetFiles(dist, "*.zip").Select(Path.GetFileName).Order());
+
+            string loaderOnly = UnpackIntoAGame(Path.Combine(dist, $"AstrolabeLoader-Mac-{version}.zip"), "loader-only");
+            AssertLoaderInstalled(loaderOnly);
+            Assert.Empty(Directory.GetFileSystemEntries(Path.Combine(loaderOnly, "mods")));
+
+            string all = UnpackIntoAGame(Path.Combine(dist, $"AstrolabeAll-Mac-{version}.zip"), "all");
+            AssertLoaderInstalled(all);
+            foreach (string project in Directory.GetFiles(Path.Combine(Repo.Root(), "Mods"), "*.csproj", SearchOption.AllDirectories))
+            {
+                string mod = Path.GetFileNameWithoutExtension(project);
+                Assert.True(File.Exists(Path.Combine(all, "mods", mod, mod + ".dll")), mod + " is not in the All zip");
+                Assert.True(File.Exists(Path.Combine(all, "mods", mod, "README.md")), mod + "'s README is not in the All zip");
+            }
+        }
+
+        // A game folder with a stand-in game in Melvor2.app, and the zip unpacked over it the way its README says.
+        string UnpackIntoAGame(string zip, string name)
+        {
+            string game = Path.Combine(_root, name);
+            string executable = Path.Combine(game, "Melvor2.app", "Contents", "MacOS", "Melvor2");
+            Directory.CreateDirectory(Path.GetDirectoryName(executable)!);
+            File.WriteAllText(executable, "the game");
+            var ditto = Process.Start("/usr/bin/ditto", new[] { "-x", "-k", zip, game })!;
+            ditto.WaitForExit();
+            Assert.Equal(0, ditto.ExitCode);
+            Assert.Equal("the game", File.ReadAllText(executable));
+            return game;
+        }
+
+        static void AssertLoaderInstalled(string game)
+        {
+            string loader = Path.Combine(game, "Melvor2.app", "Contents", "Resources", "data_MelvorModLoader_macos_arm64");
+            Assert.True(File.Exists(Path.Combine(loader, "MelvorModLoader.dll")));
+            Assert.False(File.Exists(Path.Combine(loader, "createdump")));
+            Assert.Equal("[dotnet]\n\nproject/assembly_name=\"MelvorModLoader\"\n",
+                File.ReadAllText(Path.Combine(game, "Melvor2.app", "Contents", "MacOS", "override.cfg")));
+            Assert.True(File.Exists(Path.Combine(game, "Astrolabe Loader README.txt")));
+        }
+
+        // The game's data folders are linked, not copied: the build only reads them.
+        void LinkGameData()
+        {
+            foreach (string data in Directory.GetDirectories(MacGameFactAttribute.Resources, "data_GamesByMalcs.Melvor2_macos_*"))
+                Directory.CreateSymbolicLink(Path.Combine(_resources, Path.GetFileName(data)), data);
+        }
+
+        // A repo with Install.sh and what the loader build needs, and no mods, so a test can change Mods/ freely.
+        string CopyRepoWithoutMods()
+        {
+            string repo = Path.Combine(_root, "repo");
+            foreach (string file in new[] { "Install.sh", "Directory.Build.props", Path.Combine("Mods", "Directory.Build.props") })
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(repo, file))!);
+                File.Copy(Path.Combine(Repo.Root(), file), Path.Combine(repo, file));
+            }
+            // The SDK pin, when the repo has one, so the copy builds with the same SDK.
+            string pin = Path.Combine(Repo.Root(), "global.json");
+            if (File.Exists(pin)) File.Copy(pin, Path.Combine(repo, "global.json"));
+            foreach (string dir in new[] { "Loader", "Kit" })
+                foreach (string file in Directory.GetFiles(Path.Combine(Repo.Root(), dir), "*", SearchOption.AllDirectories))
+                {
+                    string relative = Path.GetRelativePath(Repo.Root(), file);
+                    if (relative.Split(Path.DirectorySeparatorChar) is var parts && (parts.Contains("bin") || parts.Contains("obj"))) continue;
+                    Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(repo, relative))!);
+                    File.Copy(file, Path.Combine(repo, relative));
+                }
+            return repo;
+        }
+
+        (int ExitCode, string Output) Run(string script) => Run(script, Environment.GetEnvironmentVariable("PATH")!);
+
+        (int ExitCode, string Output) Run(string script, string path) => Run(script, path, Repo.Root());
+
+        // Runs a script from the given repo with the given PATH.
+        (int ExitCode, string Output) Run(string script, string path, string repo, params string[] args) =>
+            Bash(new[] { Path.Combine(repo, script) }.Concat(args), path, stdin: "");
+
+        // Runs bash with MI2_GAME_DIR, ASTROLABE_RELEASE_API, MI2_LAUNCH_TIMEOUT and MI2_LAUNCH as the test set them, and the given PATH and stdin.
+        (int ExitCode, string Output) Bash(IEnumerable<string> args, string path, string stdin)
+        {
+            var psi = new ProcessStartInfo("/bin/bash") { RedirectStandardOutput = true, RedirectStandardError = true, RedirectStandardInput = true };
+            foreach (string arg in args) psi.ArgumentList.Add(arg);
+            psi.Environment["MI2_GAME_DIR"] = _mi2GameDir;
+            if (_releaseApi == null) psi.Environment.Remove("ASTROLABE_RELEASE_API");
+            else psi.Environment["ASTROLABE_RELEASE_API"] = _releaseApi;
+            psi.Environment["MI2_LAUNCH_TIMEOUT"] = _launchTimeout;
+            psi.Environment["MI2_LAUNCH"] = _launch;
+            psi.Environment["PATH"] = path;
+            using Process run = Process.Start(psi)!;
+            run.StandardInput.Write(stdin);
+            run.StandardInput.Close();
+            var errors = run.StandardError.ReadToEndAsync();
+            string output = run.StandardOutput.ReadToEnd();
+            run.WaitForExit();
+            return (run.ExitCode, output + errors.Result);
+        }
+
+        // A long-running process at the given path, as the game's is. A link, since macOS kills a copied system binary.
+        static Process StartFakeGame(string melvor2)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(melvor2)!);
+            File.CreateSymbolicLink(melvor2, "/bin/sleep");
+            return Process.Start(melvor2, "60");
+        }
+    }
+
+    // The scripts are bash for the Mac game; on other systems these tests report as skipped.
+    public sealed class MacFactAttribute : FactAttribute
+    {
+        public MacFactAttribute()
+        {
+            if (!RuntimeInformation.IsOSPlatform(OSPlatform.OSX)) Skip = "The Mac scripts run only on macOS.";
+        }
+    }
+
+    // Needs the Mac game in its default Steam folder, whose DLLs the loader and mods compile against; skipped without it.
+    public sealed class MacGameFactAttribute : FactAttribute
+    {
+        public static readonly string Resources = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+            "Library", "Application Support", "Steam", "steamapps", "common", "Melvor Idle 2", "Melvor2.app", "Contents", "Resources");
+
+        public MacGameFactAttribute()
+        {
+            if (!RuntimeInformation.IsOSPlatform(OSPlatform.OSX)) Skip = "The Mac scripts run only on macOS.";
+            else if (!Directory.Exists(Resources)) Skip = "Melvor Idle 2 is not installed in the default Steam folder.";
+        }
+    }
+}

@@ -1,4 +1,4 @@
-Extract the zips into the Melvor Idle 2 game folder (next to the game's program): the loader first, then any mods. `AstrolabeAll` has everything. Linux and Steam Deck: the `-Linux-` zips for the native game, the Windows zips under Proton; mod zips are the same on both. Close the game first when updating; your settings are kept.
+Extract the zips into the Melvor Idle 2 game folder (next to the game's program): the loader first, then any mods. `AstrolabeAll` has everything. Linux and Steam Deck: the `-Linux-` zips for the native game, the Windows zips under Proton; mod zips are the same on both. Mac with Apple Silicon: don't extract the zips; close the game and paste `curl -fsSL https://raw.githubusercontent.com/Astrolabe-Melvor/loader/main/Install-Release.sh | bash` into Terminal, which installs the `-Mac-` zips. Close the game first when updating; your settings are kept.
 
 Already using Melvor Mod Loader? Keep it and extract only the mod zips you want. Astrolabe mods now run on either loader. Update all Astrolabe mods together with this release.
 

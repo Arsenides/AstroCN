@@ -224,9 +224,7 @@ internal static class Updates
             if (doc.RootElement.TryGetProperty("assets", out JsonElement assets))
                 foreach (JsonElement a in assets.EnumerateArray())
                 {
-                    Match m = Regex.Match(a.GetProperty("name").GetString() ?? "", @"^Astrolabe([A-Za-z]+)-(\d+(?:\.\d+){1,3})\.zip$");
-                    if (!m.Success || m.Groups[1].Value == "All") continue;
-                    string name = m.Groups[1].Value, latest = m.Groups[2].Value;
+                    if (ReleaseAsset.Parse(a.GetProperty("name").GetString() ?? "") is not var (name, latest)) continue;
                     string have = name == "Loader" ? Loader.Version : Loader.Mods.FirstOrDefault(x => x.Name == name)?.Version ?? "";
                     if (have.Length == 0) continue;   // not installed: not an update
                     if (IsNewer(latest, have)) newer.Add((name, have, latest));

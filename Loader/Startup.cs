@@ -5,6 +5,7 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Runtime.Loader;
+using Astrolabe.UI;
 
 // Godot calls GodotPlugins.Game.Main.InitializeFromGameProject in the assembly that the project setting
 // dotnet/project/assembly_name names. override.cfg sets that name to ours, so the engine calls this method
@@ -35,7 +36,7 @@ namespace MelvorModLoader
 {
     internal static class Startup
     {
-        internal const string GameAssembly = "GamesByMalcs.Melvor2";
+        internal const string GameAssembly = GameDataFolder.GameAssembly;
 
         internal static string Home = "", GameFolder = "", GameData = "", ModsFolder = "";
         internal static AssemblyLoadContext Context = null!;
@@ -49,11 +50,15 @@ namespace MelvorModLoader
             Assembly me = typeof(Startup).Assembly;
             Home = Path.GetDirectoryName(Path.GetFullPath(me.Location))!;
             GameFolder = Path.GetDirectoryName(Home)!;
-            ModsFolder = Path.Combine(GameFolder, "mods");
-            Log.Open(GameFolder);
+            // The same folder the kit finds from Godot's executable path; on Mac it is outside Melvor2.app.
+            // On Windows and Linux that is GameFolder/mods, since the loader folder sits next to the executable.
+            string? exe = Environment.ProcessPath;
+            ModsFolder = exe != null ? ModsPath.ForExecutable(exe) : Path.Combine(GameFolder, "mods");
+            Log.Open(Path.GetDirectoryName(ModsFolder)!);
             Log.Write($"{Loader.Name} {Version} on .NET {Environment.Version}");
+            if (exe == null) Log.Write("No executable path, so the mods folder is next to the loader: " + ModsFolder);
 
-            GameData = LocateGameData();
+            GameData = GameDataFolder.Locate(GameFolder, RuntimeInformation.ProcessArchitecture);
             Context = AssemblyLoadContext.GetLoadContext(me)!;
             LookIn(GameData);
             Context.Resolving += OnResolving;
@@ -76,14 +81,6 @@ namespace MelvorModLoader
 
         [MethodImpl(MethodImplOptions.NoInlining)]
         static void QueueLoader() => Loader.Queue();
-
-        static string LocateGameData()
-        {
-            foreach (string dir in Directory.GetDirectories(GameFolder, "data_*"))
-                if (File.Exists(Path.Combine(dir, GameAssembly + ".dll")))
-                    return dir;
-            throw new DirectoryNotFoundException($"No {GameAssembly}.dll next to the loader. Install the loader into the game folder.");
-        }
 
         internal static void LookIn(string dir)
         {
