@@ -161,8 +161,8 @@ sealed partial class QueueWindow
             SyncTimeFromAmount();
             UpdateSummary();
         };
-        _hours = Kit.Spin(new SpinBox { MinValue = 0, MaxValue = 1666, Suffix = "h", CustomMinimumSize = new Vector2(100, 0), Visible = false });
-        _minutes = Kit.Spin(new SpinBox { MinValue = 0, MaxValue = 59, Suffix = "min", CustomMinimumSize = new Vector2(110, 0), Visible = false });
+        _hours = Kit.Spin(new SpinBox { MinValue = 0, MaxValue = 1666, Format = Kit.SpinText(suffix: "h"), CustomMinimumSize = new Vector2(100, 0), Visible = false });
+        _minutes = Kit.Spin(new SpinBox { MinValue = 0, MaxValue = 59, Format = Kit.SpinText(suffix: "min"), CustomMinimumSize = new Vector2(110, 0), Visible = false });
         _hours.ValueChanged += _ => SyncAmountFromTime();
         _minutes.ValueChanged += _ => SyncAmountFromTime();
         _target = new SearchPicker(300) { Placeholder = "Choose an item" };
@@ -733,8 +733,8 @@ sealed partial class QueueWindow
         _hours.Visible = _minutes.Visible = timed;
         bool courseTech = !sell && g == Goal.Technique && !_do.IsTech;
         _target.Visible = sell || g is Goal.BankCount or Goal.MoreItems or Goal.Level or Goal.MasteryRank || courseTech;
-        _amount.Prefix = g is Goal.Level or Goal.Technique or Goal.JournalLevel && !sell ? "level" : "";
-        _amount.Suffix = sell ? "" : g switch { Goal.Minutes => "min", Goal.Times => _do.IsSlayer ? "tasks" : "times", Goal.Gold => "GP", Goal.Knowledge => "knowledge", _ => "" };
+        _amount.Format = Kit.SpinText(g is Goal.Level or Goal.Technique or Goal.JournalLevel && !sell ? "level" : "",
+            sell ? "" : g switch { Goal.Minutes => "min", Goal.Times => _do.IsSlayer ? "tasks" : "times", Goal.Gold => "GP", Goal.Knowledge => "knowledge", _ => "" });
         // "sell [item] keep [n]", "a skill reaches [skill] [level n]", "a technique reaches [technique] [level n]", "the bank holds [n] [item]"
         bool targetFirst = sell || g is Goal.Level or Goal.MasteryRank || courseTech;
         _goalRow.MoveChild(_target.Button, targetFirst ? 2 : 6);
@@ -1693,7 +1693,7 @@ sealed partial class QueueWindow
         var grid = new GridContainer { Columns = 2 };
         grid.AddThemeConstantOverride("h_separation", 12);
         grid.AddThemeConstantOverride("v_separation", 6);
-        var floor = Kit.Spin(new SpinBox { MinValue = 0, MaxValue = 90, Suffix = "%", Value = _queue.State.FinesseFloor, CustomMinimumSize = new Vector2(100, 0) });
+        var floor = Kit.Spin(new SpinBox { MinValue = 0, MaxValue = 90, Format = Kit.SpinText(suffix: "%"), Value = _queue.State.FinesseFloor, CustomMinimumSize = new Vector2(100, 0) });
         floor.ValueChanged += v => _queue.SetOption(s => s.FinesseFloor = (int)v);
         floor.TooltipText = "Heal at this HP percent or below, as well as whenever two failures could reach the game's auto-eat point.";
         grid.AddChild(Kit.Label("Also heal below", null, 13, "Dim"));

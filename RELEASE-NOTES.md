@@ -2,6 +2,12 @@ Extract the zips into the Melvor Idle 2 game folder (next to the game's program)
 
 Already using Melvor Mod Loader? Keep it and extract only the mod zips you want. Astrolabe mods now run on either loader. Update all Astrolabe mods together with this release.
 
+## 0.5.11
+Works with game 0.11.9, and needs it: update the game first. With Loader 0.5.10 the game closes at start on 0.11.9.
+- Loader 0.5.11: starts the game again after its move to a new engine version (Godot 4.8).
+- Anchor 0.3.3, Beacon 0.5.5, Chart 0.1.1, Course 0.16.2, Deckhand 0.3.4, Hold 0.7.4, Spyglass 0.5.4: number boxes with words around them ("keep 100", "5 min") use the game's new way of showing them.
+- Chart 0.1.1: no more "could not be cut off from the game's music" line in the log.
+
 ## 0.5.10
 - Course 0.16.1: the planner uses your own rates for Smithing, Crafting, Fletching, Runecrafting, Beastcrafting and Cooking, read from the game (gear, upgrades, mastery and the rest), without Astrolabe Tools.
 - Course 0.16.1: "until a skill reaches" takes any level you type: typing 20 no longer turns the 2 into your next level.

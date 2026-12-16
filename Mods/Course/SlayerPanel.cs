@@ -35,7 +35,7 @@ sealed class SlayerPanel
     {
         _q = q;
         _coins = Kit.Label("", null, 14);
-        _reserve = Kit.Spin(new SpinBox { MinValue = 0, MaxValue = 1e12, Suffix = "coins", CustomMinimumSize = new Vector2(200, 0) });
+        _reserve = Kit.Spin(new SpinBox { MinValue = 0, MaxValue = 1e12, Format = Kit.SpinText(suffix: "coins"), CustomMinimumSize = new Vector2(200, 0) });
         _reserve.ValueChanged += v => { if (!_filling) _q.SetOption(s => s.SlayerReserve = (long)v); };
         _reserve.TooltipText = "Rerolls and extensions by your rules never take slayer coins below this. The Extend and Reroll buttons ignore it.";
         box.AddChild(Kit.Row(Kit.Label("You have", null, 13, "Dim"), _coins));

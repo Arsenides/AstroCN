@@ -102,7 +102,7 @@ sealed class ChartWindow
             tabRow.AddChild(_tabButtons[i]);
         }
         tabRow.AddChild(Kit.Spacer());
-        _workers = Kit.Spin(new SpinBox { MinValue = 1, MaxValue = 8, Value = _s.Settings.Workers, Prefix = "Speed:", Suffix = "cores", CustomMinimumSize = new Vector2(190, 0) });
+        _workers = Kit.Spin(new SpinBox { MinValue = 1, MaxValue = 8, Value = _s.Settings.Workers, Format = Kit.SpinText("Speed:", "cores"), CustomMinimumSize = new Vector2(190, 0) });
         _workers.ValueChanged += v => { _s.Settings.Workers = (int)v; _s.Save(); };
         _workers.TooltipText = "How many fights run at once. Each uses a processor core and a few hundred MB of memory; the game keeps running smoothly on the rest.";
         tabRow.AddChild(_workers);

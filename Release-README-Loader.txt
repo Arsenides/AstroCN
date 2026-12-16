@@ -1,6 +1,8 @@
 Astrolabe Loader - mod loader for Melvor Idle 2
 ==============================================
 
+Needs game 0.11.9 or later. Update the game in Steam first.
+
 WHICH ZIP
 - Windows: AstrolabeLoader-<version>.zip (or AstrolabeAll-<version>.zip for everything).
 - Linux and Steam Deck, native game: the -Linux- zips.

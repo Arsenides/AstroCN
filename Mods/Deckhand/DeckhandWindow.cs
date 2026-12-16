@@ -44,9 +44,9 @@ sealed class DeckhandWindow
         _petNow = Kit.Btn("Pet all now", () => { if (KitGame.Current is Game g) { var r = Hand.Ranch(g); r?.PetAllAnimals(); Refresh(); } });
         ranch.AddChild(Kit.Row(_pet, Kit.Spacer(), _petNow));
         _repair = Check("Repair enclosures when maintenance drops below", c => c.Repair = _repair!.ButtonPressed);
-        _below = Kit.Spin(new SpinBox { MinValue = 1, MaxValue = 99, Suffix = "%", CustomMinimumSize = new Vector2(100, 0) });
+        _below = Kit.Spin(new SpinBox { MinValue = 1, MaxValue = 99, Format = Kit.SpinText(suffix: "%"), CustomMinimumSize = new Vector2(100, 0) });
         _below.ValueChanged += v => Set(c => c.RepairBelow = (int)v);
-        _reserve = Kit.Spin(new SpinBox { MinValue = 0, MaxValue = 1e12, Prefix = "keep at least", Suffix = "GP", CustomMinimumSize = new Vector2(230, 0) });
+        _reserve = Kit.Spin(new SpinBox { MinValue = 0, MaxValue = 1e12, Format = Kit.SpinText("keep at least", "GP"), CustomMinimumSize = new Vector2(230, 0) });
         _reserve.ValueChanged += v => Set(c => c.GpReserve = (long)v);
         _reserve.TooltipText = "Repairs by rule never take your GP below this.";
         _repairNow = Kit.Btn("Repair all now", () => { if (KitGame.Current is Game g) { _h.DoRanch(g, true); Refresh(); } });

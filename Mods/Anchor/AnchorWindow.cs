@@ -82,11 +82,11 @@ sealed class AnchorWindow
 
         // Options.
         var o = v.Options;
-        var every = Kit.Spin(new SpinBox { MinValue = 5, MaxValue = 720, Value = o.EveryMinutes, Suffix = "min", CustomMinimumSize = new Vector2(120, 0) });
+        var every = Kit.Spin(new SpinBox { MinValue = 5, MaxValue = 720, Value = o.EveryMinutes, Format = Kit.SpinText(suffix: "min"), CustomMinimumSize = new Vector2(120, 0) });
         every.ValueChanged += x => { o.EveryMinutes = (int)x; v.SaveOptions(); Fill(); };
         var keep = Kit.Spin(new SpinBox { MinValue = 3, MaxValue = 500, Value = o.KeepAuto, CustomMinimumSize = new Vector2(100, 0) });
         keep.ValueChanged += x => { o.KeepAuto = (int)x; v.SaveOptions(); };
-        var days = Kit.Spin(new SpinBox { MinValue = 0, MaxValue = 365, Value = o.KeepDays, Suffix = "days", CustomMinimumSize = new Vector2(120, 0) });
+        var days = Kit.Spin(new SpinBox { MinValue = 0, MaxValue = 365, Value = o.KeepDays, Format = Kit.SpinText(suffix: "days"), CustomMinimumSize = new Vector2(120, 0) });
         days.ValueChanged += x => { o.KeepDays = (int)x; v.SaveOptions(); };
         _win.Body.AddChild(Kit.Label("Automatic backups", Kit.Parchment, 15, "Heading"));
         Control settings = Kit.Row(

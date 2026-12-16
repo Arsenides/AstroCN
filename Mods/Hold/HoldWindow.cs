@@ -113,7 +113,7 @@ sealed class HoldWindow
         _rule.AddItem("Keep some, sell the rest");
         _rule.AddItem("Junk: always sell all");
         _rule.ItemSelected += _ => { _keep!.Visible = _rule.Selected == 1; };
-        _keep = Kit.Spin(new SpinBox { MinValue = 0, MaxValue = 100_000_000, Value = 100, Prefix = "keep", CustomMinimumSize = new Vector2(150, 0), Visible = false });
+        _keep = Kit.Spin(new SpinBox { MinValue = 0, MaxValue = 100_000_000, Value = 100, Format = Kit.SpinText("keep"), CustomMinimumSize = new Vector2(150, 0), Visible = false });
         _apply = Kit.Btn("Save rule", SaveRule, action: true);
         _sellNow = Kit.Btn("Sell all now", () => SellSelected());
         bank.AddChild(Kit.Row(_ruleFor, _rule, _keep, _apply, _sellNow));
@@ -176,13 +176,13 @@ sealed class HoldWindow
         _offerFor.CustomMinimumSize = new Vector2(240, 0);
         _buyRule = new OptionButton { CustomMinimumSize = new Vector2(220, 0) };
         _buyRule.ItemSelected += _ => _buyKeep!.Visible = _buyRule.GetSelectedId() == 3;
-        _buyKeep = Kit.Spin(new SpinBox { MinValue = 1, MaxValue = 100_000_000, Value = 100, Prefix = "keep", CustomMinimumSize = new Vector2(170, 0), Visible = false });
+        _buyKeep = Kit.Spin(new SpinBox { MinValue = 1, MaxValue = 100_000_000, Value = 100, Format = Kit.SpinText("keep"), CustomMinimumSize = new Vector2(170, 0), Visible = false });
         _saveBuy = Kit.Btn("Save rule", SaveBuyRule, action: true);
         _up = Kit.Btn("Earlier", () => Move(-1));
         _up.TooltipText = "Buy this one before the rule above it.";
         _down = Kit.Btn("Later", () => Move(1));
         _down.TooltipText = "Buy this one after the rule below it.";
-        _buyQty = Kit.Spin(new SpinBox { MinValue = 1, MaxValue = 100_000, Value = 1, Prefix = "x", CustomMinimumSize = new Vector2(110, 0) });
+        _buyQty = Kit.Spin(new SpinBox { MinValue = 1, MaxValue = 100_000, Value = 1, Format = Kit.SpinText("x"), CustomMinimumSize = new Vector2(110, 0) });
         _buyQty.ValueChanged += _ =>
         {
             UpdateBuyButton();
@@ -571,7 +571,7 @@ sealed class HoldWindow
             {
                 string id = c.Id;
                 var box = Kit.Spin(new SpinBox { MinValue = 0, MaxValue = 1e15, Value = _k.Shop.Reserve(id), CustomMinimumSize = new Vector2(150, 0) });
-                box.Suffix = id == Shopper.Gold ? "GP" : c.DisplayNameShort.ToString();
+                box.Format = Kit.SpinText(suffix: id == Shopper.Gold ? "GP" : c.DisplayNameShort.ToString());
                 box.TooltipText = $"Shop rules never take your {c.DisplayName} below this. Item costs never go below the item's keep amount in Rules.";
                 box.ValueChanged += v => _k.SetReserve(id, (long)v);
                 _reserves.AddChild(box);
@@ -703,7 +703,7 @@ sealed class HoldWindow
         _buyRule.Select(idx < 0 ? 0 : idx);
         if (r != null && r.Item.Length > 0 && !r.Once) _buyKeep.Value = r.Keep;
         else if (o.Kind == Kind.Item) _buyKeep.Value = Math.Max(1, o.PerPack);
-        _buyKeep.Suffix = o.Gives?.DisplayName.ToString() ?? "";
+        _buyKeep.Format = Kit.SpinText("keep", o.Gives?.DisplayName.ToString() ?? "");
         _buyKeep.Visible = _buyRule.GetSelectedId() == 3;
         _saveBuy.Disabled = _buyRule.Disabled;
         var ord = _k.RuleOrder();

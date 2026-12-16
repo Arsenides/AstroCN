@@ -315,7 +315,7 @@ sealed class BeaconWindow
 
     SpinBox Spin(int value, int min, int max, string suffix, Action<int> set)
     {
-        var s = Kit.Spin(new SpinBox { MinValue = min, MaxValue = max, Value = value, Suffix = suffix, CustomMinimumSize = new Vector2(140, 0) });
+        var s = Kit.Spin(new SpinBox { MinValue = min, MaxValue = max, Value = value, Format = Kit.SpinText(suffix: suffix), CustomMinimumSize = new Vector2(140, 0) });
         s.ValueChanged += v => { set((int)v); _w.SaveOptions(); };
         return s;
     }

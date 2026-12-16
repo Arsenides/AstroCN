@@ -185,15 +185,16 @@ sealed class SimCopy : IDisposable
     }
 
     /// <summary>
-    /// The combat action tells the game's one music player which playlist to play whenever its state changes. A copy
-    /// changing the music the player hears, from a background thread, would be wrong and can crash: take that
-    /// handler off. Its load already set the same playlist the real game has.
+    /// Up to game 0.11.8 the combat action told the game's one music player which playlist to play whenever its state
+    /// changed. A copy changing the music the player hears, from a background thread, would be wrong and can crash:
+    /// take that handler off. Its load already set the same playlist the real game has. Since 0.11.9 the combat page
+    /// on screen picks the music instead, so a copy has no handler to take off.
     /// </summary>
     void CutMusic()
     {
         try
         {
-            if (s_musicHandler == null) { MusicNote = "the game's music handler was not found"; return; }
+            if (s_musicHandler == null) return;
             var d = (EventHandler<ValueChangedEventArgs<CombatActionState>>)Delegate.CreateDelegate(
                 typeof(EventHandler<ValueChangedEventArgs<CombatActionState>>), _combat.Action, s_musicHandler);
             _combat.Action.StateChanged -= d;

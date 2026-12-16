@@ -68,15 +68,27 @@ namespace MelvorModLoader
             QueueLoader();
         }
 
-        // What Godot's generated entry point does for every C# game, with the game's DLL as the script assembly.
+        // What Godot's generated entry point does for every C# game, with the game's DLL as the script assembly
+        // (GodotPlugins.Game.Main in the game's DLL; keep this in step with it after a Godot update).
         [MethodImpl(MethodImplOptions.NoInlining)]
         static void BootGodot(nint godotDll, nint outCallbacks, nint inCallbacks, int inCallbacksSize)
         {
+            Godot.NativeInterop.NativeFuncs.Initialize(inCallbacks, inCallbacksSize);
+            InitMarshaling();
             NativeLibrary.SetDllImportResolver(typeof(Godot.GodotObject).Assembly,
                 new Godot.NativeInterop.GodotDllImportResolver(godotDll).OnResolveDllImport);
-            Godot.NativeInterop.NativeFuncs.Initialize(inCallbacks, inCallbacksSize);
             Godot.Bridge.ManagedCallbacks.Create(outCallbacks);
             Godot.Bridge.ScriptManagerBridge.LookupScriptsInAssembly(typeof(GamesByMalcs.Melvor2.Game).Assembly);
+        }
+
+        // Godot 4.8 (game 0.11.9) reads the engine's string and array layout here; without it the game's autoload
+        // scripts look like they don't inherit from Node and the game quits at start. Older Godot has no such method,
+        // so it is looked up rather than called, and the loader still builds and runs against either.
+        static void InitMarshaling()
+        {
+            MethodInfo? init = typeof(Godot.GodotObject).Assembly.GetType("Godot.NativeInterop.Marshaling")
+                ?.GetMethod("Initialize", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static, Type.EmptyTypes);
+            init?.Invoke(null, null);
         }
 
         [MethodImpl(MethodImplOptions.NoInlining)]

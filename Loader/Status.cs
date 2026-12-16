@@ -104,7 +104,7 @@ internal static class Compat
 /// <summary>Notices when the game itself has updated since the last session.</summary>
 internal static class GameWatch
 {
-    /// <summary>This game's version ("0.11.7").</summary>
+    /// <summary>This game's version ("0.11.9").</summary>
     public static string Version { get; private set; } = "";
     /// <summary>The version before an update this session ("" when the game didn't update).</summary>
     public static string UpdatedFrom { get; private set; } = "";

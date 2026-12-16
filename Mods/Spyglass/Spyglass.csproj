@@ -2,7 +2,7 @@
   <PropertyGroup>
     <AssemblyName>Spyglass</AssemblyName>
     <RootNamespace>Astrolabe.Spyglass</RootNamespace>
-    <Version>0.5.3</Version>
+    <Version>0.5.4</Version>
     <Product>Astrolabe Spyglass</Product>
   </PropertyGroup>
 </Project>

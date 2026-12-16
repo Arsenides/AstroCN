@@ -2,7 +2,7 @@
 
 Mods for Melvor Idle 2 that look like part of the game: queue your actions, see what your bank is worth and sell by rules, get alerts, look up any item, keep save backups. Unofficial; no game files are changed.
 
-Tested on game version 0.11.7 (Steam, Windows) and 0.11.8 (Steam, Mac with Apple Silicon).
+Tested on game version 0.11.9 (Steam, Windows). Earlier releases were tested on 0.11.8 on a Mac with Apple Silicon. Since 0.5.11 Astrolabe needs game 0.11.9 or later.
 
 ## Download
 

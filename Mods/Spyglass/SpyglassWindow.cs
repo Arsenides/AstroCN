@@ -84,7 +84,7 @@ sealed class SpyglassWindow
         _back = Kit.Btn("Back", Back);
         rbox.AddChild(Kit.Row(_icon, head, Kit.Spacer(), _back));
 
-        _amount = Kit.Spin(new SpinBox { MinValue = 1, MaxValue = 10_000_000, Value = 100, Prefix = "get", CustomMinimumSize = new Vector2(140, 0) });
+        _amount = Kit.Spin(new SpinBox { MinValue = 1, MaxValue = 10_000_000, Value = 100, Format = Kit.SpinText("get"), CustomMinimumSize = new Vector2(140, 0) });
         _plan = Kit.Btn("Plan it in Course", Plan, action: true);
         _wiki = Kit.Btn("Open in the wiki", () => { if (_item != null) OS.ShellOpen($"{WikiSite}#/r/Item:{_item}"); });
         _empty = Kit.Hint("Search on the left, or pick an item, to see where it comes from, what it's used for and what it unlocks. "

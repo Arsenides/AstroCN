@@ -371,6 +371,18 @@ static class Kit
     }
 
     /// <summary>
+    /// Text around a spin box's number ("keep 100", "5 min"), as the box's Format (Godot 4.8 replaced Prefix and
+    /// Suffix with it). "%s" is the number as the box shows it; a % in the words is doubled so it shows as written.
+    /// Empty when both are empty, so the box shows the bare number.
+    /// </summary>
+    public static string SpinText(string prefix = "", string suffix = "")
+    {
+        if (prefix.Length == 0 && suffix.Length == 0) return "";
+        static string Esc(string s) => s.Replace("%", "%%");
+        return (prefix.Length > 0 ? Esc(prefix) + " " : "") + "%s" + (suffix.Length > 0 ? " " + Esc(suffix) : "");
+    }
+
+    /// <summary>
     /// The first <paramref name="count"/> rows of a table, reusing the rows already there (cleared of old colours, icons
     /// and tooltips) and dropping the rest. Refilling a table this way keeps its scroll position and selection, where
     /// Clear() jumps back to the top every time.
