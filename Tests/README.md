@@ -42,7 +42,10 @@ on each platform you changed:
    `./Tests/Launch.sh` from the repo does this step and the next: it starts
    the game through Steam, waits for the log, and exits non-zero with the log
    line that failed. It also fails when a mod failed to load or the game quit
-   straight after starting. It finds the game the way `Install.sh` does
+   straight after starting. It stops before starting the game when
+   `Melvor2.app`'s signature no longer matches its files (macOS would call
+   it damaged), and when the game doesn't start in time it says whether
+   macOS is holding it at a dialog or has refused it. It finds the game the way `Install.sh` does
    (`MI2_GAME_DIR`), waits up to 60 seconds for each log line
    (`MI2_LAUNCH_TIMEOUT` to change that), and leaves the game running for
    step 4. When it finds the game window it saves a picture of it and prints

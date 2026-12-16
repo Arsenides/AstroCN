@@ -11,6 +11,9 @@
 # - "Game version" is the last line the loader writes before it shows the green tag; "Loader failed" can come after.
 # - A game that fails a check of its own (Steam's licence, for one) quits within 2 seconds of the loader's last line.
 # - The green tag shows for 12 seconds (20 with notices under it), so a picture taken 2 seconds in has it.
+# - macOS shows its "Melvor2.app is damaged" dialog while it holds the game before its first instruction, where sample
+#   shows it at _dyld_start; once the dialog is cancelled, syspolicyd logs "Gatekeeper rejection" for that start and
+#   every later one. log and sample are found on PATH (not by full path) so the tests can stand in for them.
 GAME="${MI2_GAME_DIR:-$HOME/Library/Application Support/Steam/steamapps/common/Melvor Idle 2}"
 APP="$GAME/Melvor2.app"
 if [ ! -d "$APP" ]; then
@@ -42,18 +45,45 @@ game_pid() {
     if [ "$(cd "$(dirname "$exe")" 2>/dev/null && pwd -P)" = "$macos" ]; then echo "$pid"; return; fi
   done
 }
+# A game whose signature no longer matches its files is refused by macOS before the loader runs, so it is checked here
+# rather than waited out.
+if ! seal="$(/usr/bin/codesign --verify --deep --strict "$APP" 2>&1)"; then
+  echo "$seal"
+  echo "Melvor2.app's signature does not match its files, so macOS will call the game damaged; run the install again."
+  exit 1
+fi
 LOG="$GAME/AstrolabeLoader.log"
 # Seconds to wait for each line below; the game starts in about 5 once Steam is open.
 TIMEOUT="${MI2_LAUNCH_TIMEOUT:-60}"
 
-# Waits for a log line matching the pattern (grep -E), up to TIMEOUT seconds. Without one, shows the log and stops;
-# the description names the line in that message.
+# Says whether macOS is what kept the game from starting: a game held before its first instruction, or a Gatekeeper
+# rejection logged since this start.
+name_macos_refusal() {
+  local pid rejection
+  pid="$(game_pid)"
+  if [ -n "$pid" ] && sample "$pid" 1 2>/dev/null | grep -q "_dyld_start"; then
+    echo "Melvor2 is running but has not started (_dyld_start): macOS is holding it, most likely behind a dialog about"
+    echo "Melvor2.app. If it says the game is damaged, click Cancel (not Move to Trash) and run the install again."
+    return
+  fi
+  rejection="$(log show --start "$STARTED" --style compact \
+    --predicate 'process == "syspolicyd" AND eventMessage CONTAINS "Gatekeeper rejection"' 2>/dev/null | grep "Gatekeeper rejection")"
+  if [ -n "$rejection" ]; then
+    echo "$rejection"
+    echo "macOS refused to open Melvor2.app, and refuses that folder from now on; run the install again, which puts a"
+    echo "fresh copy in its place."
+  fi
+}
+
+# Waits for a log line matching the pattern (grep -E), up to TIMEOUT seconds. Without one, shows the log, names a
+# refusal by macOS if there was one, and stops; the description names the line in that message.
 wait_for() {
   local pattern="$1" description="$2" waited=0
   until grep -E "$pattern" "$LOG" >/dev/null 2>&1; do
     if [ "$waited" -ge "$TIMEOUT" ]; then
       echo "No \"$description\" in the log after ${TIMEOUT}s. The log:"
       cat "$LOG" 2>/dev/null || echo "(no log at $LOG)"
+      name_macos_refusal
       exit 1
     fi
     sleep 1
@@ -65,6 +95,8 @@ wait_for() {
 # was written by this start.
 rm -f "$LOG"
 LAUNCH="${MI2_LAUNCH:-steam://rungameid/3218350}"
+# When this start began, as log show takes it, so only this start's refusals are named.
+STARTED="$(date '+%Y-%m-%d %H:%M:%S')"
 echo "Starting $LAUNCH..."
 if ! open "$LAUNCH"; then
   echo "Could not open $LAUNCH."

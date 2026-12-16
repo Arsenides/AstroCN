@@ -539,6 +539,68 @@ namespace MelvorModLoader.Tests
             Assert.NotEqual(0, exitCode);
             Assert.Contains("No \"Game started from\" in the log after 1s", output);
             Assert.Contains("Astrolabe Loader 0.5.8 on .NET 10.0.15", output);
+            // The stand-in is running and macOS refused nothing, so neither is named.
+            Assert.DoesNotContain("Gatekeeper", output);
+            Assert.DoesNotContain("_dyld_start", output);
+        }
+
+        // The loader's files added to the game after it was signed, as by an install or a Steam update over one.
+        [MacFact]
+        public void Launch_stops_before_starting_the_game_when_its_seal_is_broken()
+        {
+            StandInGame("19:27:39 Game started from " + ThisMacsGameData(), "19:27:40 Game version 0.11.8");
+            File.WriteAllText(_overrideCfg, "[dotnet]\n");
+
+            (int exitCode, string output) = Run("Tests/Launch.sh");
+
+            Assert.NotEqual(0, exitCode);
+            Assert.Contains("a sealed resource is missing or invalid", output);
+            Assert.Contains("macOS will call the game damaged; run the install again.", output);
+            Assert.DoesNotContain("Starting ", output);
+            Assert.False(File.Exists(Path.Combine(_game, "AstrolabeLoader.log")));
+        }
+
+        // syspolicyd's line when someone cancels the "damaged" dialog, and on every start of that bundle folder after.
+        // macOS shows the dialog before it writes the line, so a test can't make a real one; a stand-in log prints it.
+        [MacFact]
+        public void Launch_names_a_gatekeeper_rejection_when_the_game_does_not_start_in_time()
+        {
+            _launchTimeout = "1";
+            StandInGame(staysOpen: false);
+            string bin = Path.Combine(_root, "bin");
+            Directory.CreateDirectory(bin);
+            string log = Path.Combine(bin, "log");
+            File.WriteAllText(log, "#!/bin/bash\necho '2026-12-16 07:56:06.195 E  syspolicyd[703:d5ec94] " +
+                "[com.apple.syspolicy.exec:default] Terminating process due to Gatekeeper rejection: 18076, <private>'\n");
+            Tool("/bin/chmod", "+x", log);
+
+            (int exitCode, string output) = Run("Tests/Launch.sh", bin + ":" + Environment.GetEnvironmentVariable("PATH"));
+
+            Assert.NotEqual(0, exitCode);
+            Assert.Contains("Terminating process due to Gatekeeper rejection: 18076", output);
+            Assert.Contains("macOS refused to open Melvor2.app", output);
+        }
+
+        // A game macOS holds before its first instruction, as it holds one behind the "damaged" dialog.
+        [MacFact]
+        public void Launch_names_a_game_macos_holds_before_it_starts()
+        {
+            _launchTimeout = "3";
+            SignedGame();
+            _launch = NothingApp();
+            int held = 0;
+            try
+            {
+                (int exitCode, string output) = Run("Tests/Launch.sh", onStarting: () =>
+                    held = StartHeld(Path.Combine(App, "Contents", "MacOS", "Melvor2")));
+
+                Assert.NotEqual(0, exitCode);
+                Assert.Contains("Melvor2 is running but has not started (_dyld_start)", output);
+            }
+            finally
+            {
+                if (held != 0) Process.GetProcessById(held).Kill();
+            }
         }
 
         [MacFact]
@@ -639,8 +701,55 @@ namespace MelvorModLoader.Tests
                 "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<plist version=\"1.0\"><dict>" +
                 "<key>CFBundleExecutable</key><string>Melvor2</string>" +
                 $"<key>CFBundleIdentifier</key><string>test.astrolabe.{Guid.NewGuid():N}</string></dict></plist>\n");
+            // Signed, as the game is, so its seal holds until a test breaks it.
+            Tool("/usr/bin/codesign", "--force", "--sign", "-", App);
             _launch = Path.Combine(_game, "Melvor2.app");
         }
+
+        // An app that opens and quits at once, for Tests/Launch.sh to open when a test starts the game itself.
+        string NothingApp()
+        {
+            string contents = Path.Combine(_root, "Nothing.app", "Contents");
+            Directory.CreateDirectory(Path.Combine(contents, "MacOS"));
+            string program = Path.Combine(contents, "MacOS", "Nothing");
+            File.WriteAllText(program, "#!/bin/bash\n");
+            Tool("/bin/chmod", "+x", program);
+            File.WriteAllText(Path.Combine(contents, "Info.plist"),
+                "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<plist version=\"1.0\"><dict>" +
+                "<key>CFBundleExecutable</key><string>Nothing</string>" +
+                $"<key>CFBundleIdentifier</key><string>test.astrolabe.{Guid.NewGuid():N}</string></dict></plist>\n");
+            return Path.Combine(_root, "Nothing.app");
+        }
+
+        // Starts the program suspended before its first instruction, as macOS holds a game it is assessing; returns its
+        // process id. It runs only if resumed, so a test kills it.
+        static int StartHeld(string program)
+        {
+            const short StartSuspended = 0x80; // POSIX_SPAWN_START_SUSPENDED, from <spawn.h>
+            Assert.Equal(0, posix_spawnattr_init(out IntPtr attributes));
+            try
+            {
+                Assert.Equal(0, posix_spawnattr_setflags(ref attributes, StartSuspended));
+                Assert.Equal(0, posix_spawn(out int pid, program, IntPtr.Zero, ref attributes, new[] { program, "60", null }, new string?[] { null }));
+                return pid;
+            }
+            finally
+            {
+                posix_spawnattr_destroy(ref attributes);
+            }
+        }
+
+        [DllImport("libc")]
+        static extern int posix_spawnattr_init(out IntPtr attributes);
+
+        [DllImport("libc")]
+        static extern int posix_spawnattr_setflags(ref IntPtr attributes, short flags);
+
+        [DllImport("libc")]
+        static extern int posix_spawnattr_destroy(ref IntPtr attributes);
+
+        [DllImport("libc")]
+        static extern int posix_spawn(out int pid, string path, IntPtr fileActions, ref IntPtr attributes, string?[] argv, string?[] envp);
 
         // A file:// URL to a latest-release reply in GitHub's format, listing the Windows and Linux zips and the given
         // Mac zips. The Windows and Linux zips don't exist, so installing one of them fails the test.
@@ -842,12 +951,17 @@ namespace MelvorModLoader.Tests
 
         (int ExitCode, string Output) Run(string script, string path) => Run(script, path, Repo.Root());
 
+        // Runs a script and calls onStarting once it prints its "Starting " line (Tests/Launch.sh, just before it opens the
+        // game), while it carries on.
+        (int ExitCode, string Output) Run(string script, Action onStarting) =>
+            Bash(new[] { Path.Combine(Repo.Root(), script) }, Environment.GetEnvironmentVariable("PATH")!, stdin: "", onStarting);
+
         // Runs a script from the given repo with the given PATH.
         (int ExitCode, string Output) Run(string script, string path, string repo, params string[] args) =>
             Bash(new[] { Path.Combine(repo, script) }.Concat(args), path, stdin: "");
 
         // Runs bash with MI2_GAME_DIR, ASTROLABE_RELEASE_API, MI2_LAUNCH_TIMEOUT and MI2_LAUNCH as the test set them, and the given PATH and stdin.
-        (int ExitCode, string Output) Bash(IEnumerable<string> args, string path, string stdin)
+        (int ExitCode, string Output) Bash(IEnumerable<string> args, string path, string stdin, Action? onStarting = null)
         {
             var psi = new ProcessStartInfo("/bin/bash") { RedirectStandardOutput = true, RedirectStandardError = true, RedirectStandardInput = true };
             foreach (string arg in args) psi.ArgumentList.Add(arg);
@@ -861,7 +975,18 @@ namespace MelvorModLoader.Tests
             run.StandardInput.Write(stdin);
             run.StandardInput.Close();
             var errors = run.StandardError.ReadToEndAsync();
-            string output = run.StandardOutput.ReadToEnd();
+            string output = "";
+            if (onStarting != null)
+            {
+                string? line;
+                while ((line = run.StandardOutput.ReadLine()) != null)
+                {
+                    output += line + "\n";
+                    if (line.StartsWith("Starting ", StringComparison.Ordinal)) break;
+                }
+                onStarting();
+            }
+            output += run.StandardOutput.ReadToEnd();
             run.WaitForExit();
             return (run.ExitCode, output + errors.Result);
         }
