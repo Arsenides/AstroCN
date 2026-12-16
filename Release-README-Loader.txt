@@ -22,7 +22,8 @@ INSTALL ON MAC
 1. Close the game.
 2. Open Terminal, paste this line and press Return:
    curl -fsSL https://raw.githubusercontent.com/Astrolabe-Melvor/loader/main/Install-Release.sh | bash
-   It installs the loader and every mod from the latest release. Paste it again to update.
+   It installs the loader and every mod from the latest release. Paste it again to update, and after every
+   game update (see IF MACOS SAYS THE GAME IS DAMAGED).
    For the loader alone, end the line with "bash -s -- --loader-only" instead of "bash".
    If the game is in another Steam library, put MI2_GAME_DIR="<the folder holding Melvor2.app>" before "bash".
 3. Start the game. A green "Astrolabe Loader" tag shows in the top-left corner; F1 opens the Mods menu
@@ -44,6 +45,7 @@ Close the game, then either:
   Copy and paste; do not drag. A drag offers only Replace, and so does pasting "Melvor2.app" itself. Replace deletes
   the game's own files, or your mod settings. Merge keeps the newer copy of each file, so going back to an older
   version needs the ditto line or the install line.
+Either way, then paste the line in IF MACOS SAYS THE GAME IS DAMAGED: without it macOS won't open the game.
 
 MODS
 Each mod zip extracts into the game folder the same way and lands in "mods/<ModName>/".
@@ -57,7 +59,9 @@ UNINSTALL
 Delete "override.cfg" and the folder "data_MelvorModLoader_windows_x86_64"
 (on Linux, "data_MelvorModLoader_linuxbsd_x86_64"). The game then runs untouched. Your "mods" folder can stay.
 On Mac both are inside the game: right-click Melvor2.app > Show Package Contents, then delete
-"Contents/MacOS/override.cfg" and "Contents/Resources/data_MelvorModLoader_macos_arm64".
+"Contents/MacOS/override.cfg" and "Contents/Resources/data_MelvorModLoader_macos_arm64", and paste the line in
+IF MACOS SAYS THE GAME IS DAMAGED. Steam's Verify integrity (right-click Melvor Idle 2 > Properties > Installed Files)
+then gives the game back its own signature.
 
 THE MODS MENU (F1)
 - Each mod's version and whether it is working. Hover a status for details.
@@ -73,8 +77,18 @@ On Mac, close the game and paste the install line again, or repeat the steps wit
 AFTER A GAME UPDATE
 The loader's tag in the top-left says when the game updated and which mods may be affected.
 If the game does not start, delete "override.cfg" and wait for an updated loader.
-On Mac, "override.cfg" is inside the game: right-click Melvor2.app > Show Package Contents > Contents > MacOS.
-If the green tag is gone after a game update, close the game and paste the install line again.
+On Mac, close the game and paste the install line again after every game update, before you play. Without it
+macOS says the game is damaged (see below), or the green tag is gone.
+
+IF MACOS SAYS THE GAME IS DAMAGED
+"Melvor2.app is damaged and can't be opened": click Cancel, never Move to Trash, which deletes the game.
+The game is fine. macOS checks that the game's files are the ones its developer signed, and the loader adds files,
+so the install line signs the game again on your Mac. A game update or Steam's Verify integrity brings back the
+developer's signature without the loader's files in it, and macOS refuses the game until it is signed again.
+Close the game and paste the install line again. After unpacking a zip by hand, paste this line instead:
+   cd "$HOME/Library/Application Support/Steam/steamapps/common/Melvor Idle 2" && codesign --force --deep --sign - --preserve-metadata=entitlements,flags,runtime Melvor2.app && cp -c -R Melvor2.app Melvor2.app.copy && mv Melvor2.app Melvor2.app.old && mv Melvor2.app.copy Melvor2.app && rm -rf Melvor2.app.old
+(For another Steam library, put the folder holding Melvor2.app in the quotes.) It signs the game again and puts a
+copy of it in place of the old one, since macOS keeps refusing a game once someone has clicked Cancel.
 
 Not affiliated with Games by Malcs or Jagex. Source: https://github.com/Astrolabe-Melvor/loader
 Nexus Mods: https://www.nexusmods.com/melvoridle2/mods/55

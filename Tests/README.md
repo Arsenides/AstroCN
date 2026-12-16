@@ -13,9 +13,9 @@ need to be installed.
 `Package.sh`, `Install-Release.sh`, `Tests/Launch.sh`) against a temp game
 folder; `Tests/Launch.sh` opens a stand-in `Melvor2.app` there in place of
 Steam's game. It runs only on
-macOS; the tests that build also need the game in Steam's default folder, link
-its data folders into the temp one and only read them, and are reported as
-skipped without it.
+macOS; the tests that build also need the game in Steam's default folder,
+clone its data folders into the temp one (APFS clones, so no time or space),
+and are reported as skipped without it.
 
 `Loader.csproj` compiles against the game's `GodotSharp.dll` and
 `GamesByMalcs.Melvor2.dll`, so the test project does not reference it. Instead,

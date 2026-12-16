@@ -13,7 +13,7 @@ namespace MelvorModLoader.Tests
 {
     /// <summary>
     /// Tests the Mac scripts (Install.sh, Uninstall.sh, Package.sh, Install-Release.sh, Tests/Launch.sh) on temp game
-    /// folders. Tests that build borrow the real game's data folders (read-only) and are skipped when the game is
+    /// folders. Tests that build use clones of the real game's data folders and are skipped when the game is
     /// absent.
     /// </summary>
     public sealed class MacScriptsTests : IDisposable
@@ -58,6 +58,14 @@ namespace MelvorModLoader.Tests
             Assert.Equal(Block("Install.sh", "game_running() {"), Block("Tests/Launch.sh", "game_running() {"));
         }
 
+        // The same reason: Install-Release.sh can't source the block Install.sh and Uninstall.sh use.
+        [Fact]
+        public void The_scripts_that_sign_the_game_again_do_it_the_same_way()
+        {
+            Assert.Equal(Block("Install.sh", "sign_game_again() {"), Block("Install-Release.sh", "sign_game_again() {"));
+            Assert.Equal(Block("Install.sh", "sign_game_again() {"), Block("Uninstall.sh", "sign_game_again() {"));
+        }
+
         [Fact]
         public void Every_mac_script_defaults_to_the_same_game_folder()
         {
@@ -81,6 +89,7 @@ namespace MelvorModLoader.Tests
         [MacFact]
         public void Uninstall_removes_override_cfg_and_every_loader_folder_and_keeps_the_mods()
         {
+            SignedGame();
             File.WriteAllText(_overrideCfg, "[dotnet]\n\nproject/assembly_name=\"MelvorModLoader\"\n");
             Directory.CreateDirectory(Path.Combine(_resources, "data_MelvorModLoader_macos_arm64"));
             Directory.CreateDirectory(Path.Combine(_resources, "data_MelvorModLoader_macos_x86_64"));
@@ -96,6 +105,22 @@ namespace MelvorModLoader.Tests
             Assert.False(Directory.Exists(Path.Combine(_resources, "data_MelvorModLoader_macos_x86_64")));
             Assert.True(File.Exists(mod));
             Assert.Contains("Loader removed", output);
+        }
+
+        // Taking the loader's files out breaks the seal of a game signed with them in, as adding them broke the game's own.
+        [MacFact]
+        public void Uninstall_signs_the_game_again_so_macos_opens_it_without_the_loader()
+        {
+            string entitlements = SignedGame();
+            Directory.CreateDirectory(Path.Combine(_resources, "data_MelvorModLoader_macos_arm64"));
+            File.WriteAllText(Path.Combine(_resources, "data_MelvorModLoader_macos_arm64", "MelvorModLoader.dll"), "loader");
+            File.WriteAllText(_overrideCfg, "[dotnet]\n");
+            Tool("/usr/bin/codesign", "--force", "--deep", "--sign", "-", "--preserve-metadata=entitlements,flags,runtime", App);
+
+            (int exitCode, string output) = Run("Uninstall.sh");
+
+            Assert.True(exitCode == 0, output);
+            AssertSignedAgain(entitlements, output);
         }
 
         [MacFact]
@@ -206,7 +231,8 @@ namespace MelvorModLoader.Tests
         [MacGameFact]
         public void Install_puts_the_loader_override_cfg_and_every_mod_in_the_game()
         {
-            LinkGameData();
+            string entitlements = SignedGame();
+            CloneGameData();
             string arch = RuntimeInformation.OSArchitecture == Architecture.Arm64 ? "arm64" : "x86_64";
             string loader = Path.Combine(_resources, "data_MelvorModLoader_macos_" + arch);
 
@@ -221,6 +247,7 @@ namespace MelvorModLoader.Tests
                 string mod = Path.GetFileNameWithoutExtension(project);
                 Assert.True(File.Exists(Path.Combine(_game, "mods", mod, mod + ".dll")), mod + " was not built:\n" + output);
             }
+            AssertSignedAgain(entitlements, output);
             Assert.Contains("Installed.", output);
         }
 
@@ -228,7 +255,8 @@ namespace MelvorModLoader.Tests
         public void Install_drops_a_leftover_action_queue_source_folder_instead_of_building_it()
         {
             // Action Queue was renamed to Course in 0.6; a newer source zip unpacked over an older one still has it.
-            LinkGameData();
+            SignedGame();
+            CloneGameData();
             string repo = CopyRepoWithoutMods();
             string actionQueue = Path.Combine(repo, "Mods", "ActionQueue");
             Directory.CreateDirectory(actionQueue);
@@ -273,7 +301,7 @@ namespace MelvorModLoader.Tests
         [MacFact]
         public void Install_release_unpacks_the_zip_into_the_game_without_the_downloaded_mark()
         {
-            File.WriteAllText(Path.Combine(_resources, "Melvor2.pck"), "the game");
+            SignedGame();
             string zip = ReleaseZip(markDownloaded: true);
 
             (int exitCode, string output) = RunPiped("Install-Release.sh", "file://" + zip);
@@ -286,6 +314,47 @@ namespace MelvorModLoader.Tests
             Assert.Equal("the game", File.ReadAllText(Path.Combine(_resources, "Melvor2.pck")));
             Assert.False(HasDownloadedMark(dll), "the installed loader carries com.apple.quarantine");
             Assert.Contains("Installed.", output);
+        }
+
+        // The game's own signature seals every file in Melvor2.app, so with the loader's files added macOS calls the game
+        // damaged and won't open it; signed again on this Mac, it opens.
+        [MacFact]
+        public void Install_release_signs_the_game_again_keeping_its_entitlements()
+        {
+            string entitlements = SignedGame();
+
+            (int exitCode, string output) = RunPiped("Install-Release.sh", "file://" + ReleaseZip(markDownloaded: false));
+
+            Assert.True(exitCode == 0, output);
+            AssertSignedAgain(entitlements, output);
+            Assert.Equal("loader", File.ReadAllText(Path.Combine(_resources, "data_MelvorModLoader_macos_arm64", "MelvorModLoader.dll")));
+        }
+
+        // Once someone cancels the "damaged" dialog, macOS refuses that Melvor2.app folder from then on, signed again or
+        // not. A copy of it is a folder macOS has not refused, so the install leaves a copy in its place.
+        [MacFact]
+        public void Install_release_puts_a_copy_of_the_game_in_place_of_the_one_macos_refused()
+        {
+            SignedGame();
+            string before = Inode(App);
+
+            (int exitCode, string output) = RunPiped("Install-Release.sh", "file://" + ReleaseZip(markDownloaded: false));
+
+            Assert.True(exitCode == 0, output);
+            Assert.NotEqual(before, Inode(App));
+            Assert.Equal(new[] { "Melvor2.app", "mods" }, Directory.GetFileSystemEntries(_game).Select(Path.GetFileName).Order());
+        }
+
+        [MacFact]
+        public void Install_release_stops_and_says_so_when_the_game_cannot_be_signed_again()
+        {
+            // A Melvor2.app with no program in it: codesign has nothing to sign.
+            (int exitCode, string output) = RunPiped("Install-Release.sh", "file://" + ReleaseZip(markDownloaded: false));
+
+            Assert.NotEqual(0, exitCode);
+            Assert.Contains("Could not sign Melvor2.app again", output);
+            Assert.DoesNotContain("Installed.", output);
+            Assert.True(Directory.Exists(App));
         }
 
         [MacFact]
@@ -334,6 +403,7 @@ namespace MelvorModLoader.Tests
         [MacFact]
         public void Install_release_installs_the_latest_releases_mac_all_zip_by_default()
         {
+            SignedGame();
             _releaseApi = LatestRelease(ReleaseZip("AstrolabeAll-Mac-9.9.9.zip", withMods: true, markDownloaded: false),
                 ReleaseZip("AstrolabeLoader-Mac-9.9.9.zip", withMods: false, markDownloaded: false));
 
@@ -347,6 +417,7 @@ namespace MelvorModLoader.Tests
         [MacFact]
         public void Install_release_with_loader_only_installs_the_mac_loader_zip()
         {
+            SignedGame();
             _releaseApi = LatestRelease(ReleaseZip("AstrolabeAll-Mac-9.9.9.zip", withMods: true, markDownloaded: false),
                 ReleaseZip("AstrolabeLoader-Mac-9.9.9.zip", withMods: false, markDownloaded: false));
 
@@ -382,6 +453,7 @@ namespace MelvorModLoader.Tests
         [MacFact]
         public void Install_release_installs_a_downloaded_zip_given_by_its_path_without_the_downloaded_mark()
         {
+            SignedGame();
             string zip = ReleaseZip("AstrolabeCourse-9.9.9.zip", withMods: true, markDownloaded: true);
 
             (int exitCode, string output) = RunPiped("Install-Release.sh", zip);
@@ -604,6 +676,61 @@ namespace MelvorModLoader.Tests
             return zip;
         }
 
+        string App => Path.Combine(_game, "Melvor2.app");
+
+        // A Melvor2.app signed the way the game is: the hardened runtime and the game's entitlements (here signed ad hoc,
+        // not by the game's developer). Returns its entitlements as codesign prints them.
+        string SignedGame()
+        {
+            string contents = Path.Combine(App, "Contents");
+            File.Copy("/bin/sleep", Path.Combine(contents, "MacOS", "Melvor2"));
+            File.WriteAllText(Path.Combine(contents, "Info.plist"),
+                "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<plist version=\"1.0\"><dict>" +
+                "<key>CFBundleExecutable</key><string>Melvor2</string>" +
+                "<key>CFBundleIdentifier</key><string>test.astrolabe.melvor2</string></dict></plist>\n");
+            File.WriteAllText(Path.Combine(_resources, "Melvor2.pck"), "the game");
+            string entitlements = Path.Combine(_root, "entitlements.plist");
+            File.WriteAllText(entitlements,
+                "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<plist version=\"1.0\"><dict>" +
+                "<key>com.apple.security.cs.allow-jit</key><true/>" +
+                "<key>com.apple.security.cs.allow-unsigned-executable-memory</key><true/>" +
+                "<key>com.apple.security.cs.disable-library-validation</key><true/></dict></plist>\n");
+            Tool("/usr/bin/codesign", "--force", "--sign", "-", "--options", "runtime", "--entitlements", entitlements, App);
+            return Entitlements();
+        }
+
+        string Entitlements() => ToolOutput("/usr/bin/codesign", "-d", "--entitlements", "-", "--xml", App);
+
+        // The game folder's identity on disk, which changes when a copy takes its place.
+        string Inode(string path) => ToolOutput("/usr/bin/stat", "-f", "%i", path).Trim();
+
+        // Melvor2.app verifies as macOS checks it before opening it, keeps the game's entitlements and the game's files,
+        // and the install said what it did.
+        void AssertSignedAgain(string entitlements, string output)
+        {
+            var verify = new ProcessStartInfo("/usr/bin/codesign") { RedirectStandardError = true, RedirectStandardOutput = true };
+            foreach (string arg in new[] { "--verify", "--deep", "--strict", App }) verify.ArgumentList.Add(arg);
+            using Process run = Process.Start(verify)!;
+            string result = run.StandardError.ReadToEnd();
+            run.WaitForExit();
+            Assert.True(run.ExitCode == 0, "Melvor2.app does not verify:\n" + result + "\n" + output);
+            Assert.Equal(entitlements, Entitlements());
+            Assert.Equal("the game", File.ReadAllText(Path.Combine(_resources, "Melvor2.pck")));
+            Assert.Contains("Signed Melvor2.app again", output);
+        }
+
+        static string ToolOutput(string tool, params string[] args)
+        {
+            var psi = new ProcessStartInfo(tool) { RedirectStandardOutput = true, RedirectStandardError = true };
+            foreach (string arg in args) psi.ArgumentList.Add(arg);
+            using Process run = Process.Start(psi)!;
+            var errors = run.StandardError.ReadToEndAsync();
+            string output = run.StandardOutput.ReadToEnd();
+            run.WaitForExit();
+            Assert.True(run.ExitCode == 0, tool + " failed:\n" + output + errors.Result);
+            return output;
+        }
+
         static bool HasDownloadedMark(string file) => Tool(allowFailure: true, "/usr/bin/xattr", "-p", "com.apple.quarantine", file) == 0;
 
         static int Tool(string tool, params string[] args) => Tool(allowFailure: false, tool, args);
@@ -627,7 +754,7 @@ namespace MelvorModLoader.Tests
         [MacGameFact]
         public void Package_makes_mac_loader_and_all_zips_that_unpack_into_a_working_install()
         {
-            LinkGameData();
+            CloneGameData();
             string dist = Path.Combine(_root, "dist");
             string version = XDocument.Load(Path.Combine(Repo.Root(), "Loader", "Loader.csproj")).Descendants("Version").First().Value;
 
@@ -680,11 +807,12 @@ namespace MelvorModLoader.Tests
             Assert.True(File.Exists(Path.Combine(game, "Astrolabe Loader README.txt")));
         }
 
-        // The game's data folders are linked, not copied: the build only reads them.
-        void LinkGameData()
+        // The game's data folders, as APFS clones: no time or space, and real folders, since codesign's strict check
+        // (which macOS makes before opening the game) refuses a link out of the bundle.
+        void CloneGameData()
         {
             foreach (string data in Directory.GetDirectories(MacGameFactAttribute.Resources, "data_GamesByMalcs.Melvor2_macos_*"))
-                Directory.CreateSymbolicLink(Path.Combine(_resources, Path.GetFileName(data)), data);
+                Tool("/bin/cp", "-c", "-R", data, Path.Combine(_resources, Path.GetFileName(data)));
         }
 
         // A repo with Install.sh and what the loader build needs, and no mods, so a test can change Mods/ freely.

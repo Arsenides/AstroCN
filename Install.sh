@@ -19,6 +19,37 @@ game_running() {
   done
   return 1
 }
+
+# Melvor2.app's signature seals every file in it, so once the loader's files go in (or come out) macOS calls the game
+# damaged and won't open it. Signing it again on this Mac, keeping the game's entitlements, makes it whole again; a
+# game update or Steam's Verify integrity brings back the game's own signature. Once someone cancels the "damaged"
+# dialog, macOS refuses that Melvor2.app folder from then on, even signed again, so a copy of it takes its place (on
+# APFS, as Macs format their disks, a clone that takes no time or space).
+sign_game_again() {
+  local out
+  if ! out="$(/usr/bin/codesign --force --deep --sign - --preserve-metadata=entitlements,flags,runtime "$APP" 2>&1)"; then
+    echo "$out"
+    echo "Could not sign Melvor2.app again, so macOS won't open the game. Use Steam's Verify integrity, then run this again."
+    exit 1
+  fi
+  rm -rf "$APP.copy" "$APP.old"
+  if ! cp -c -R "$APP" "$APP.copy" 2>/dev/null; then
+    rm -rf "$APP.copy"
+    if ! cp -R "$APP" "$APP.copy"; then
+      rm -rf "$APP.copy"
+      echo "Could not copy Melvor2.app next to itself. Check there is room on the disk, then run this again."
+      exit 1
+    fi
+  fi
+  if ! mv "$APP" "$APP.old" || ! mv "$APP.copy" "$APP"; then
+    if [ ! -d "$APP" ]; then mv "$APP.old" "$APP"; fi
+    rm -rf "$APP.copy"
+    echo "Could not put the copy of Melvor2.app in place. Run this again."
+    exit 1
+  fi
+  rm -rf "$APP.old"
+  echo "Signed Melvor2.app again on this Mac, since macOS won't open it once its files change."
+}
 if game_running; then
   echo "Close Melvor Idle 2 first."
   exit 1
@@ -45,6 +76,7 @@ fi
 rm -f "$LOADER/createdump"
 
 printf '[dotnet]\n\nproject/assembly_name="MelvorModLoader"\n' > "$APP/Contents/MacOS/override.cfg"
+sign_game_again
 mkdir -p "$GAME/mods"
 
 # Action Queue was renamed to Course in 0.6; a newer source zip unpacked over an older one still has its source, which
@@ -64,3 +96,4 @@ done
 
 echo
 echo "Installed. Start the game from Steam; a green \"Astrolabe Loader\" tag shows top-left. F1 opens the Mods menu (hold fn too if your keyboard settings need it)."
+echo "After a game update, run this again: until then macOS calls the game damaged and won't open it."
