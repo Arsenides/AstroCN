@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
 
 namespace Astrolabe.Chart;
@@ -97,6 +98,20 @@ sealed class Search
     readonly Action<Setup> _bestSoFar;
     readonly Dictionary<string, FightResult> _seen = new();
     int _fights, _screened;
+    readonly Action<string>? _log;
+    bool _full;
+
+    // Where the time goes, by stage (in the order first seen): fights run, fights reused from earlier on the same
+    // dice, game hours fought, worker seconds (the fights' own time, summed) and wall seconds. Logged at the end.
+    sealed class StageTime { public int Fights, Reused; public double GameHours, WorkerSeconds, WallSeconds; }
+    readonly Dictionary<string, StageTime> _time = new();
+    readonly List<string> _timeOrder = new();
+
+    StageTime TimeOf(string stage)
+    {
+        if (!_time.TryGetValue(stage, out StageTime? t)) { _time[stage] = t = new StageTime(); _timeOrder.Add(stage); }
+        return t;
+    }
 
     // Rounds of a race: how long each choice fights, and how many go on to the next round.
     static readonly (double Hours, int Keep)[] s_rounds = { (0.05, 8), (0.25, 3), (1.5, 3) };
@@ -107,8 +122,9 @@ sealed class Search
     /// <summary>How many of a slot's earlier front-runners race again in later passes.</summary>
     const int LaterField = 4;
 
-    public Search(Pool pool, SearchRequest q, Action<SearchProgress> progress, Action<Setup> bestSoFar)
+    public Search(Pool pool, SearchRequest q, Action<SearchProgress> progress, Action<Setup> bestSoFar, Action<string>? log = null)
     {
+        _log = log;
         _pool = pool;
         _q = q;
         _progress = progress;
@@ -129,6 +145,7 @@ sealed class Search
     SearchAnswer Run(bool full)
     {
         var started = DateTime.UtcNow;
+        _full = full;
         var answer = new SearchAnswer();
         var race = new Dictionary<string, List<(SlotOption Option, Setup Setup, FightResult Result)>>();
         try
@@ -138,10 +155,15 @@ sealed class Search
             if (full)
             {
                 _progress(new SearchProgress(0, 0, _q.Slots.Count, "your setup now", "fighting", 0, 1, 1, "", 0));
-                answer.Current = Fight(new[] { _q.Base }, s_rounds[^1].Hours, "current")?.FirstOrDefault();
+                answer.Current = Fight(new[] { _q.Base }, s_rounds[^1].Hours, "current", "your setup now")?.FirstOrDefault();
                 if (answer.Current == null) { answer.Problem = "Cancelled"; return answer; }
             }
             FightResult? bestResult = answer.Current;
+            // Each slot's last race and what the best was when it was decided. A slot whose race already had the best
+            // as it is now can't change anything by racing again, so later passes skip it; the search ends once every
+            // slot has raced the best as it is.
+            var racedWith = new Dictionary<string, string>();
+            var closeBySlot = new Dictionary<string, string>();
 
             for (int pass = 0; pass < MaxPasses; pass++)
             {
@@ -149,6 +171,7 @@ sealed class Search
                 for (int si = 0; si < _q.Slots.Count; si++)
                 {
                     SlotChoices slot = _q.Slots[si];
+                    if (racedWith.TryGetValue(slot.SlotId, out string? racedKey) && racedKey == best.Key) continue;
                     var field = new List<(SlotOption Option, Setup Setup)>();
                     // After the first pass only the slot's earlier front-runners can win: race those again, not everything.
                     IEnumerable<SlotOption> options = pass > 0 && race.TryGetValue(slot.SlotId, out var before)
@@ -169,7 +192,9 @@ sealed class Search
                         if (screened == null) { answer.Problem = "Cancelled"; return answer; }
                         field = screened;
                     }
-                    var ranked = Race(field, $"{(full ? "" : "own")}{pass}/{slot.SlotId}", pass, si, slot.SlotName);
+                    // One set of dice per pass, not per slot: the best is fought once a round and reused by every slot's
+                    // race in the pass (each race still compares its choices on the same dice).
+                    var ranked = Race(field, $"{(full ? "" : "own")}{pass}", pass, si, slot.SlotName);
                     if (ranked == null) { answer.Problem = "Cancelled"; return answer; }
                     race[slot.SlotId] = ranked;
                     var leader = ranked[0];
@@ -184,36 +209,76 @@ sealed class Search
                         _bestSoFar(best.Copy());
                     }
                     else if (holder.Result != null) bestResult = holder.Result;
+                    racedWith[slot.SlotId] = best.Key;
                     if (!full) continue;
                     var winner = ranked.First(x => x.Setup.Key == best.Key);
                     var close = ranked.Where(y => y.Setup.Key != best.Key && y.Result.Hours >= winner.Result.Hours && Score(y.Result) > double.NegativeInfinity && !Clear(y.Result, winner.Result))
                         .Select(y => y.Option.ItemId.Length == 0 ? "nothing" : y.Option.Name).Distinct().ToList();
                     if (close.Count > 0)
-                        answer.CloseCalls.Add($"{slot.SlotName}: {winner.Option.Name}, or as good: {string.Join(", ", close.Take(4))}{(close.Count > 4 ? $" and {close.Count - 4} more" : "")}");
+                        closeBySlot[slot.SlotId] = $"{slot.SlotName}: {winner.Option.Name}, or as good: {string.Join(", ", close.Take(4))}{(close.Count > 4 ? $" and {close.Count - 4} more" : "")}";
+                    else closeBySlot.Remove(slot.SlotId);
                 }
                 if (!changed) break;
-                answer.CloseCalls.Clear();
+            }
+            // Each slot's close call from its last race, in slot order.
+            void ListCloseCalls()
+            {
+                foreach (SlotChoices slotChoice in _q.Slots)
+                    if (closeBySlot.TryGetValue(slotChoice.SlotId, out string? callText)) answer.CloseCalls.Add(callText);
             }
 
             answer.Best = best;
-            answer.BestResult = bestResult ?? Fight(new[] { best }, s_rounds[^1].Hours, "final")?.FirstOrDefault();
-            if (!full) return answer;
+            answer.BestResult = bestResult ?? Fight(new[] { best }, s_rounds[^1].Hours, "final", "final")?.FirstOrDefault();
+            if (!full) { ListCloseCalls(); return answer; }
 
             // What each changed slot adds: the best, and the best with that slot put back as it was, on the same dice.
             var changedSlots = _q.Slots.Where(sl => SlotValue(best, sl) != SlotValue(_q.Base, sl) || (sl.IsWeapon && best.Stance != _q.Base.Stance)).ToList();
             if (changedSlots.Count > 0)
             {
                 _progress(new SearchProgress(MaxPasses - 1, _q.Slots.Count - 1, _q.Slots.Count, "what each change adds", "fighting", 0, 1, changedSlots.Count + 1, "", 0));
-                var gainSetups = new List<Setup> { best };
-                gainSetups.AddRange(changedSlots.Select(sl => With(best, sl, Current(_q.Base, sl))));
-                var gains = Fight(gainSetups, s_rounds[^1].Hours, "gain");
+                var gains = GainFights(best, changedSlots, "gain", "what each change adds");
                 if (gains == null) { answer.Problem = "Cancelled"; return answer; }
+
+                // A change has to be clearly better than what you had. Once a slot switched, the old item had to win
+                // clearly to come back, so a switch made on a lucky race could stay even when the gain fight says the
+                // old one does better. Those go back (unless the change is what keeps you alive), and the best is
+                // fought again as it ends up.
+                var putBack = new List<SlotChoices>();
+                for (int i = 0; i < changedSlots.Count; i++)
+                {
+                    FightResult withChange = gains[0], without = gains[i + 1];
+                    if (withChange.Failed || without.Failed) continue;
+                    bool keepsAlive = Score(without) < -1e8 && Score(withChange) > -1e8;
+                    Difference d = Difference.Of(without, withChange, _q.Goal);
+                    if (!keepsAlive && !(d.Clear && d.Value > 0)) putBack.Add(changedSlots[i]);
+                }
+                if (putBack.Count > 0)
+                {
+                    foreach (SlotChoices sl in putBack)
+                    {
+                        SlotOption chosen = Current(best, sl);
+                        SlotOption back = Current(_q.Base, sl);
+                        best = With(best, sl, back);
+                        string chosenName = chosen.ItemId.Length == 0 ? "nothing" : chosen.Name;
+                        closeBySlot[sl.SlotId] = $"{sl.SlotName}: {back.Name}, or as good: {chosenName} (not clearly better, so kept as it was)";
+                    }
+                    _bestSoFar(best.Copy());
+                    changedSlots = changedSlots.Except(putBack).ToList();
+                    _progress(new SearchProgress(MaxPasses - 1, _q.Slots.Count - 1, _q.Slots.Count, "putting back what didn't clearly help", "fighting", 0, 1, changedSlots.Count + 1, "", 0));
+                    gains = GainFights(best, changedSlots, "kept", "putting back what didn't clearly help");
+                    if (gains == null) { answer.Problem = "Cancelled"; return answer; }
+                    answer.Best = best;
+                    // Everything went back: the best is what you have, and its numbers are yours (the same fight on
+                    // other dice would only show luck as a gain or a loss).
+                    answer.BestResult = changedSlots.Count == 0 && answer.Current != null ? answer.Current : gains[0];
+                }
                 for (int i = 0; i < changedSlots.Count; i++)
                     if (!gains[i + 1].Failed && !gains[0].Failed)
                         answer.SlotGain[changedSlots[i].SlotId] = gains[0].RateOf(_q.Goal).Value - gains[i + 1].RateOf(_q.Goal).Value;
             }
+            ListCloseCalls();
 
-            // Upgrades: in the last pass every slot raced with the rest at their best, so each slot's race says what
+            // Upgrades: each slot's last race had the rest at their best (a slot is raced again until it has), so it says what
             // an item you don't own would add over the best one you do.
             foreach (SlotChoices slot in _q.Slots.Where(x => x.Kind == SlotKind.Gear || x.Kind == SlotKind.Belt))
             {
@@ -248,7 +313,14 @@ sealed class Search
                         Setup reset = With(ownedOnly.Base, sl, back);
                         ownedOnly.Base.Gear = reset.Gear; ownedOnly.Base.Prayers = reset.Prayers; ownedOnly.Base.Belt = reset.Belt; ownedOnly.Base.Spell = reset.Spell; ownedOnly.Base.Stance = reset.Stance;
                     }
-                SearchAnswer sub = new Search(_pool, ownedOnly, _progress, _ => { }).Run(false);
+                var subSearch = new Search(_pool, ownedOnly, _progress, _ => { });
+                SearchAnswer sub = subSearch.Run(false);
+                foreach (string stage in subSearch._timeOrder)
+                {
+                    StageTime src = subSearch._time[stage], dst = TimeOf(stage);
+                    dst.Fights += src.Fights; dst.Reused += src.Reused; dst.GameHours += src.GameHours;
+                    dst.WorkerSeconds += src.WorkerSeconds; dst.WallSeconds += src.WallSeconds;
+                }
                 if (sub.Problem.Length == 0) { answer.Owned = sub.Best; answer.Owned.Name = "Best you own"; answer.OwnedResult = sub.BestResult; }
                 else if (sub.Problem == "Cancelled") { answer.Problem = "Cancelled"; return answer; }
                 _fights += sub.Fights;
@@ -270,8 +342,34 @@ sealed class Search
             answer.Fights = _fights;
             answer.Screened = _screened;
             answer.Seconds = (DateTime.UtcNow - started).TotalSeconds;
+            if (full) LogTimes(answer);
         }
         return answer;
+    }
+
+    /// <summary>One log line per stage: where a search's time went (for making the search faster).</summary>
+    void LogTimes(SearchAnswer answer)
+    {
+        if (_log == null) return;
+        try
+        {
+            double wall = _time.Values.Sum(x => x.WallSeconds);
+            var lines = new List<string>
+            {
+                $"Search timing: {_q.Target.Name}, goal {_q.GoalName}, {answer.Seconds:0} s in all ({wall:0} s fighting), {_pool.Workers} workers, " +
+                $"{answer.Fights} fights, {answer.Screened} choices measured, {_q.Slots.Count} slots, {_q.Slots.Sum(s => s.Options.Count)} choices." +
+                (answer.Problem.Length > 0 ? $" Ended: {answer.Problem}." : ""),
+            };
+            foreach (string stage in _timeOrder)
+            {
+                StageTime t = _time[stage];
+                lines.Add($"  {stage}: {t.WallSeconds:0.0} s ({(wall > 0 ? t.WallSeconds / wall : 0):P0}), {t.Fights} fights" +
+                    (t.Reused > 0 ? $" (+{t.Reused} reused)" : "") + $", {t.GameHours:0.##} game h, {t.WorkerSeconds:0} worker s" +
+                    (t.GameHours > 0 ? $", {t.WorkerSeconds / t.GameHours:0.0} s per game h" : ""));
+            }
+            _log(string.Join(Environment.NewLine, lines));
+        }
+        catch { }
     }
 
     static string Name(FightResult? r, Setup s) => r == null ? "" : s.Name;
@@ -293,7 +391,8 @@ sealed class Search
     {
         string id = SlotValue(s, slot);
         SlotOption? o = slot.Options.FirstOrDefault(x => x.ItemId == id && (!slot.IsWeapon || x.Stance == s.Stance));
-        return o ?? new SlotOption(id, id.Length == 0 ? "as it is" : id, s.Stance, true);
+        // Not among the slot's choices: its id without the namespace, rather than "MelvorBase:ThornedBuckle".
+        return o ?? new SlotOption(id, id.Length == 0 ? "as it is" : id[(id.LastIndexOf(':') + 1)..], s.Stance, true);
     }
 
     static Setup With(Setup s, SlotChoices slot, SlotOption o)
@@ -323,8 +422,12 @@ sealed class Search
         int parts = Math.Clamp(Environment.ProcessorCount / 2, 1, 4);
         var chunks = field.Select((f, i) => (f, i)).GroupBy(x => x.i % parts).Select(g => g.Select(x => x.f.Setup).ToList()).ToList();
         var jobs = chunks.Select(c => new Job { Setup = c[0], Target = _q.Target, Probe = c }).ToList();
+        var watch = Stopwatch.StartNew();
         var got = _pool.RunAndWait(jobs);
         if (got == null) return null;
+        StageTime st = TimeOf((_full ? "" : "best you own, ") + "measuring (no fights)");
+        st.WallSeconds += watch.Elapsed.TotalSeconds;
+        st.WorkerSeconds += got.Sum(fr => fr.RealSeconds);
         var stats = new Dictionary<string, StatLine>();
         foreach (FightResult r in got) foreach (StatLine l in r.Stats) stats[l.SetupKey] = l;
         _screened += field.Count;
@@ -379,7 +482,8 @@ sealed class Search
             FightResult? lead = last.Count > 0 ? last.Values.OrderByDescending(Score).First() : null;
             string leadName = lead == null ? "" : field.FirstOrDefault(f => f.Setup.Key == lead.SetupKey).Option?.Name ?? "";
             _progress(new SearchProgress(pass, si, _q.Slots.Count, slotName, "racing", round, s_rounds.Length, left.Count, leadName, lead == null ? 0 : lead.RateOf(_q.Goal).Value));
-            var results = Fight(left.Select(x => x.Setup).ToList(), hours, $"{salt}/r{round}");
+            var results = Fight(left.Select(x => x.Setup).ToList(), hours, $"{salt}/r{round}",
+                $"{(_full ? "" : "best you own, ")}pass {pass + 1} round {round + 1} ({hours:0.##} h each)");
             if (results == null) return null;
             for (int i = 0; i < left.Count; i++) last[left[i].Setup.Key] = results[i];
             if (round == s_rounds.Length - 1) break;
@@ -396,8 +500,16 @@ sealed class Search
             .ToList();
     }
 
+    /// <summary>The best, then the best with each of these slots put back as it was at the start, on one set of dice.</summary>
+    List<FightResult>? GainFights(Setup best, List<SlotChoices> slots, string salt, string stage)
+    {
+        var setups = new List<Setup> { best };
+        setups.AddRange(slots.Select(sl => With(best, sl, Current(_q.Base, sl))));
+        return Fight(setups, s_rounds[^1].Hours, salt, stage);
+    }
+
     /// <summary>Fights setups against the target for <paramref name="hours"/>, all on one set of dice.</summary>
-    List<FightResult>? Fight(IReadOnlyList<Setup> setups, double hours, string salt)
+    List<FightResult>? Fight(IReadOnlyList<Setup> setups, double hours, string salt, string stage)
     {
         ulong seed = Pool.SeedFor(_q.Target.Key, salt);
         var jobs = new List<Job>();
@@ -411,8 +523,15 @@ sealed class Search
             map[i] = jobs.Count;
             jobs.Add(new Job { Setup = setups[i], Target = _q.Target, Options = asTask, Seed = seed });
         }
+        var watch = Stopwatch.StartNew();
         List<FightResult>? got = _pool.RunAndWait(jobs);
         if (got == null) return null;
+        StageTime time = TimeOf(stage);
+        time.WallSeconds += watch.Elapsed.TotalSeconds;
+        time.Fights += jobs.Count;
+        time.Reused += setups.Count - jobs.Count;
+        time.GameHours += jobs.Count * hours;
+        time.WorkerSeconds += got.Sum(fr => fr.RealSeconds);
         _fights += jobs.Count;
         for (int i = 0; i < setups.Count; i++)
             if (map[i] >= 0)

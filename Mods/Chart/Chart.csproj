@@ -2,7 +2,7 @@
   <PropertyGroup>
     <AssemblyName>Chart</AssemblyName>
     <RootNamespace>Astrolabe.Chart</RootNamespace>
-    <Version>0.1.1</Version>
+    <Version>0.1.2</Version>
     <Product>Astrolabe Chart</Product>
   </PropertyGroup>
 </Project>

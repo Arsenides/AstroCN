@@ -91,7 +91,15 @@ sealed class PlanData
                 }
             }
             catch { /* Tools not running: fall back to the wiki's data */ }
-            if (!wikiStale && s_data != null) { State = "ready"; return; }
+            // Tools stopped since its rates were loaded: go back to the wiki's copy instead of keeping its (old) rates
+            // under the label "your rates" until the game restarts.
+            if (Source.Contains("Astrolabe Tools") && File.Exists(file) && TryParse(File.ReadAllText(file), log) is { } copy)
+            {
+                s_data = copy;
+                Source = "base game rates";
+                log("Astrolabe Tools isn't answering: the planner uses the base game rates again.");
+            }
+            if (!wikiStale && s_data != null && !Source.Contains("Astrolabe Tools")) { State = "ready"; return; }
             try
             {
                 State = "downloading";
@@ -481,7 +489,9 @@ sealed class Planner
         }
         if (best == null && _data.Rates.FirstOrDefault(r => r.Out.Any(x => x.Item == item && x.PerHour > 0) && Closed(r) && !Avoided(r)) is { } shut)
         {
-            line.Problem = $"only {shut.Name} makes this, and it isn't open for you yet";
+            // Name what keeps it shut ("needs 300 Herblore Potion P1-A gained"), so the line says what to do.
+            string why = ChoiceOf(shut) is { } shutChoice ? Catalog.Shut(_game, shutChoice.Ref) : "";
+            line.Problem = $"only {shut.Name} makes this, and it isn't open for you yet" + (why.StartsWith("needs ") ? $": it {why}" : "");
             if (!order.Contains(item)) order.Add(item);
             return;
         }
@@ -587,9 +597,10 @@ sealed class Planner
             if (l.LevelNeeded > 0 && l.Rate != null)
             {
                 // With what opens the skill first, when nothing in it is open yet.
+                // With no way found to train it, the make step still goes in: the queue names the level it needs, and
+                // passes over it (with a History line) if the level isn't there when its turn comes.
                 var train = Opener.Training(_game, l.Rate.Skill, l.LevelNeeded);
-                if (train == null) continue;
-                foreach (Step u in train) Add(u);
+                if (train != null) foreach (Step u in train) Add(u);
             }
             steps.Add(new Step { Action = l.Action, Goal = Goal.BankCount, Amount = l.Target, Item = FullId(l), ItemName = l.ItemName });
         }

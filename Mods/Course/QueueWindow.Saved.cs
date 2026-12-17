@@ -222,7 +222,7 @@ sealed partial class QueueWindow
         TreeItem root = _savedTable.CreateItem();
         foreach (string n in names)
         {
-            QueueState? q = _queue.ReadSaved(n);
+            QueueState? q = _queue.PeekSaved(n);
             TreeItem r = _savedTable.CreateItem(root);
             r.SetMetadata(0, n);
             r.SetText(0, n == st.Name ? $"{n}  (loaded)" : n);

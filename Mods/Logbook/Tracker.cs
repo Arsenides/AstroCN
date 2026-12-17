@@ -112,6 +112,9 @@ public sealed class Options
     public bool Panel { get; set; } = true;
     public float PanelX { get; set; } = -1;
     public float PanelY { get; set; } = -1;
+    /// <summary>Panel position as a share of the free screen (0 left/top, 1 right/bottom), -1 = not set; replaces PanelX/PanelY.</summary>
+    public float PanelFx { get; set; } = -1;
+    public float PanelFy { get; set; } = -1;
     public bool PanelMin { get; set; }
     public bool RareOnly { get; set; } = true;   // a new session lists every item as "first", so rare only reads better
 }
@@ -151,6 +154,9 @@ public sealed class Tracker
     Snapshot? _snap;
     Game? _hooked;
     volatile bool _offline;
+    // For the game's event handlers, which also run on the offline thread: the game's own flag counts from the first
+    // offline event, before Tick has seen it and set _offline.
+    bool CatchingUp => _offline || GameAccess.IsComputingOffline;
     bool _fromDisk;   // _snap came from the last save, before the game was closed
     double _next, _lastNow, _nextSave, _nextSample, _nextHistory;
 
@@ -428,7 +434,7 @@ public sealed class Tracker
             bus?.ActionPerformed.Subscribe((sender, e) =>
             {
                 // Also raised on the offline thread; those are not part of the live session.
-                if (e.IsSubAction || sender is not ActionComponent c || _offline || c.Entity is CombatEntity) return;
+                if (e.IsSubAction || sender is not ActionComponent c || CatchingUp || c.Entity is CombatEntity) return;
                 lock (s_lock)
                 {
                     s_actions[c.Entity.Id] = (s_actions.TryGetValue(c.Entity.Id, out long n) ? n : 0) + 1;
@@ -444,7 +450,7 @@ public sealed class Tracker
                 ActionComponent? skill = c is ActionComponent a && a.Entity is not CombatEntity ? a : null;
                 c.Inventory.ItemAdded += (_, e) =>
                 {
-                    if (e.Quantity <= 0 || _offline) return;
+                    if (e.Quantity <= 0 || CatchingUp) return;
                     lock (s_lock)
                     {
                         s_fromAction.Add(ent + "|" + e.Item.Id);
@@ -456,7 +462,7 @@ public sealed class Tracker
             foreach (ItemOpeningComponent o in game.Entities.GetAllObjects().SelectMany(e => e.Components.Values).OfType<ItemOpeningComponent>())
                 o.ItemsOpened += (_, e) =>
                 {
-                    if (_offline || e.Count <= 0) return;
+                    if (CatchingUp || e.Count <= 0) return;
                     string from = e.Item.DisplayName.Singular;
                     lock (s_lock)
                     {
@@ -493,13 +499,13 @@ public sealed class Tracker
             {
                 combat.Enemy.Killed += (_, _) =>
                 {
-                    if (_offline) return;
+                    if (CatchingUp) return;
                     lock (s_lock) s_actions[combat.Id] = (s_actions.TryGetValue(combat.Id, out long n) ? n : 0) + 1;
                 };
                 // Luck: each kill where monsters drop loot rolls that monster's tables once.
                 combat.Loot.EnemyLooted += (_, e) =>
                 {
-                    if (_offline) return;
+                    if (CatchingUp) return;
                     lock (s_lock)
                     {
                         RollAll(e.Enemy, "kills");

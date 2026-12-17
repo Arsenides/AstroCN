@@ -62,8 +62,11 @@ static class Slayer
                 }
                 catch { }
             }
+            // The live costs (bonuses applied). The master's data has a base reroll cost but no extension cost, so the
+            // reroll cost stands in for a live value that can't be read; each is read on its own.
             CurrencyQuantity reroll = data.RerollCost, extend = data.RerollCost;
-            try { reroll = m.Stats.RerollCost.Value; extend = m.Stats.ExtensionCost.Value; } catch { }
+            try { reroll = m.Stats.RerollCost.Value; } catch { }
+            try { extend = m.Stats.ExtensionCost.Value; } catch { extend = reroll; }
             list.Add(new SlayerTask(m, data.Id, data.DisplayName.ToString(), e, e?.DisplayName.ToString() ?? "", areaName,
                 m.TaskProgress, m.TaskLength, m.IsTaskExtended, m.AutoSlayerEnabled, reroll, extend, fight, locked));
         }

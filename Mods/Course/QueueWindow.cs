@@ -55,7 +55,13 @@ sealed partial class QueueWindow
     OptionButton _where = null!;
     Label _rewardHint = null!, _beltNone = null!;
     Button _beltEdit = null!, _beltMake = null!;
-    int _editing = -1;
+    // The step being edited, kept as the step itself (see _selected): Save changes goes to it wherever it is now.
+    Step? _editStep;
+    int _editing
+    {
+        get => _editStep == null ? -1 : _queue.State.Steps.IndexOf(_editStep);
+        set => _editStep = value >= 0 && value < _queue.State.Steps.Count ? _queue.State.Steps[value] : null;
+    }
     bool _loading;   // filling the form from a step: keep its values instead of suggesting new ones
 
     // plan an item
@@ -81,6 +87,7 @@ sealed partial class QueueWindow
     (int Count, DateTime Last, int Seen, int Flags) _badgeFor = (-1, default, 0, 0);
     readonly Dictionary<string, bool> _historyOpen = new();
     (int Count, DateTime Last, int Show) _historyShown;
+    HistoryEntry? _historyNewest;   // the newest entry when the history list was last filled
     static readonly int[] s_historyKeep = { 500, 2000, 10000 };
     CheckBox _optGear = null!, _optGauntlet = null!, _optFinesseFood = null!;
     readonly OptionButton _gear, _weapon, _stance;
@@ -94,13 +101,22 @@ sealed partial class QueueWindow
     readonly ActionPicker _idle;
     readonly Label _idleNote, _status, _finish;
     double _finishAt;
-    int _selected = -1;
+    // The selected and ticked steps are kept as the steps themselves, not row numbers, so they stay on the same
+    // steps when the running queue takes finished ones off or puts refill, food or gather steps in. The row numbers
+    // below are read from where those steps are now.
+    Step? _selStep;
+    int _selected
+    {
+        get => _selStep == null ? -1 : _queue.State.Steps.IndexOf(_selStep);
+        set => _selStep = value >= 0 && value < _queue.State.Steps.Count ? _queue.State.Steps[value] : null;
+    }
     /// <summary>Ticked rows: Up, Down, Remove and dragging work on all of them at once.</summary>
-    HashSet<int> _ticked = new();
+    readonly TickSet _ticked;
 
     public QueueWindow(Queue queue)
     {
         _queue = queue;
+        _ticked = new TickSet(() => _queue.State.Steps);
         _win = new KitWindow("Course", "queue your actions: this, then that, then that", new Vector2(940, 0));
         _win.SetPage("tab0");   // each tab has its own size
         _win.SetHelp(Help.Text);
@@ -1211,12 +1227,12 @@ sealed partial class QueueWindow
             StopEditing();
             _queue.Replace(at, s);
             if (opens.Count > 0) _queue.Insert(at, opens);
-            _selected = at + opens.Count;
+            _selStep = s;
             return;
         }
         int to = InsertAt();
         _queue.Insert(to, Queue.AsGroup(opens.Append(s), $"{Queue.Label(s)}, {s.GoalText()}"));
-        _selected = to + opens.Count;
+        _selStep = s;
         UpdateSummary();
     }
 
@@ -1282,11 +1298,12 @@ sealed partial class QueueWindow
         if (data == null) { _planNote.Text = $"Planner data: {PlanData.State}. It comes from {PlanData.Url} and is kept for offline use."; return; }
         // Every item: made by a skill, dropped by a monster, from Farming or Ranching, or (dimmed) none of those.
         var makeable = new HashSet<string>(data.Rates.SelectMany(r => r.Out.Select(o => o.Item)));
-        var all = Catalog.Items(game);
+        // Short id to the game's id, once (it searched every item for every item).
+        var fullOf = Catalog.Items(game).GroupBy(i => Catalog.Local(i.Id)).ToDictionary(g => g.Key, g => g.First().Id);
         var picks = data.Items.OrderBy(kv => kv.Value)
             .Select(kv =>
             {
-                string? full = all.FirstOrDefault(i => Catalog.Local(i.Id) == kv.Key).Id;
+                string? full = fullOf.TryGetValue(kv.Key, out string? f) ? f : null;
                 string? note = makeable.Contains(kv.Key) ? null
                     : Catalog.MonsterFor(game, kv.Key) != null ? "monster drop"
                     : full != null && Catalog.PassiveSource(game, full) is string p ? p.Replace("the ", "")
@@ -1378,7 +1395,7 @@ sealed partial class QueueWindow
             if (from != null) passive = true;
             string what = from != null ? $"From {from} (passive): {l.ItemName}"
                 : l.Drop && l.Action != null ? $"{++n}. {l.Action.Label} (drops it)"
-                : l.Rate == null ? $"Bring {l.ItemName} yourself" + (l.Problem.Contains("avoid") ? $" ({l.Problem})" : "") : $"{++n}. {l.Rate.Skill}: {l.Rate.Name}";
+                : l.Rate == null ? $"Bring {l.ItemName} yourself" + (l.Problem.Contains("avoid") || l.Problem.StartsWith("only ") ? $" ({l.Problem})" : "") : $"{++n}. {l.Rate.Skill}: {l.Rate.Name}";
             row.SetText(0, l.Rate != null && l.Unlock is { Count: > 0 } ? $"{what}  (after opening it)"
                 : l.Rate != null && l.LevelNeeded > 0 ? $"{what}  (after training to {l.LevelNeeded})" : what);
             if (l.Problem.Length > 0) row.SetTooltipText(0, l.Problem);
@@ -1428,7 +1445,7 @@ sealed partial class QueueWindow
         int to = InsertAt(_planWhere);
         string item = _planItem.Selected?.Text ?? "the item";
         _queue.Insert(to, Queue.AsGroup(steps, (_planMode.Selected == 0 ? $"Get {(int)_planAmount.Value:N0} more " : $"Have {(int)_planAmount.Value:N0} ") + item));
-        _selected = to + steps.Count - 1;
+        _selStep = steps[^1];
         _planNote.Text = $"Added {steps.Count} step{(steps.Count == 1 ? "" : "s")} to the queue.";
         _toolsLink.Visible = false;
         _planNote.AddThemeColorOverride("font_color", Kit.Good);
@@ -1445,7 +1462,40 @@ sealed partial class QueueWindow
     {
         var shown = (_queue.History.Count, _queue.History.Count > 0 ? _queue.History[^1].Time : default, _historyShow.Selected);
         if (!force && shown == _historyShown && _history.GetRoot() != null) return;   // nothing new: keep the scroll
+        // Only new lines since the last look (the usual case while the queue runs): put them in at the top of the list
+        // instead of building the whole tree again for every line.
+        if (!force && shown.Item3 == _historyShown.Item3 && _history.GetRoot() is { } hroot && _historyRows.Count > 0 && _historyNewest != null)
+        {
+            int at = _queue.History.FindLastIndex(x => ReferenceEquals(x, _historyNewest));
+            if (at >= 0 && at < _queue.History.Count - 1)
+            {
+                foreach (HistoryEntry e in _queue.History.Skip(at + 1).Where(x => _historyShow.Selected != 1 || _queue.Flagged(x)))
+                {
+                    string key = e.Time.Date.ToString("yyyy-MM-dd");
+                    TreeItem? day = hroot.GetFirstChild();
+                    if (day == null || day.GetMetadata(0).AsString() != key)
+                    {
+                        day = _history.CreateItem(hroot, 0);
+                        day.SetMetadata(0, key);
+                        day.SetSelectable(0, false);
+                        day.Collapsed = _historyOpen.TryGetValue(key, out bool open) && !open;
+                    }
+                    TreeItem r = _history.CreateItem(day, 0);
+                    r.SetMetadata(0, _historyRows.Count);
+                    _historyRows.Add(e);
+                    r.SetText(0, e.Time.ToString("HH:mm"));
+                    r.SetCustomColor(0, Kit.Dim);
+                    r.SetText(1, e.Text);
+                    LineLook(r, e);
+                    DayLook(day);
+                }
+                _historyShown = shown;
+                _historyNewest = _queue.History[^1];
+                return;
+            }
+        }
         _historyShown = shown;
+        _historyNewest = _queue.History.Count > 0 ? _queue.History[^1] : null;
         int keep = Array.IndexOf(s_historyKeep, _queue.State.HistoryLimit);
         _historyKeep.Select(keep >= 0 ? keep : 1);
 
@@ -1642,6 +1692,19 @@ sealed partial class QueueWindow
         thenBox.AddChild(Indent(Hint("A saved queue. Saved with this queue; the idle action waits until the last queue in the chain ends. Start over (above) wins over this."), 0));
         q.AddChild(thenBox);
         Setting(q, "Pause when the bank is full", "", s => s.BankGuard, (s, v) => s.BankGuard = v);
+        // Deaths: each one loses an equipped item (or 10% of a stack), so a step that keeps killing you is stopped.
+        _deathLimit = Kit.Spin(new SpinBox { MinValue = 0, MaxValue = 20, Value = _queue.State.DeathLimit, CustomMinimumSize = new Vector2(80, 0),
+            TooltipText = "Deaths on one step, in combat, thieving or agility. 0: never act on deaths." });
+        _deathLimit.ValueChanged += v => _queue.SetOption(st => st.DeathLimit = (int)v);
+        _deathDo = new OptionButton { CustomMinimumSize = new Vector2(220, 0) };
+        _deathDo.AddItem("skip the step");
+        _deathDo.AddItem("pause the queue");
+        _deathDo.ItemSelected += i => _queue.SetOption(st => st.DeathPause = i == 1);
+        var deathBox = new VBoxContainer();
+        deathBox.AddThemeConstantOverride("separation", 0);
+        deathBox.AddChild(Kit.Row(Kit.Label("After", null, 14), _deathLimit, Kit.Label("deaths on one step,", null, 14), _deathDo));
+        deathBox.AddChild(Indent(Hint("Each death loses an equipped item or part of a stack. Skipping goes on to the next step; pausing waits for you to change gear or food, then Resume gives the step a fresh count. 0: never."), 0));
+        q.AddChild(deathBox);
         Setting(q, "Show the skill a step starts", "When the queue starts a step's action, the game switches to that skill's page, as if you clicked the current-action button in the sidebar. Off: you stay on whatever page you're looking at.", s => s.FollowView, (s, v) => s.FollowView = v);
         Setting(q, "Fastest XP may buy ingredients no skill makes", "When it gathers its own ingredients: buys them from the shop (Sushi Base), earning the GP first. Most GP never does.", s => s.SelfBuys, (s, v) => s.SelfBuys = v);
         Setting(q, "Turn on rare events for the skill being trained", "An Aurora and the like wait for Activate Now in the skill's Rare Events panel; this turns one on when a step trains that skill. Its time only runs down while you train that skill.", s => s.RareEvents, (s, v) => s.RareEvents = v);
@@ -1674,7 +1737,7 @@ sealed partial class QueueWindow
         // Display
         VBoxContainer d = _optPages[3];
         Setting(d, "Show the current step in a small panel", "While the queue runs. Drag it anywhere; \"–\" folds it.", s => s.Hud, (s, v) => s.Hud = v);
-        d.AddChild(Indent(Kit.Row(Kit.Btn("Put the panel back in its first spot", () => _queue.SetOption(s => { s.HudX = s.HudY = -1; s.HudMin = false; }))), 28));
+        d.AddChild(Indent(Kit.Row(Kit.Btn("Put the panel back in its first spot", () => _queue.SetOption(s => { s.HudX = s.HudY = s.HudFx = s.HudFy = -1; s.HudMin = false; }))), 28));
         Setting(d, "Queue button on skill and combat pages", "Top right of the page. It opens Add a step with that page's action picked.", s => s.PageButton, (s, v) => s.PageButton = v);
     }
 
@@ -1805,23 +1868,12 @@ sealed partial class QueueWindow
         return c;
     }
 
-    static Label Hint(string text)
-    {
-        var l = Kit.Label(text, null, 12, "Dim");
-        l.AutowrapMode = TextServer.AutowrapMode.WordSmart;
-        l.CustomMinimumSize = new Vector2(560, 0);
-        return l;
-    }
+    // Kit has both; these short names stay for the many calls in this window.
+    static Label Hint(string text) => Kit.Hint(text);
+    static Control Indent(Control c, int px) => Kit.Indent(c, px);
 
-    static Control Indent(Control c, int px)
-    {
-        var m = new MarginContainer();
-        m.AddThemeConstantOverride("margin_left", px);
-        m.AddChild(c);
-        return m;
-    }
-
-    OptionButton _removeHere = null!, _thenPick = null!;
+    OptionButton _removeHere = null!, _thenPick = null!, _deathDo = null!;
+    SpinBox _deathLimit = null!;
 
     void RefreshOptions()
     {
@@ -1829,6 +1881,8 @@ sealed partial class QueueWindow
         QueueState qs = _queue.State;
         _removeHere.Select(qs.RemoveHere == true ? 1 : qs.RemoveHere == false ? 2 : 0);
         _removeHere.SetItemText(0, $"the default ({(qs.RemoveFinished ? "yes" : "no")})");
+        _deathLimit.SetValueNoSignal(qs.DeathLimit);
+        _deathDo.Select(qs.DeathPause ? 1 : 0);
         _thenPick.Clear();
         _thenPick.AddItem("no queue (the idle action)");
         foreach (string n in _queue.SavedNames().Where(x => x != qs.Name)) _thenPick.AddItem(n);
@@ -2290,7 +2344,7 @@ sealed partial class QueueWindow
         _selected = moved[0];
         string g = _queue.State.Steps[moved[0]].Group;
         _selectedGroup = !ticked && g.Length > 0 && _queue.GroupRows(g).SequenceEqual(moved) ? g : "";
-        _ticked = ticked ? moved.ToHashSet() : new();
+        if (ticked) _ticked.Set(moved); else _ticked.Clear();
         Rebuild();
     }
 
@@ -2422,7 +2476,7 @@ sealed partial class QueueWindow
     void ToggleTicks()
     {
         int n = _queue.State.Steps.Count;
-        _ticked = _ticked.Count == n ? new() : Enumerable.Range(0, n).ToHashSet();
+        if (_ticked.Count == n) _ticked.Clear(); else _ticked.Set(Enumerable.Range(0, n));
         Rebuild();
     }
 
@@ -2450,7 +2504,7 @@ sealed partial class QueueWindow
                 // goes where it's dropped: into a group when dropped among its steps or on its heading, out of one when
                 // dropped outside it.
                 _dragOne = g.Length == 0 && !_ticked.Contains(i) && i >= 0 && i < _queue.State.Steps.Count;
-                IEnumerable<int> picked = g.Length > 0 ? _queue.GroupRows(g) : _ticked.Contains(i) ? _ticked : new[] { i };
+                IEnumerable<int> picked = g.Length > 0 ? _queue.GroupRows(g) : _ticked.Contains(i) ? _ticked.ToArray() : new[] { i };
                 int[] rows = _dragOne ? new[] { i } : _queue.WithGroups(picked).ToArray();
                 if (rows.Length == 0) return default(Variant);
                 string group = _queue.State.Steps[rows[0]].Group;
@@ -2519,6 +2573,7 @@ sealed partial class QueueWindow
     // After: the step that, once run, opens it (to move it below), or -1. CanOpen: Course can plan what opens it.
     readonly Dictionary<Step, (string Left, int After, bool CanOpen)> _outOfOrder = new();
     double _orderAt;
+    int _orderSig;   // the steps the order was last checked for
 
     void CheckOrder(Game? game)
     {
@@ -2571,6 +2626,7 @@ sealed partial class QueueWindow
             // Inside its group, right before it (a plain insert would land after the group).
             foreach (Step o in open) { o.Group = step.Group; o.GroupName = step.GroupName; }
             _queue.InsertInGroup(i, open);
+            _selStep = step;
         }
         else
         {
@@ -2578,8 +2634,8 @@ sealed partial class QueueWindow
             Queue.AsGroup(open.Append(grouped), $"{Queue.Label(step)}, {step.GoalText()}");
             _queue.Replace(i, grouped);
             _queue.Insert(i, open);
+            _selStep = grouped;
         }
-        _selected = i + open.Count;
         Rebuild();
     }
 
@@ -2616,8 +2672,15 @@ sealed partial class QueueWindow
         if (_selectedGroup.Length > 0 && !st.Steps.Any(x => x.Group == _selectedGroup)) _selectedGroup = "";
         TreeItem[] rows = Kit.Rows(_table, Math.Max(1, shown.Count));
         Game? game = KitGame.Current;
-        CheckOrder(game);
+        // The order check is the slow part (every locked step against every step before it). It runs when the steps
+        // themselves change (added, removed, moved, edited, finished), and every 5 s for levels and unlocks gained;
+        // not on every progress tick.
+        int orderSig = 17;
+        foreach (Step s in st.Steps)
+            orderSig = unchecked(orderSig * 31 + System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(s) * 4 + (s.Done ? 1 : 0) + (s.PassedOver ? 2 : 0));
+        if (orderSig != _orderSig || Time.GetTicksMsec() / 1000.0 >= _orderAt) { _orderSig = orderSig; CheckOrder(game); }
         var current = new HashSet<Step>(st.Running ? _queue.CurrentSteps() : Enumerable.Empty<Step>());
+        int sel = _selected;
         for (int d = 0; d < shown.Count; d++)
         {
             TreeItem row = rows[d];
@@ -2648,9 +2711,8 @@ sealed partial class QueueWindow
             row.SetCustomColor(3, StateColor(s));
             if (s.Done) { row.SetCustomColor(1, Kit.Dim); row.SetCustomColor(2, Kit.Dim); }
             if (current.Contains(s)) for (int col = 0; col < 4; col++) row.SetCustomBgColor(col, s_currentRow);
-            if (i == _selected && _selectedGroup.Length == 0) row.Select(0); else row.Deselect(0);
+            if (i == sel && _selectedGroup.Length == 0) row.Select(0); else row.Deselect(0);
         }
-        _ticked.RemoveWhere(i => i >= st.Steps.Count);
         UpdateTickHint();
         if (st.Steps.Count == 0)
         {
@@ -2735,9 +2797,23 @@ sealed partial class QueueWindow
     }
 
     /// <summary>What Most GP or Fastest XP would pick now, best first, with its rate: so you can see why.</summary>
+    // The summary is written again on every keystroke and pick in the form; the ranking behind "Top picks" (every action
+    // of the skill scored) is kept for 2 seconds per skill and setting.
+    static (string Key, double At, string Text) s_topPicks;
+
     static string TopPicks(Game game, Step s)
     {
         if (PlanData.Loaded == null) return "";
+        string key = $"{s.Action.Entity}|{s.IsGold}|{s.Funding}|{s.UseRewardMode}";
+        double now = Time.GetTicksMsec() / 1000.0;
+        if (s_topPicks.Key == key && now - s_topPicks.At < 2) return s_topPicks.Text;
+        string text = RankPicks(game, s);
+        s_topPicks = (key, now, text);
+        return text;
+    }
+
+    static string RankPicks(Game game, Step s)
+    {
         var picks = s.IsGold
             ? Starter.GoldScored(game, s.Action.Entity, s.Funding).Take(5).Select(x => (x.Ref, Value: x.Gp, Unit: "GP")).ToList()
             : Starter.BestScored(game, s.Action.Entity, s.Funding, s.UseRewardMode).Take(5).Select(x => (x.Ref, Value: x.Xp, Unit: "XP")).ToList();
@@ -2795,7 +2871,7 @@ sealed partial class QueueWindow
         if (KitGame.Current is not Game game || left == 0) { _finish.Visible = false; return; }
         var (hours, untimed) = _queue.TimeLeft(game);
         string again = st.Loop ? " Then it starts over." : "";
-        string why = untimed == 0 ? "" : $"{untimed} step{(untimed == 1 ? "" : "s")} can't be timed (a gold goal, combat or thieving by level, waiting to observe)";
+        string why = untimed == 0 ? "" : $"{untimed} step{(untimed == 1 ? "" : "s")} can't be timed (a gold goal, combat or thieving by level, a fight before it has run a minute, waiting to observe)";
         DateTime at = DateTime.Now.AddHours(hours);
         string when = at.Date == DateTime.Today ? at.ToString("HH:mm") : at.ToString("ddd HH:mm");
         _finish.Text = untimed == 0
@@ -2900,10 +2976,14 @@ sealed class ActionPicker
 
     static string Key(ActionRef r) => r.Area.Length > 0 && r.Area != r.Target ? r.Target + "@" + r.Area : r.Target;
 
+    /// <summary>Fills the lists once per character: another character (or a reloaded save) gets its own skills, locks,
+    /// "needs" notes and Mastery ranks, keeping the selected skill when it has it.</summary>
     public void Fill(Game game)
     {
-        if (_skills.Count > 0) return;
-        _skills = Catalog.Skills(game);
+        List<SkillChoice> skills = Catalog.Skills(game);
+        if (ReferenceEquals(skills, _skills)) return;
+        string? keep = _skills.Count > 0 ? SkillId : null;
+        _skills = skills;
         SkillBox.Clear();
         _skillIds.Clear();
         if (_allowNone) { SkillBox.AddItem("Nothing"); _skillIds.Add(NoneId); }
@@ -2916,7 +2996,9 @@ sealed class ActionPicker
             _skillIds.Add(s.Id);
         }
         int first = _allowSell ? 2 : 0;
-        if (SkillBox.ItemCount > first) SkillBox.Select(first);
+        int kept = keep != null ? _skillIds.IndexOf(keep) : -1;
+        if (kept >= 0) SkillBox.Select(kept);
+        else if (SkillBox.ItemCount > first) SkillBox.Select(first);
         FillActions();
     }
 
@@ -2976,4 +3058,54 @@ sealed class ActionPicker
         Show(Starter.Current(game));
         Changed?.Invoke();
     }
+}
+
+/// <summary>
+/// Ticked steps, kept as the steps themselves and read as row numbers of where they are now. A step that leaves the
+/// queue drops out of the ticks.
+/// </summary>
+sealed class TickSet : IEnumerable<int>
+{
+    readonly Func<List<Step>> _steps;
+    readonly HashSet<Step> _set = new(ReferenceEqualityComparer.Instance);
+
+    public TickSet(Func<List<Step>> steps) => _steps = steps;
+
+    public int Count => _steps().Count(_set.Contains);
+
+    public bool Contains(int row)
+    {
+        List<Step> list = _steps();
+        return row >= 0 && row < list.Count && _set.Contains(list[row]);
+    }
+
+    public void Add(int row)
+    {
+        List<Step> list = _steps();
+        if (row >= 0 && row < list.Count) _set.Add(list[row]);
+    }
+
+    public void Remove(int row)
+    {
+        List<Step> list = _steps();
+        if (row >= 0 && row < list.Count) _set.Remove(list[row]);
+    }
+
+    public void Clear() => _set.Clear();
+
+    /// <summary>Ticks exactly these rows.</summary>
+    public void Set(IEnumerable<int> rows)
+    {
+        _set.Clear();
+        foreach (int row in rows) Add(row);
+    }
+
+    public IEnumerator<int> GetEnumerator()
+    {
+        List<Step> list = _steps();
+        for (int row = 0; row < list.Count; row++)
+            if (_set.Contains(list[row])) yield return row;
+    }
+
+    System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
 }

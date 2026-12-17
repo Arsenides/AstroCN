@@ -306,6 +306,14 @@ sealed class ChartService
         var owned = new HashSet<string>(StringComparer.Ordinal);
         foreach (var st in bank.Inventory.Stacks) if (st.Quantity > 0) owned.Add(st.Item.Id);
         foreach (Item it in eq.EquippedItems) owned.Add(it.Id);
+        // What's in the toolbelt is yours too: a potion or charm with none left in the bank is still a choice, and the
+        // one in the slot now is named in the results instead of shown by its id.
+        try
+        {
+            foreach (ToolbeltSlot slot in combat.Toolbelt.Config.ToolbeltSlots)
+                if (combat.Toolbelt.TryGetActiveSlot(slot, out IActiveToolbeltSlot? b) && b.Equipped != null) owned.Add(b.Equipped.Item.Id);
+        }
+        catch { }
         List<Item> all;
         try { all = game.Data.GetDataRegistryOutput<Item>().GetAllObjects().ToList(); }
         catch { all = new(); }
@@ -448,7 +456,7 @@ sealed class ChartService
         var thread = new Thread(() =>
         {
             SearchAnswer a;
-            try { a = new Search(Pool, q, p => _progress = p, b => _liveBest = b).Run(); }
+            try { a = new Search(Pool, q, p => _progress = p, b => _liveBest = b, _log).Run(); }
             catch (Exception e) { a = new SearchAnswer { Problem = e.Message }; _log("Search failed: " + e); }
             _searchDone = a;
         })

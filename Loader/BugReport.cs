@@ -14,6 +14,9 @@ namespace MelvorModLoader;
 /// </summary>
 static class BugReport
 {
+    // What pastes in the browser: Cmd+V on a Mac.
+    static string PasteKey => OS.GetName() == "macOS" ? "Cmd+V" : "Ctrl+V";
+
     const int LogLines = 300;
     static KitWindow? s_win;
     static OptionButton s_mod = null!;
@@ -57,7 +60,7 @@ static class BugReport
         s_win.Body.AddChild(s_log);
 
         Button issue = Kit.Btn("Copy and open a GitHub issue", OpenIssue, action: true);
-        issue.TooltipText = "Copies the report, then opens a new issue on GitHub. Paste it into the description (Ctrl+V). Needs a free GitHub account.";
+        issue.TooltipText = "Copies the report, then opens a new issue on GitHub. Paste it into the description (" + PasteKey + "). Needs a free GitHub account.";
         Button copy = Kit.Btn("Copy report", () => { DisplayServer.ClipboardSet(Build(true)); s_note.Text = "Copied. Paste it wherever you're reporting (Discord, GitHub)."; });
         Button save = Kit.Btn("Save to file", Save);
         save.TooltipText = "Writes it to the bug-reports folder inside mods and opens that folder.";
@@ -178,9 +181,9 @@ static class BugReport
         string first = s_what.Text.Trim().Split('\n')[0];
         string title = $"[{Mod}] " + (first.Length > 0 ? (first.Length > 70 ? first[..67] + "..." : first) : "Bug report");
         // The report goes on the clipboard: logs are too long for a link.
-        string body = "Paste the report from Astrolabe here (Ctrl+V). Screenshots help too.\n\n";
+        string body = $"Paste the report from Astrolabe here ({PasteKey}). Screenshots help too.\n\n";
         OS.ShellOpen($"https://github.com/{Updates.Repo}/issues/new?title={Uri.EscapeDataString(title)}&body={Uri.EscapeDataString(body)}");
-        s_note.Text = "Report copied. In the GitHub page that opened, click the description box and press Ctrl+V.";
+        s_note.Text = "Report copied. In the GitHub page that opened, click the description box and press " + PasteKey + ".";
     }
 
     static void Save()

@@ -20,6 +20,8 @@ where dotnet >nul 2>nul || (
 echo Building the loader...
 dotnet publish "%~dp0Loader\Loader.csproj" -c Release -o "%GAME%\data_MelvorModLoader_windows_x86_64" "-p:GameDir=%GAME%" -nologo -v:minimal
 if errorlevel 1 ( echo Loader build failed. & pause & exit /b 1 )
+rem createdump.exe (the runtime's crash-dump helper) is never used; Install.sh and Package.cmd leave it out too.
+if exist "%GAME%\data_MelvorModLoader_windows_x86_64\createdump.exe" del /q "%GAME%\data_MelvorModLoader_windows_x86_64\createdump.exe"
 
 (
   echo [dotnet]

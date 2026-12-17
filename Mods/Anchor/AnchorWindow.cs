@@ -133,6 +133,7 @@ sealed class AnchorWindow
         "restore" => "before a restore",
         "update" => "before a game update",
         "before" => "before a sale",
+        "found" => "found on disk",
         _ => "by you",
     };
 

@@ -16,7 +16,9 @@ sealed class Toasts
 
     public Toasts(string modFolder)
     {
-        var layer = new CanvasLayer { Layer = 56, Name = "BeaconToasts" };
+        // Alerts follow the Mods menu's window size, like the mod windows.
+        var layer = new CanvasLayer { Layer = 56, Name = "BeaconToasts", Scale = Vector2.One * WindowPrefs.Scale };
+        WindowPrefs.ScaleChanged += () => { if (GodotObject.IsInstanceValid(layer)) { layer.Scale = Vector2.One * WindowPrefs.Scale; Place(); } };
         _box = new VBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
         _box.AddThemeConstantOverride("separation", 4);
         layer.AddChild(_box);
@@ -41,7 +43,7 @@ sealed class Toasts
             var card = new PanelContainer { Theme = Kit.Theme, ThemeTypeVariation = "Card", MouseFilter = Control.MouseFilterEnum.Stop };
             card.MouseDefaultCursorShape = Control.CursorShape.PointingHand;
             card.TooltipText = "Click to dismiss";
-            Color c = a.Kind is Kind.LevelUp or Kind.MasteryRank or Kind.Pet or Kind.NewItem ? Kit.Good : Kit.Gold;
+            Color c = a.Kind is Kind.LevelUp or Kind.MasteryRank or Kind.Pet or Kind.NewItem or Kind.Away ? Kit.Good : Kit.Gold;
             var label = Kit.Label(a.Text, c, 15);
             label.MouseFilter = Control.MouseFilterEnum.Ignore;
             card.AddChild(label);
@@ -82,8 +84,8 @@ sealed class Toasts
     void Place()
     {
         _box.ResetSize();
-        Vector2 screen = _box.GetViewportRect().Size;
-        _box.Position = new Vector2((screen.X - _box.Size.X) / 2, 96);
+        Vector2 screen = _box.GetViewportRect().Size / WindowPrefs.Scale;
+        _box.Position = new Vector2((screen.X - _box.Size.X) / 2, 96 / WindowPrefs.Scale);
     }
 }
 
@@ -109,7 +111,7 @@ sealed class BeaconWindow
     /// <summary>Alerts in groups, so the list reads in parts.</summary>
     static readonly (string Name, Kind[] Kinds)[] s_groups =
     {
-        ("Skills and drops", new[] { Kind.LevelUp, Kind.MasteryRank, Kind.Pet, Kind.NewItem, Kind.RareDrop }),
+        ("Skills and drops", new[] { Kind.LevelUp, Kind.MasteryRank, Kind.Pet, Kind.NewItem, Kind.RareDrop, Kind.Away }),
         ("Combat and food", new[] { Kind.LowFood, Kind.NoFood }),
         ("Bank and shop", new[] { Kind.BankFull, Kind.ShopBought, Kind.ShopUnlocked }),
         ("Your character and the other mods", new[] { Kind.Idle, Kind.Farming, Kind.Queue }),
@@ -123,6 +125,7 @@ sealed class BeaconWindow
         [Kind.Pet] = "You find a pet",
         [Kind.NewItem] = "A new item enters your bank",
         [Kind.RareDrop] = "A rare drop comes in",
+        [Kind.Away] = "Summary after time away",
         [Kind.LowFood] = "Combat food is running low",
         [Kind.NoFood] = "Combat food runs out",
         [Kind.BankFull] = "The bank is nearly full",

@@ -40,7 +40,7 @@ or copy it in by hand in Finder:
 
 Copy and paste; don't drag. A drag offers only Replace, and so does pasting `Melvor2.app` itself. Replace deletes the game's own files, or your mod settings. Merge keeps the newer copy of each file, so going back to an older version needs `ditto` or the install line.
 
-Either way, and after removing the loader by hand, then paste this signing line, or macOS won't open the game (for another Steam library, `cd` into the folder holding `Melvor2.app`). It signs the game again on your Mac and puts a copy of it in place of the old one, since macOS keeps refusing a game once someone has clicked Cancel on "damaged":
+Either way, and also after removing the loader by hand, paste this signing line next, or macOS won't open the game (for another Steam library, `cd` into the folder holding `Melvor2.app`). It signs the game again on your Mac and puts a copy of it in place of the old one, since macOS keeps refusing a game once someone has clicked Cancel on "damaged":
 
 ```sh
 cd "$HOME/Library/Application Support/Steam/steamapps/common/Melvor Idle 2" && codesign --force --deep --sign - --preserve-metadata=entitlements,flags,runtime Melvor2.app && cp -c -R Melvor2.app Melvor2.app.copy && mv Melvor2.app Melvor2.app.old && mv Melvor2.app.copy Melvor2.app && rm -rf Melvor2.app.old

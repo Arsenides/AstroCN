@@ -91,6 +91,9 @@ public sealed class Step
     /// <summary>More-items goal while the queue is paused: what it had gained at Pause, so items that come in
     /// meanwhile don't count. Null while it runs.</summary>
     public int? Held { get; set; }
+    /// <summary>Deaths while this was the step the queue was on (any skill that can kill you). Saved like the Times
+    /// count; Options decide what happens at the limit.</summary>
+    public int Deaths { get; set; }
 
     /// <summary>Reached its goal (not skipped, not passed over by "Run from here").</summary>
     [JsonIgnore] public bool Finished { get; set; }
@@ -104,6 +107,10 @@ public sealed class Step
     [JsonIgnore] public double LastRestart { get; set; }
     [JsonIgnore] public int Restarts { get; set; }
     [JsonIgnore] public int Tries { get; set; }
+    [JsonIgnore] public int DeathsNoted { get; set; }
+    [JsonIgnore] public string LastLoss { get; set; } = "";
+    /// <summary>A dungeon step "until it stops by itself": the game finished a run of it (it would start the next itself).</summary>
+    [JsonIgnore] public bool RunEnded { get; set; }
 
     [JsonIgnore] public ActionRef? Resolved { get; set; }      // "train a skill": the action picked right now
     [JsonIgnore] public double BestCheckAt { get; set; }
@@ -153,6 +160,7 @@ public sealed class Step
     {
         _ when IsSell => $"keep {Amount:N0}, sell the rest",
         _ when IsOpen => Amount > 0 ? $"keep {Amount:N0}, open the rest" : "open them all",
+        Goal.UntilStops when IsDungeon => "until the run is done",
         Goal.UntilStops => "until it stops by itself",
         Goal.Level => $"until {SkillName} level {Amount}",
         Goal.BankCount => $"until {Amount:N0} {ItemName} in the bank",
@@ -182,6 +190,9 @@ public sealed class Step
         State = "";
         TimesDone = 0;
         Held = null;
+        Deaths = DeathsNoted = 0;
+        LastLoss = "";
+        RunEnded = false;
         Restarts = Tries = 0;
         RetryAt = LastRestart = BestCheckAt = 0;
         Resolved = null;
@@ -208,6 +219,8 @@ public sealed class QueueState
     public bool FoodGuard { get; set; } = true;   // a combat step whose food runs out puts on other food from the bank
     public bool AmmoSwap { get; set; } = true;    // a combat step whose ammo runs out puts on more from the bank
     public bool BankGuard { get; set; } = true;   // pause when the bank is full
+    public int DeathLimit { get; set; } = 3;      // deaths on one step before Course acts (0: never)
+    public bool DeathPause { get; set; }          // at the limit: pause the queue (else skip the step)
     public bool Hud { get; set; } = true;         // show the current step in a corner of the screen
     public bool PageButton { get; set; } = true;   // a Queue button on the game's skill pages
     public bool RemoveFinished { get; set; }      // take steps off the list once they reach their goal (not while looping): every queue's default
@@ -221,6 +234,9 @@ public sealed class QueueState
     [JsonIgnore] public bool RemovesFinished => RemoveHere ?? RemoveFinished;
     public float HudX { get; set; } = -1;          // panel position, -1 = default spot (top-left, beside the logo)
     public float HudY { get; set; } = -1;
+    /// <summary>Panel position as a share of the free screen (0 left/top, 1 right/bottom), -1 = not set; replaces HudX/HudY.</summary>
+    public float HudFx { get; set; } = -1;
+    public float HudFy { get; set; } = -1;
     public bool HudMin { get; set; }              // folded to one line
     public bool AutoGear { get; set; } = true;    // swap loadouts when a combat step starts
     /// <summary>Entity id to game loadout id; only the combat entity is used (steps left on "combat default").</summary>
@@ -324,6 +340,7 @@ sealed class Queue
 
     void Notify()
     {
+        _stateSig = null;   // the queue may have changed: "changed since saved" works it out again when next asked
         if (_offline) _pendingChanged = true;
         else Changed?.Invoke();
     }
@@ -405,7 +422,7 @@ sealed class Queue
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(HistoryFile)!);
-            File.WriteAllLines(HistoryFile, History.Select(h => $"{h.Time:yyyy-MM-dd HH:mm:ss}\t{h.Text}"));
+            WriteFile(HistoryFile, string.Concat(History.Select(h => $"{h.Time:yyyy-MM-dd HH:mm:ss}\t{h.Text}{Environment.NewLine}")));
             _historyLines = History.Count;
             PruneSeen();
         }
@@ -494,7 +511,14 @@ sealed class Queue
     QueueState? Read(string file)
     {
         try { return File.Exists(file) ? JsonSerializer.Deserialize<QueueState>(File.ReadAllText(file), s_json) : null; }
-        catch (Exception e) { _log($"Could not read {Path.GetFileName(file)}: {e.Message}"); return null; }
+        catch (Exception e)
+        {
+            // Kept beside it, since the next save writes over the file: the steps can still be read out by hand.
+            string bad = file + ".bad";
+            try { File.Copy(file, bad, true); } catch { }
+            _log($"Could not read {Path.GetFileName(file)}: {e.Message}. A copy is kept as {Path.GetFileName(bad)}.");
+            return null;
+        }
     }
 
     void Write(string file, QueueState state)
@@ -502,9 +526,17 @@ sealed class Queue
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(file)!);
-            File.WriteAllText(file, JsonSerializer.Serialize(state, s_json));
+            WriteFile(file, JsonSerializer.Serialize(state, s_json));
         }
         catch (Exception e) { _log($"Could not save {Path.GetFileName(file)}: {e.Message}"); }
+    }
+
+    /// <summary>Writes to a temp file and swaps it in, so a crash mid-write leaves the old file whole.</summary>
+    static void WriteFile(string file, string text)
+    {
+        string temp = file + ".tmp";
+        File.WriteAllText(temp, text);
+        File.Move(temp, file, overwrite: true);
     }
 
     public void Save() { _countDirty = false; if (HasCharacter) Write(LiveFile, State); }
@@ -538,6 +570,19 @@ sealed class Queue
 
     /// <summary>A saved queue as it is on disk (null if it can't be read).</summary>
     public QueueState? ReadSaved(string name) => Read(SavedFile(name));
+
+    // The Saved tab's list: each file read again only when it changed on disk (it read every file on every refresh).
+    readonly Dictionary<string, (DateTime Time, QueueState? Q)> _peeked = new();
+
+    /// <summary>A saved queue to look at (not to change: the copy is shared), read again only when its file changed.</summary>
+    public QueueState? PeekSaved(string name)
+    {
+        DateTime t = SavedTime(name);
+        if (_peeked.TryGetValue(name, out var c) && c.Time == t) return c.Q;
+        QueueState? q = ReadSaved(name);
+        _peeked[name] = (t, q);
+        return q;
+    }
 
     public DateTime SavedTime(string name)
     {
@@ -575,6 +620,7 @@ sealed class Queue
 
     // What a queue looks like for "changed since you saved it": steps (without their progress), loop and idle action.
     readonly Dictionary<string, (DateTime Time, string Sig)> _savedSig = new();
+    string? _stateSig;   // Signature(State), until the next Notify
     static string Signature(QueueState q) =>
         JsonSerializer.Serialize(new { q.Loop, q.Idle, q.RemoveHere, q.Then, Steps = q.Steps.Select(s => s.Copy()).ToList() }, s_json);
 
@@ -591,7 +637,7 @@ sealed class Queue
                 if (q == null) return true;
                 _savedSig[State.Name] = c = (t, Signature(q));
             }
-            return c.Sig != Signature(State);
+            return c.Sig != (_stateSig ??= Signature(State));
         }
     }
 
@@ -602,15 +648,13 @@ sealed class Queue
         Snapshot($"load \"{q.Name}\"");
         Edit(() =>
         {
-            QueueState o = State; // options and gear sets belong to the character, not the saved queue
-            State = new QueueState
-            {
-                Name = q.Name, Loop = q.Loop, Idle = q.Idle, RemoveHere = q.RemoveHere, Then = q.Then, Steps = q.Steps.Select(s => s.Copy()).ToList(),
-                Alerts = o.Alerts, FoodGuard = o.FoodGuard, AmmoSwap = o.AmmoSwap, BankGuard = o.BankGuard, Hud = o.Hud, AutoGear = o.AutoGear, SkillGear = o.SkillGear, WeaponRestore = o.WeaponRestore, OffhandRestore = o.OffhandRestore, SlotRestore = o.SlotRestore, SlayerGauntlet = o.SlayerGauntlet, Belts = o.Belts,
-                SlayerSkip = o.SlayerSkip, SlayerExtend = o.SlayerExtend, SlayerReserve = o.SlayerReserve, SlayerRerollLocked = o.SlayerRerollLocked, SlayerAlways = o.SlayerAlways, FinesseGear = o.FinesseGear, FinesseFood = o.FinesseFood, FinesseFloor = o.FinesseFloor, HudX = o.HudX, HudY = o.HudY, HudMin = o.HudMin,
-                FoodSkip = o.FoodSkip, FoodAllow = o.FoodAllow, HealBiggestFirst = o.HealBiggestFirst, FoodOut = o.FoodOut, FoodMake = o.FoodMake, FoodMakeAmount = o.FoodMakeAmount, FoodSelfFund = o.FoodSelfFund, SelfBuys = o.SelfBuys, RareEvents = o.RareEvents, PageButton = o.PageButton, RemoveFinished = o.RemoveFinished, HistoryLimit = o.HistoryLimit, HistoryFlags = o.HistoryFlags, HistorySeen = o.HistorySeen, RewardRestore = o.RewardRestore,
-                MasteryTune = o.MasteryTune, MasteryEquip = o.MasteryEquip, KeepUpgrades = o.KeepUpgrades, FishRestore = o.FishRestore, HuntTune = o.HuntTune, HuntRestore = o.HuntRestore, FollowView = o.FollowView,
-            };
+            // Options and gear sets belong to the character, not the saved queue: every one of them is kept (a copy of
+            // the state), and only the queue's own fields come from the file. Loading stops the queue.
+            QueueState n = JsonSerializer.Deserialize<QueueState>(JsonSerializer.Serialize(State, s_json), s_json)!;
+            n.Name = q.Name; n.Loop = q.Loop; n.Idle = q.Idle; n.RemoveHere = q.RemoveHere; n.Then = q.Then;
+            n.Steps = q.Steps.Select(s => s.Copy()).ToList();
+            n.Running = false; n.PausedUtc = null;
+            State = n;
             Status = $"Loaded \"{q.Name}\"";
         });
     }
@@ -631,12 +675,13 @@ sealed class Queue
         Notify();
     }
 
-    readonly List<(string Steps, string Name, bool Loop, ActionRef? Idle, string What)> _undo = new();
+    readonly List<(string Steps, string Name, bool Loop, ActionRef? Idle, bool? RemoveHere, string Then, string What)> _undo = new();
 
-    /// <summary>What Undo puts back: the steps, and the queue's name, loop and idle action (loading changes those).</summary>
+    /// <summary>What Undo puts back: the steps, and the queue's own settings that loading changes (name, loop, idle
+    /// action, take finished steps off, then load).</summary>
     void Snapshot(string what)
     {
-        _undo.Add((JsonSerializer.Serialize(State.Steps), State.Name, State.Loop, State.Idle, what));
+        _undo.Add((JsonSerializer.Serialize(State.Steps), State.Name, State.Loop, State.Idle, State.RemoveHere, State.Then, what));
         if (_undo.Count > 30) _undo.RemoveAt(0);
     }
 
@@ -653,7 +698,7 @@ sealed class Queue
     public void Undo()
     {
         if (_undo.Count == 0) return;
-        var (json, name, loop, idle, what) = _undo[^1];
+        var (json, name, loop, idle, removeHere, then, what) = _undo[^1];
         _undo.RemoveAt(_undo.Count - 1);
         List<Step>? steps = null;
         try { steps = JsonSerializer.Deserialize<List<Step>>(json); } catch { }
@@ -664,6 +709,8 @@ sealed class Queue
             State.Name = name;
             State.Loop = loop;
             State.Idle = idle;
+            State.RemoveHere = removeHere;
+            State.Then = then;
             if (steps.Count == 0) State.Running = false;
             foreach (Step st in steps.Where(x => x.Begun && !x.Done)) { st.Waiting = true; st.RetryAt = 0; }
             Settle();
@@ -952,7 +999,38 @@ sealed class Queue
         State.Steps.Insert(Math.Clamp(to, 0, State.Steps.Count), s);
     });
 
-    public void Replace(int i, Step s) => Change("edit a step", () => { if (i >= 0 && i < State.Steps.Count) State.Steps[i] = s; });
+    public void Replace(int i, Step s) => Change("edit a step", () =>
+    {
+        if (i < 0 || i >= State.Steps.Count) return;
+        KeepProgress(State.Steps[i], s);
+        State.Steps[i] = s;
+    });
+
+    /// <summary>
+    /// An edited step that still does the same action keeps what it has done: begun, timer, start count, deaths,
+    /// self-funded stock, and the Times count when the goal is still Times. Done stays as it was: an edit doesn't
+    /// reopen a finished step (Run from here does). A different action starts fresh.
+    /// </summary>
+    static void KeepProgress(Step was, Step now)
+    {
+        if (!was.Begun && !was.Done) return;
+        if (was.Action.Entity != now.Action.Entity || was.Action.Target != now.Action.Target || was.Action.Area != now.Action.Area) return;
+        now.Begun = was.Begun;
+        now.Done = was.Done;
+        now.Finished = was.Finished;
+        now.PassedOver = was.PassedOver;
+        now.PassedAfterStart = was.PassedAfterStart;
+        now.StartedUtc = was.StartedUtc;
+        now.StartCount = was.StartCount;
+        now.Held = was.Held;
+        now.Deaths = was.Deaths;
+        now.DeathsNoted = was.DeathsNoted;
+        if (was.Goal == now.Goal) now.TimesDone = was.TimesDone;
+        foreach (var kv in was.Reserve) now.Reserve[kv.Key] = kv.Value;
+        now.Resolved = was.Resolved;
+        now.MasteryTask = was.MasteryTask;
+        if (was.Done) now.State = was.State;
+    }
 
     public void SetOption(Action<QueueState> set) => Edit(() => set(State));
     /// <summary>The food choices changed: pick the bonus food again on the next check.</summary>
@@ -1141,6 +1219,33 @@ sealed class Queue
         }
     }
 
+    /// <summary>You died (combat, thieving or agility): counted on the step the queue is on. Raised by the game, also
+    /// on the thread that catches up on time away; the step acts on it in its next turn.</summary>
+    void Died(GamesByMalcs.Melvor2.Data.Items.ItemQuantity? lost)
+    {
+        lock (_gate)
+        {
+            if (!State.Running) return;
+            Step? s = State.Steps.FirstOrDefault(x => !x.Done);
+            if (s is not { Begun: true }) return;
+            s.Deaths++;
+            s.LastLoss = lost?.Item is { } li ? $", lost {lost.Quantity:N0} {li.DisplayName.GetPluralText(lost.Quantity)}" : "";
+            _countDirty = true;
+        }
+    }
+
+    /// <summary>A dungeon run finished: ends a dungeon step "until it stops by itself", since the game starts the next
+    /// run by itself and only a death or no food would stop it.</summary>
+    void DungeonRunEnded(string dungeon)
+    {
+        lock (_gate)
+        {
+            if (!State.Running) return;
+            Step? s = State.Steps.FirstOrDefault(x => !x.Done);
+            if (s is { Begun: true, Waiting: false, Goal: Goal.UntilStops, IsDungeon: true } && s.Action.Area == dungeon) s.RunEnded = true;
+        }
+    }
+
     void Hook(Game game)
     {
         // The game's tick list is read by the offline worker, so only join it while the game is running normally.
@@ -1166,6 +1271,9 @@ sealed class Queue
                     string id = ent.Id;
                     if (comp is GamesByMalcs.Melvor2.Entities.Woodcutting.WoodcuttingActionComponent wc) wc.TreeCut += (_, _) => Counted(id);
                     else if (comp is GamesByMalcs.Melvor2.Components.ArtisanAction.ArtisanActionComponent ar) ar.RecipeCreated += (_, _) => Counted(id);
+                    else if (comp is GamesByMalcs.Melvor2.Entities.Combat.CombatActionComponent cbt) cbt.PlayerDied += (_, e) => Died(e.LostItem);
+                    else if (comp is GamesByMalcs.Melvor2.Entities.Thieving.ThievingActionComponent thv) thv.Died += (_, e) => Died(e.LostItem);
+                    else if (comp is GamesByMalcs.Melvor2.Entities.Agility.AgilityActionComponent agl) agl.Died += (_, e) => Died(e.LostItem);
                 }
             // Combat does not report "action performed"; a kill is its action.
             var combat = game.Entities.GetAllObjects().OfType<GamesByMalcs.Melvor2.Entities.Combat.CombatEntity>().FirstOrDefault();
@@ -1175,7 +1283,7 @@ sealed class Queue
                 // A dungeon step counts its finished runs instead. The game reports a run when it rolls the next run's
                 // first monster, the tick after the last kill (the run's loot comes then too); a death ends the run
                 // without it.
-                combat.Areas.DungeonCompleted += (_, run) => Counted(DungeonRunKey + run.Dungeon.Id);
+                combat.Areas.DungeonCompleted += (_, run) => { Counted(DungeonRunKey + run.Dungeon.Id); DungeonRunEnded(run.Dungeon.Id); };
             }
             // Finished slayer tasks, for "Slayer tasks: N tasks done".
             var tasks = Slayer.Component(game);
@@ -1284,7 +1392,7 @@ sealed class Queue
 
     /// <summary>
     /// About how many hours the steps still to do take, and how many of them can't be timed (a gold goal, combat or
-    /// thieving by level, an observation). The running step goes by its pace so far once it has a minute of it; the rest
+    /// thieving by level, a fight before it has run a minute, an observation). The running step goes by its pace so far once it has a minute of it; the rest
     /// by the planner's rates (the game's base speeds, or your own from Astrolabe Tools). Levels and bank counts carry
     /// from step to step, so a second step to a higher level only counts the XP past the first.
     /// </summary>
@@ -1638,7 +1746,8 @@ sealed class Queue
         _bankFullNoted = false;
 
         List<Step> current = CurrentSteps().ToList();
-        if (current.Count == 0) { Finish(game); return; }
+        if (current.Count == 0) { Finish(game, now); return; }
+        _loopAt = 0;
 
         bool changed = false;
         foreach (Step s in current) changed |= Run(game, s, now);
@@ -1966,6 +2075,33 @@ sealed class Queue
         }
 
         if (Reached(game, s)) return Done(s, $"{Label(s)}: done ({s.GoalText()})", "done");
+
+        // A dungeon "until it stops by itself": done after the run, not when a death or no food ends it.
+        if (s.RunEnded)
+        {
+            Starter.Component(game, act)?.TryStop(true);
+            return Done(s, $"{Label(s)}: the run is done", "done");
+        }
+
+        // Deaths: each one costs an item, so a step that keeps killing you is skipped, or the queue pauses (Options).
+        if (s.Deaths > s.DeathsNoted)
+        {
+            s.DeathsNoted = s.Deaths;
+            string limit = State.DeathLimit > 0 ? $" ({s.Deaths} of {State.DeathLimit})" : "";
+            Note($"{Label(s)}: you died{limit}{s.LastLoss}");
+        }
+        if (State.DeathLimit > 0 && s.Deaths >= State.DeathLimit)
+        {
+            Starter.Component(game, act)?.TryStop(true);
+            string died = $"you died {s.Deaths} time{(s.Deaths == 1 ? "" : "s")}";
+            if (!State.DeathPause) return Skip(s, $"{Label(s)}: stopped, {died}");
+            s.Deaths = s.DeathsNoted = 0;   // Resume gives it a fresh count
+            PauseNow($"Paused: {died} on step {index + 1}");
+            Raise($"Paused: {Label(s)}, {died}. Change its gear or food and press Resume.");
+            Save();
+            Notify();
+            return true;
+        }
 
         // Never keep going an action the game wouldn't let you start (Course 0.14.2 and older could start locked ones).
         if (now >= s.ShutCheckAt && !s.IsSell && !s.IsShop && !s.IsOpen)
@@ -2308,10 +2444,26 @@ sealed class Queue
         }).CallDeferred();
     }
 
-    void Finish(Game game)
+    // Looping: when the last pass started (game seconds), and when a pass that did nothing may start over (0: no wait).
+    double _passAt = double.NegativeInfinity, _loopAt;
+
+    void Finish(Game game, double now)
     {
         if (State.Loop && State.Steps.Count > 0)
         {
+            if (now < _loopAt) return;
+            // Every step met at once (bank goals already reached, say) would start over twice a second, with a
+            // History line and a save each time: a pass that took under 5 seconds waits a minute before the next.
+            if (_loopAt == 0 && now - _passAt is >= 0 and < 5)
+            {
+                _loopAt = now + 60;
+                Status = "Every step is already done; starting over in a minute";
+                Note("Queue finished with nothing to do; starting over in a minute");
+                Notify();
+                return;
+            }
+            _loopAt = 0;
+            _passAt = now;
             foreach (Step x in State.Steps) x.Reset();
             Status = "Starting over";
             Note("Queue finished; starting over");

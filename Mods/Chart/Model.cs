@@ -205,10 +205,13 @@ public sealed class FightResult
         return new Rate(count / hours, lo / hours, hi / hours);
     }
 
-    static double TCritical(int df) => df switch
+    /// <summary>Two-sided 95% t value for these degrees of freedom (rounded up between the listed ones).</summary>
+    internal static double TCritical(int df) => df switch
     {
+        <= 0 => double.PositiveInfinity,
         1 => 12.706, 2 => 4.303, 3 => 3.182, 4 => 2.776, 5 => 2.571, 6 => 2.447, 7 => 2.365, 8 => 2.306, 9 => 2.262,
-        10 => 2.228, 11 => 2.201, 12 => 2.179, 13 => 2.160, 14 => 2.145, 15 => 2.131, 19 => 2.093, 29 => 2.045, _ => df < 20 ? 2.12 : df < 30 ? 2.06 : 1.96,
+        10 => 2.228, 11 => 2.201, 12 => 2.179, 13 => 2.160, 14 => 2.145, 15 => 2.131, 16 => 2.120, 17 => 2.110, 18 => 2.101, 19 => 2.093,
+        < 30 => 2.086, < 40 => 2.042, < 60 => 2.021, < 120 => 2.000, _ => 1.96,
     };
 
     // Wilson-Hilferty: accurate to well under 1% for the degrees used here.
@@ -284,7 +287,8 @@ public readonly record struct Difference(double A, double B, double Low, double 
         if (diffs.Count < 2) return new Difference(ra, rb, rb - ra, rb - ra);
         double mean = diffs.Average();
         double variance = diffs.Sum(v => (v - mean) * (v - mean)) / (diffs.Count - 1);
-        double half = (diffs.Count >= 10 ? 2.262 : 2.776) * Math.Sqrt(variance / diffs.Count);
+        // The t value for this many slices: a fight that stopped early has fewer, and its range is wider for it.
+        double half = FightResult.TCritical(diffs.Count - 1) * Math.Sqrt(variance / diffs.Count);
         double d = rb - ra;
         return new Difference(ra, rb, d - half, d + half);
     }

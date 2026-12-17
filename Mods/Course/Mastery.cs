@@ -373,7 +373,7 @@ static class Mastery
                     // spot's own speed and fish chance (a priority fish adds catches once it's unlocked).
                     ActionChoice? spotAct = actions.FirstOrDefault(a => a.Ref.Target == fg.Recipe.Id);
                     if (spotAct == null) return (null, None);
-                    double per = FishSpot(game, spotAct.Ref) is { } spot ? CatchesPerHour(spot, Tune && PriorityOpen(spot)) : 0;
+                    double per = FishSpot(game, spotAct.Ref) is { } spot ? CatchesPerHour(spot, PriorityOpen(spot) && (Tune || spot.PriorityProduct != null)) : 0;   // your own priority fish counts with Tune off too
                     return (spotAct, per > 0 ? rest / per : None);
                 }
             case GainItemGoal gi:

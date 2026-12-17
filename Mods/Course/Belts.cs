@@ -66,6 +66,11 @@ static class Belts
         return list;
     }
 
+    /// <summary>The slot holds a stack of it (CanEquipQuantity): putting a set on fills the stack up to the refill amount.
+    /// The editor's "up to" box and Apply both go by this.</summary>
+    public static bool Stacks(Item item) =>
+        item.Capabilities.TryGet<ToolbeltCapability>(out ToolbeltCapability? c) && c != null && c.CanEquipQuantity;
+
     public static bool IsConsumable(Item item) =>
         item.Capabilities.TryGet<ToolbeltCapability>(out ToolbeltCapability? c) && c != null && c.ConsumesOn is { Count: > 0 };
 
@@ -109,7 +114,7 @@ static class Belts
             if (si == null || item == null) continue;
             if (!si.Unlocked) { said.Add($"{si.Slot.DisplayName} slot is locked"); continue; }
             long bank = Queue.BankCount(game, item.Id);
-            bool consumable = item.Capabilities.TryGet<ToolbeltCapability>(out ToolbeltCapability? cap) && cap != null && cap.CanEquipQuantity;
+            bool consumable = Stacks(item);
             // The refill amount is the total wanted in the slot (EquipItem adds to a stack already there); 0 means all
             // the bank holds. A stack already at or over it is left alone: taking some off could fail on a full bank.
             // (From luosky's pull request #5.)

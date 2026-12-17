@@ -109,7 +109,7 @@ sealed class LogWindow
         var opts = Panel(OptionsTab);
         _panelOn = Kit.Check("Show a small panel with your XP and GP per hour", false, on => _t.SetOption(o => o.Panel = on));
         opts.AddChild(Kit.WithHint(_panelOn, "Drag it anywhere; \"–\" folds it, a click opens Logbook."));
-        opts.AddChild(Kit.Indent(Kit.Row(Kit.Btn("Put the panel back in its first spot", () => _t.SetOption(o => { o.PanelX = o.PanelY = -1; o.PanelMin = false; }))), 28));
+        opts.AddChild(Kit.Indent(Kit.Row(Kit.Btn("Put the panel back in its first spot", () => _t.SetOption(o => { o.PanelX = o.PanelY = o.PanelFx = o.PanelFy = -1; o.PanelMin = false; }))), 28));
         opts.AddChild(Wrapped("A session starts when you load a character and ends when you close the game or press \"Start a new session\". "
             + "The last 60 are kept under Past sessions. Time the game spends catching up on time away is not counted in the per-hour rates; "
             + "it shows on its own as \"Last time away\"."));

@@ -30,6 +30,7 @@ sealed class SlayerPanel
     string? _master;
     List<SlayerTask> _tasks = new();
     bool _filling;
+    string _rowsSig = "", _skipSig = "\u0001";   // what the table rows and the skip buttons were last built from
 
     public SlayerPanel(Queue q, VBoxContainer box)
     {
@@ -143,16 +144,22 @@ sealed class SlayerPanel
             _always.SetPressedNoSignal(st.SlayerAlways);
 
             if (_master == null || _tasks.All(t => t.MasterId != _master)) _master = _tasks.FirstOrDefault()?.MasterId;
-            _table.Clear();
-            TreeItem root = _table.CreateItem();
-            foreach (SlayerTask t in _tasks)
+            // The same masters as last time (every 2 s while the tab is open): change the rows in place, so the row
+            // under the mouse keeps its tooltip and the selection stays put. Otherwise build the table again.
+            string rowsSig = string.Join("|", _tasks.Select(t => t.MasterId));
+            bool rebuild = rowsSig != _rowsSig || _table.GetRoot() == null;
+            _rowsSig = rowsSig;
+            if (rebuild) { _table.Clear(); _table.CreateItem(); }
+            TreeItem root = _table.GetRoot();
+            for (int ti = 0; ti < _tasks.Count; ti++)
             {
-                TreeItem r = _table.CreateItem(root);
+                SlayerTask t = _tasks[ti];
+                TreeItem r = rebuild ? _table.CreateItem(root) : root.GetChild(ti);
                 r.SetMetadata(0, t.MasterId);
                 r.SetText(0, t.MasterName);
                 r.SetIcon(0, Kit.Icon(t.Master.Data.Icon, 18));
                 r.SetText(1, t.Enemy == null ? "no task" : $"{t.EnemyName} ({t.AreaName}){(t.Locked ? ", area locked" : "")}");
-                if (t.Locked || (t.Enemy != null && st.SlayerSkip.Contains(t.Enemy.Id))) r.SetCustomColor(1, Kit.Gold);
+                if (t.Locked || (t.Enemy != null && st.SlayerSkip.Contains(t.Enemy.Id))) r.SetCustomColor(1, Kit.Gold); else r.ClearCustomColor(1);
                 r.SetText(2, t.Enemy == null ? "" : $"{t.Done:N0} / {t.Length:N0}");
                 r.SetText(3, t.Extended ? "extended" : Slayer.CostText(t.Extend));
                 r.SetCustomColor(3, t.Extended ? Kit.Dim : Kit.Text);
@@ -162,15 +169,19 @@ sealed class SlayerPanel
                 if (t.GameAuto) rules.Add("game's Auto Slayer on");
                 r.SetText(5, string.Join(", ", rules));
                 r.SetCustomColor(5, Kit.Dim);
-                if (t.MasterId == _master) r.Select(0);
+                if (rebuild && t.MasterId == _master) r.Select(0);
             }
-            if (_tasks.Count == 0)
+            if (rebuild && _tasks.Count == 0)
             {
                 TreeItem r = _table.CreateItem(root);
                 r.SetText(0, "No slayer masters unlocked yet.");
                 r.SetCustomColor(0, Kit.Dim);
             }
 
+            // The skip buttons only when the list changed (they are rebuilt from scratch).
+            string skipSig = string.Join("|", st.SlayerSkip.OrderBy(x => x));
+            if (skipSig == _skipSig && !rebuild) { Select(); return; }
+            _skipSig = skipSig;
             foreach (Node n in _skipList.GetChildren()) { _skipList.RemoveChild(n); n.QueueFree(); }
             var names = Catalog.Skills(game).Where(s => Gear.IsCombat(game, s.Id)).SelectMany(s => s.Actions)
                 .GroupBy(a => a.Ref.Target).ToDictionary(g => g.Key, g => g.First());

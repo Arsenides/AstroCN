@@ -12,6 +12,7 @@ public sealed class SpyglassMod : IMod
     SpyglassWindow? _window;
     ModWindow? _entry;
     TooltipSources? _tips;
+    RecipeRates? _rates;
     string _folder = "";
     System.Action<string> _log = _ => { };
 
@@ -21,6 +22,8 @@ public sealed class SpyglassMod : IMod
         public string TooltipMode { get; set; } = "";
         public bool Tooltips { get; set; } = true;
         public string Mode => TooltipMode.Length > 0 ? TooltipMode : Tooltips ? "always" : "off";
+        /// <summary>Recipe rates on the making skills' recipe cards: "off", "xp", "gold" or "profit".</summary>
+        public string RecipeRates { get; set; } = "off";
     }
     Settings _settings = new();
     string SettingsFile => Path.Combine(_folder, "settings.json");
@@ -34,12 +37,13 @@ public sealed class SpyglassMod : IMod
         _entry = ctx.AddWindow("Spyglass", Toggle, Key.F10);
         _entry.Changed += () => _window?.SetKeyLabel(_entry.KeyLabel);
         _tips = new TooltipSources(_log, () => _entry?.KeyLabel ?? "") { Mode = _settings.Mode };
+        _rates = new RecipeRates(_log) { Show = _settings.RecipeRates };
         // Other mods can open an item here: Messages.Publish("spyglass.show", "item id").
         Messages.Subscribe("spyglass.show", d => { if (d is string id) { Ensure(); _window!.LookUp(id); } });
         Lookup.Get(_folder, _log);   // start the download early
         // The game updated: items may have changed, so fetch fresh data instead of waiting a day.
         Messages.Subscribe("loader.gameupdated", _ => Lookup.Refresh(_folder, _log));
-        ctx.Frame += () => { _window?.Tick(); PlanKey(); };
+        ctx.Frame += () => { _window?.Tick(); PlanKey(); _rates?.Tick(); };
         ctx.Log("Ready. F10 opens Spyglass, or looks up the item under the mouse; Shift+F10 plans it in Course.");
     }
 
@@ -47,13 +51,25 @@ public sealed class SpyglassMod : IMod
     {
         _settings.TooltipMode = mode;
         if (_tips != null) _tips.Mode = mode;
+        SaveSettings();
+    }
+
+    void SetRates(string show)
+    {
+        _settings.RecipeRates = show;
+        if (_rates != null) _rates.Show = show;
+        SaveSettings();
+    }
+
+    void SaveSettings()
+    {
         try { File.WriteAllText(SettingsFile, JsonSerializer.Serialize(_settings)); } catch { }
     }
 
     void Ensure()
     {
         if (_window != null) return;
-        _window = new SpyglassWindow(_folder, _log, _settings.Mode, SetTips);
+        _window = new SpyglassWindow(_folder, _log, _settings.Mode, SetTips, _settings.RecipeRates, SetRates);
         _window.SetKeyLabel(_entry!.KeyLabel);
     }
 

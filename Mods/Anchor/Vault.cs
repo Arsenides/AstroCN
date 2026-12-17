@@ -22,7 +22,8 @@ public sealed class Backup
     public int TotalLevel { get; set; }
     public long Gp { get; set; }
     /// <summary>"timer", "launch", "manual", "restore" (taken just before a restore), "update" (the last save from
-    /// before a game update) or "before" (asked for by another mod just before something big, like Hold selling).</summary>
+    /// before a game update), "before" (asked for by another mod just before something big, like Hold selling) or "found"
+    /// (a backup file the list was missing, read back in; kept like one you made).</summary>
     public string Kind { get; set; } = "";
     public string Note { get; set; } = "";
     public string Hash { get; set; } = "";
@@ -166,14 +167,62 @@ public sealed class Vault
         return list;
     }
 
-    /// <summary>Backups of a save, newest first.</summary>
+    /// <summary>Backups of a save, newest first. Backup files the index doesn't list (a missing or broken index, or a
+    /// crash between writing a backup and its index) are read back in from the files themselves.</summary>
     public List<Backup> Backups(Guid id)
     {
         if (_lists.TryGetValue(id, out var l)) return l;
-        l = Read<List<Backup>>(Path.Combine(Dir(id), "index.json")) ?? new();
+        string index = Path.Combine(Dir(id), "index.json");
+        l = Read<List<Backup>>(index);
+        bool broken = l == null && System.IO.File.Exists(index);
+        l ??= new();
         l.RemoveAll(b => !System.IO.File.Exists(Path.Combine(Dir(id), b.File)));
+        int found = 0;
+        if (Directory.Exists(Dir(id)))
+        {
+            var listed = new HashSet<string>(l.Select(b => b.File), StringComparer.OrdinalIgnoreCase);
+            foreach (string path in Directory.EnumerateFiles(Dir(id), "*.txt"))
+            {
+                string name = Path.GetFileName(path);
+                if (listed.Contains(name) || FromFile(path) is not Backup fromFile) continue;
+                l.Add(fromFile);
+                found++;
+            }
+        }
         l.Sort((a, b) => b.Time.CompareTo(a.Time));
-        return _lists[id] = l;
+        _lists[id] = l;
+        if (broken)
+        {
+            // Keep the unreadable index for a look, and write a good one.
+            try { System.IO.File.Copy(index, index + ".bad", true); } catch { }
+            _log($"The backup list for {id.ToString()[..8]} could not be read; rebuilt it from the {l.Count} backup files.");
+        }
+        else if (found > 0) _log($"Found {found} backup file{(found == 1 ? "" : "s")} for {id.ToString()[..8]} that the list was missing.");
+        if (broken || found > 0) SaveList(id);
+        return l;
+    }
+
+    /// <summary>A backup read back from its file: what it held from the save's header, the time from its name. Kept
+    /// like one you made (never pruned), since what started it isn't known. Null when it isn't a readable save.</summary>
+    static Backup? FromFile(string path)
+    {
+        try
+        {
+            string text = System.IO.File.ReadAllText(path);
+            if (!SaveManager.TryGetHeaderFromSaveString(text, out SaveHeader? h) || h.IsCorrupt) return null;
+            string name = Path.GetFileName(path);
+            string stamp = Path.GetFileNameWithoutExtension(path);
+            DateTime time = DateTime.TryParseExact(stamp, new[] { "yyyyMMdd-HHmmss", "yyyyMMdd-HHmmss-fff" },
+                System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out DateTime t)
+                ? t : System.IO.File.GetLastWriteTime(path);
+            return new Backup
+            {
+                File = name, Time = time, Character = h.CharacterName, Mode = h.Gamemode, TotalLevel = h.TotalLevel, Gp = h.GP,
+                Kind = "found", Hash = Convert.ToHexString(SHA1.HashData(Encoding.UTF8.GetBytes(text)))[..16],
+                Bytes = text.Length,
+            };
+        }
+        catch { return null; }
     }
 
     void SaveList(Guid id) => Write(Path.Combine(Dir(id), "index.json"), Backups(id));
@@ -310,7 +359,10 @@ public sealed class Vault
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(file)!);
-            System.IO.File.WriteAllText(file, JsonSerializer.Serialize(value, new JsonSerializerOptions { WriteIndented = true }));
+            // Written to a temp file and swapped in, so a crash mid-write leaves the old file whole.
+            string temp = file + ".tmp";
+            System.IO.File.WriteAllText(temp, JsonSerializer.Serialize(value, new JsonSerializerOptions { WriteIndented = true }));
+            System.IO.File.Move(temp, file, overwrite: true);
         }
         catch (Exception e) { _log("Could not save: " + e.Message); }
     }

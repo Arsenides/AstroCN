@@ -146,6 +146,7 @@ sealed class SimCopy : IDisposable
     void Prepare()
     {
         CutMusic();
+        StopPets();
         // The copy does nothing until a fight starts it.
         try { _combat.Action.TryStop(true); } catch { }
         foreach (var e in _g.LeveledEntities) _xpBase[e.Experience] = e.Experience.Xp;
@@ -176,6 +177,37 @@ sealed class SimCopy : IDisposable
         _spellBase = _combat.MagicSpells.SelectedSpell?.Data;
         if (_weather != null) _timeBase = _weather.TimeOfDay.CurrentTime;
         Hook();
+    }
+
+    static readonly PropertyInfo? s_petGoal = typeof(GamesByMalcs.Melvor2.Components.Pets.ActivePet).GetProperty("ActiveGoal", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
+    static readonly MethodInfo? s_petGoalDone = typeof(GamesByMalcs.Melvor2.Components.Pets.ActivePet).GetMethod("ActiveGoalIsCompleteChangedHandler", BindingFlags.Instance | BindingFlags.NonPublic);
+
+    /// <summary>
+    /// A fight in the copy never unlocks a pet you don't have: the copy fights as you are now, and an unlocked pet
+    /// can't be put back, so the next fight had to load a fresh copy (most fights, once a pet goal was close, since
+    /// a reused copy's goal progress adds up). Drop pets: the copy's own trigger is switched off (each copy loads its
+    /// own data, so the real game's pets are untouched). Goal pets: the copy's pet stops listening to its goal.
+    /// </summary>
+    void StopPets()
+    {
+        try
+        {
+            foreach (var pets in _g.Entities.GetAllObjects().SelectMany(e => e.Components.Values).OfType<GamesByMalcs.Melvor2.Components.Pets.PetsComponent>())
+                foreach (var pet in pets.ActivePets.Values)
+                {
+                    if (pet.IsUnlocked) continue;
+                    try { if (pet.Pet.Trigger != null) pet.Pet.Trigger.Enabled = false; } catch { }
+                    try
+                    {
+                        if (s_petGoalDone == null || s_petGoal?.GetValue(pet) is not object goal) continue;
+                        EventInfo? ev = goal.GetType().GetInterfaces().Where(i => i.Name == "IActiveGoal")
+                            .Select(i => i.GetEvent("IsCompleteChanged")).FirstOrDefault(x => x != null);
+                        if (ev?.EventHandlerType != null) ev.RemoveEventHandler(goal, Delegate.CreateDelegate(ev.EventHandlerType, pet, s_petGoalDone));
+                    }
+                    catch { }
+                }
+        }
+        catch { }
     }
 
     static IEnumerable<WeaponType> Weapons(Game g)

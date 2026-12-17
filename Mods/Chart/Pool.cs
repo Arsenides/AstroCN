@@ -51,6 +51,8 @@ sealed class Pool
     public string ReuseNote { get; private set; } = "";
     public double LastLoadSeconds { get; private set; }
     public double SecondsPerGameHour { get; private set; }
+    /// <summary>Worker threads in the current (or last) session.</summary>
+    public int Workers { get; private set; }
 
     public DateTime Started { get; private set; } = DateTime.UtcNow;
 
@@ -85,6 +87,7 @@ sealed class Pool
         var queue = _queue = new BlockingCollection<Job>(new ConcurrentQueue<Job>());
         var checkedOnce = new ManualResetEventSlim(_reuseCheckedFor == snap.Id);
         workers = Math.Clamp(workers, 1, 8);
+        Workers = workers;
         _alive = workers;
         _checker = checkedOnce.IsSet ? 1 : 0;
         for (int w = 0; w < workers; w++)

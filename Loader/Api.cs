@@ -44,7 +44,8 @@ public sealed class ModContext
         Hotkeys.Register(Name, title, toggle, new KeyChord(defaultKey));
 
     /// <summary>Once per rendered frame, on the main thread. Paused while offline progress is computed.
-    /// A handler that throws is removed and logged.</summary>
+    /// A handler that throws keeps running (the first error is logged); after 5 errors within a minute it is switched
+    /// off, logged, and the player gets a note pointing to Report a bug.</summary>
     public event Action Frame
     {
         add => Loader.AddFrame(this, value);

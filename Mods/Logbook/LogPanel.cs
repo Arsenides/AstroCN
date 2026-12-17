@@ -16,6 +16,7 @@ sealed class LogPanel
 {
     readonly Tracker _t;
     readonly PanelContainer _panel;
+    readonly HudSpot _spot;
     readonly VBoxContainer _lines;
     readonly Label _time;
     readonly Button _fold;
@@ -54,6 +55,8 @@ sealed class LogPanel
         _panel.GuiInput += OnInput;
         layer.AddChild(_panel);
         ((SceneTree)Engine.GetMainLoop()).Root.AddChild(layer);
+        _spot = new HudSpot(layer, _panel);
+        _spot.Rescaled += () => Update(true);
     }
 
     void OnInput(InputEvent e)
@@ -65,7 +68,11 @@ sealed class LogPanel
             else if (_down)
             {
                 _down = false;
-                if (_moved) _t.SetOption(o => { o.PanelX = _panel.Position.X; o.PanelY = _panel.Position.Y; });
+                if (_moved)
+                {
+                    var (fx, fy) = _spot.Share();
+                    _t.SetOption(o => { o.PanelFx = fx; o.PanelFy = fy; o.PanelX = o.PanelY = -1; });
+                }
                 else Clicked?.Invoke();
             }
             _panel.AcceptEvent();
@@ -75,16 +82,11 @@ sealed class LogPanel
             Vector2 m = _panel.GetGlobalMousePosition();
             if (!_moved && (m - _downAt).Length() < 5) return;
             _moved = true;
-            _panel.Position = Clamp(m - _grab);
+            _panel.Position = _spot.Clamp(m - _grab);
             _panel.AcceptEvent();
         }
     }
 
-    Vector2 Clamp(Vector2 p)
-    {
-        Vector2 screen = _panel.GetViewportRect().Size;
-        return new Vector2(Math.Clamp(p.X, 0, Math.Max(0, screen.X - _panel.Size.X)), Math.Clamp(p.Y, 0, Math.Max(0, screen.Y - _panel.Size.Y)));
-    }
 
     static Label Line(string text, Color color, int size = 13)
     {
@@ -136,10 +138,13 @@ sealed class LogPanel
         Callable.From(() =>
         {
             _panel.ResetSize();
-            Vector2 screen = _panel.GetViewportRect().Size;
+            Vector2 screen = _spot.Screen;
             // First spot: bottom-left, beside the game's skill list and above its bottom bar.
             Vector2 home = new(196, screen.Y - _panel.Size.Y - 64);
-            _panel.Position = Clamp(_t.Options.PanelX < 0 ? home : new Vector2(_t.Options.PanelX, _t.Options.PanelY));
+            Options o = _t.Options;
+            // A share of the free screen; older versions saved pixels (PanelX/PanelY), read once as a share.
+            var (fx, fy) = o.PanelFx >= 0 ? (o.PanelFx, o.PanelFy) : o.PanelX >= 0 ? _spot.ShareOfPixels(o.PanelX, o.PanelY) : (-1f, -1f);
+            _panel.Position = _spot.At(fx, fy, home);
         }).CallDeferred();
     }
 }

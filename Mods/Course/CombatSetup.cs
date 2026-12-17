@@ -445,7 +445,8 @@ static class CombatSetup
         return t != null && enemies.Any(t.HasTaskForEnemy);
     }
 
-    /// <summary>The best slayer gauntlet you own and can wear (newer ones come later in the game's list).</summary>
+    /// <summary>The best slayer gauntlet you own and can wear: the one worth most (the game has one today, the Basic
+    /// Slayer Gauntlet; before, the last one in bank order won, whatever it was).</summary>
     static Item? Gauntlet(Game game)
     {
         Item? best = null;
@@ -453,7 +454,8 @@ static class CombatSetup
         if (eq == null) return null;
         var bank = Catalog.AnyAction(game)?.Inventory.Stacks.Where(st => st.Quantity > 0).Select(st => st.Item) ?? Enumerable.Empty<Item>();
         foreach (Item i in eq.EquippedItems.Concat(bank).Distinct())
-            if (i.Id.Contains("SlayerGauntlet") && i.Capabilities.TryGet<EquipmentCapability>(out EquipmentCapability e) && e.Requirements.AreMet)
+            if (i.Id.Contains("SlayerGauntlet") && i.Capabilities.TryGet<EquipmentCapability>(out EquipmentCapability e) && e.Requirements.AreMet
+                && (best == null || i.SellsFor.Quantity > best.SellsFor.Quantity))
                 best = i;
         return best;
     }

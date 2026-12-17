@@ -2,6 +2,45 @@ Extract the zips into the Melvor Idle 2 game folder (next to the game's program)
 
 Already using Melvor Mod Loader? Keep it and extract only the mod zips you want. Astrolabe mods now run on either loader. Update all Astrolabe mods together with this release.
 
+## 0.5.13
+- Spyglass 0.5.5: recipe rates (turn on under Spyglass's item list). Every recipe card of Smithing, Crafting, Fletching, Runecrafting, Beastcrafting, Cooking, Herblore and Firemaking shows its XP, gold or profit per hour, whichever you pick; the best one you can make is in gold. Hover the card's XP for the whole hour: XP, what it makes and uses, what that sells for, the profit over selling the ingredients, how long one takes, and how long your bank lasts. Your gear, upgrades and mastery count.
+- Course 0.16.4: the planner also uses your own rates for Herblore and Firemaking, the same numbers Spyglass shows.
+- Course 0.16.4: Plan an item says why it can't make something whose only recipe is still locked ("only Herblore Potion P2-A makes this, and it isn't open for you yet: it needs ..."), instead of just "bring it yourself".
+- Hold 0.7.5, Course 0.16.4: the game no longer slows down over a long session with Hold open or selling by rules. Reading sale prices left a piece behind in the game each time.
+- Course 0.16.4: queues can't be lost if the game crashes while saving one. A queue file that can't be read is kept as `.bad` instead of being written over.
+- Course 0.16.4: loading a saved queue keeps Plan an item's Avoid ticks.
+- Course 0.16.4: share codes keep a step's funding (gathers its own ingredients, or uses nothing from the bank), whether Most GP sells what it makes, and the skill's other mode (Sacrificial Anvil, Astral Offerings). A code with a bad step loads the rest and says which step it skipped. A code from Astrolabe Tools that can't be read is kept in the inbox as `.bad`.
+- Course 0.16.4: a step that keeps killing you stops. After 3 deaths on one step (combat, thieving or agility) Course skips it, or pauses the queue; Options set the number and which. Each death is noted in History with what it cost.
+- Course 0.16.4: a dungeon step "until it stops by itself" ends after the run, instead of running the dungeon forever.
+- Course 0.16.4: editing a step keeps its progress: "30 runs" at 20 changed to 40 carries on from 20. A finished step stays finished.
+- Course 0.16.4: ticks, the selected step and the step you're editing stay on the same steps while the queue runs. Before, Remove could take off the wrong steps after the queue took finished ones off or put food or refill steps in.
+- Chart 0.1.2: "better by more than luck" is stricter when a fight ended early with only a few slices, so an upgrade isn't called on too little fighting.
+- Chart 0.1.2: Best setup searches are faster: your best so far is fought once per round instead of once per slot, and slots already checked against it aren't raced again.
+- Chart 0.1.2: Best setup only changes a slot when the new choice is clearly better than what you had; a change that's only as good (within luck) is put back and listed under close calls.
+- Chart 0.1.2: what's in your toolbelt counts as yours in Best setup (a charm or potion with none left in the bank), and when every change is put back the Best line shows your own numbers.
+- Chart 0.1.2: a pet unlocking during a simulated fight no longer makes every later fight load a fresh copy of you (the copy never unlocks pets now), which slowed long searches a lot.
+- Course 0.16.4: after switching characters, Add a step shows the new character's skills and locks (it kept the first one's until the game restarted).
+- Course 0.16.4: a looping queue whose steps are all already done waits a minute before starting over, instead of starting over twice a second.
+- Course 0.16.4: Plan an item no longer leaves out a step when it can't find a way to train for its level; the step goes in and says what it needs.
+- Course 0.16.4: Undo after loading a saved queue also puts back "take finished steps off" and the queue to load next.
+- Loader 0.5.13: a failed update check (no internet, GitHub down) tries again an hour later instead of the next day.
+- Loader 0.5.13: Mac: keys with Cmd can be bound (they used to lose the Cmd), and the bug report says Cmd+V. A key bound with the Windows key no longer fires without it.
+- Loader 0.5.13: the Mods menu warns when a window's key is the same as the Mods menu's own key.
+- Course 0.16.4, Chart 0.1.2: search lists (pick an action, an item, a monster) open under their button when a window's size isn't 100%.
+- Course 0.16.4, Logbook 0.4.5: the small Course and Logbook panels follow the Mods menu's window size, and stay in the same corner of the screen when the window size or the game's UI Scale changes (they kept their size and pixel spot, so they drifted). Your current spot carries over.
+- Beacon 0.5.6: alert notes follow the Mods menu's window size too.
+- Beacon 0.5.6: after time away, the levels, Mastery Guild ranks, pets and new items you gained come as one "while you were away" alert (and one Discord post) instead of one alert each. It has its own row under Skills and drops.
+- Beacon 0.5.6: Mastery Guild rank posts on Discord get their own title and colour.
+- Astrolabe Tools: only answers to its own address (127.0.0.1 or localhost), so a web page can't read your save through it.
+- Course 0.16.4: the Slayer tab no longer rebuilds itself every 2 seconds, so tooltips and the selection stay put.
+- Course 0.16.4: switching skill or set in Toolbelts with unsaved changes asks first (pick again to drop them) instead of dropping them.
+- Course 0.16.4: Most GP prices by what the game would pay you now, sell-price bonuses included.
+- Course 0.16.4: after Astrolabe Tools closes, the planner goes back to the base rates instead of keeping Tools' rates labelled as yours.
+- Course 0.16.4: Mastery fishing estimates count your own priority fish when Course isn't picking them.
+- Course 0.16.4: the queue panel, Saved tab, History tab and Plan an item do much less work while the queue runs.
+- Logbook 0.4.5: nothing from the game's catch-up on time away slips into the live session's rates.
+- Anchor 0.3.4: backups can't vanish from the list. If its list file breaks or misses some, Anchor finds the backup files and lists them again ("found on disk").
+
 ## 0.5.12
 - Course 0.16.3: a dungeon step's "times" goal counts finished runs, not kills: "Harvest Farm, 30 runs" no longer stops after about 7 runs (thanks jonbarksdale, #8).
 - Course 0.16.3: "times" steps show time left from their own pace once they've run a minute, kills and dungeon runs included.

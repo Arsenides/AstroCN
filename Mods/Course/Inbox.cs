@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using GamesByMalcs.Melvor2;
@@ -34,10 +35,24 @@ sealed class Inbox
             string[] lines;
             try { lines = File.ReadAllLines(file); }
             catch { continue; }   // still being written; next time
-            try { File.Delete(file); } catch { continue; }
+            // Taken out of the inbox before its steps go in, so they are never added twice; deleted once read, and
+            // kept as .bad if reading it fails, so the code isn't lost.
+            string taken = file + ".read";
+            try { File.Move(file, taken, overwrite: true); } catch { continue; }
             string label = lines.FirstOrDefault(l => l.StartsWith('#'))?.TrimStart('#').Trim() ?? "";
             string code = lines.FirstOrDefault(l => l.StartsWith("CRS1:") || l.StartsWith("AQ1:"))?.Trim() ?? "";
-            var (steps, problems) = ShareCode.Import(game, code);
+            List<Step> steps;
+            List<string> problems;
+            try { (steps, problems) = ShareCode.Import(game, code); }
+            catch (Exception ex)
+            {
+                try { File.Move(taken, file + ".bad", overwrite: true); } catch { }
+                string why = $"Could not read {Path.GetFileName(file)} from the inbox ({ex.Message}); kept as {Path.GetFileName(file)}.bad";
+                _queue.Raise(why);
+                _log(why);
+                continue;
+            }
+            try { File.Delete(taken); } catch { }
             if (steps.Count > 0) _queue.AddRange(steps);
             string from = label.Length > 0 ? $"\"{label}\"" : "Astrolabe Tools";
             string text = steps.Count > 0 ? $"Added {steps.Count} step{(steps.Count == 1 ? "" : "s")} from {from}" : $"Nothing added from {from}";

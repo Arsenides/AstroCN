@@ -105,7 +105,11 @@ public sealed class Keeper
         {
             if (st.Quantity <= 0 || rows.Any(r => r.Item == st.Item)) continue;
             long price = 0;
-            try { price = sale.GetItemStats(st.Item).PricePerItem.Value; } catch { }
+            // The game's sale stats hook into its bonus tables until destroyed, so each one is let go after reading it.
+            ItemSaleComponentStats? stats = null;
+            try { stats = sale.GetItemStats(st.Item); price = stats.PricePerItem.Value; }
+            catch { }
+            finally { stats?.Destroy(); }
             int tab = 0;
             try { tab = inv.GetTabIndexForItem(st.Item); } catch { }
             rows.Add(new Row(st.Item, st.Item.DisplayName.ToString(), ((IInventory)inv).GetQuantity(st.Item), price, tab, st.IsLocked));
@@ -160,11 +164,16 @@ public sealed class Keeper
         if (bank == null || qty <= 0) return -1;
         IReadonlyItemStack? st = bank.Inventory.Stacks.FirstOrDefault(s => s.Item == item && s.Quantity > 0);
         if (st == null || st.IsLocked) return -1;
-        ItemSaleComponentStats stats = bank.ItemSales.GetItemStats(item);
         int amount = (int)Math.Min(int.MaxValue, Math.Min(qty, ((IInventory)bank.Inventory).GetQuantity(item)));
         if (amount <= 0) return -1;
-        long price = stats.PricePerItem.Value;
-        bank.ItemSales.SellItem(item, stats, amount);
+        ItemSaleComponentStats stats = bank.ItemSales.GetItemStats(item);
+        long price;
+        try
+        {
+            price = stats.PricePerItem.Value;
+            bank.ItemSales.SellItem(item, stats, amount);
+        }
+        finally { stats.Destroy(); }
         long gp = price * amount;
         Book.Sold.Insert(0, new Sale { Time = DateTime.Now, Item = item.Id, Name = item.DisplayName.ToString(), Qty = amount, Gp = gp, Auto = auto });
         if (Book.Sold.Count > 500) Book.Sold.RemoveRange(500, Book.Sold.Count - 500);

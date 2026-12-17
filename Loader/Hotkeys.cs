@@ -7,41 +7,48 @@ using Godot;
 
 namespace MelvorModLoader;
 
-/// <summary>A key plus optional Ctrl / Shift / Alt. Key.None means no key.</summary>
-public readonly record struct KeyChord(Key Key, bool Ctrl = false, bool Shift = false, bool Alt = false)
+/// <summary>A key plus optional Ctrl / Shift / Alt / Meta (Cmd on a Mac, the Windows key elsewhere). Key.None means no key.</summary>
+public readonly record struct KeyChord(Key Key, bool Ctrl = false, bool Shift = false, bool Alt = false, bool Meta = false)
 {
+    /// <summary>The 0.5.12 and older shape, kept so mods built against it still load.</summary>
+    public KeyChord(Key key, bool ctrl, bool shift, bool alt) : this(key, ctrl, shift, alt, false) { }
+
     public static readonly KeyChord None = new(Godot.Key.None);
     public bool IsNone => Key == Godot.Key.None;
 
-    /// <summary>"F8", "Ctrl+Shift+M", or "" when there is no key.</summary>
+    static readonly bool s_mac = OS.GetName() == "macOS";
+
+    /// <summary>"F8", "Ctrl+Shift+M", "Cmd+K" on a Mac, or "" when there is no key.</summary>
     public override string ToString()
     {
         if (IsNone) return "";
-        string mods = (Ctrl ? "Ctrl+" : "") + (Shift ? "Shift+" : "") + (Alt ? "Alt+" : "");
+        string mods = (Ctrl ? "Ctrl+" : "") + (Shift ? "Shift+" : "") + (Alt ? (s_mac ? "Option+" : "Alt+") : "") + (Meta ? (s_mac ? "Cmd+" : "Win+") : "");
         return mods + OS.GetKeycodeString(Key);
     }
 
     public static KeyChord Parse(string? text)
     {
         if (string.IsNullOrWhiteSpace(text)) return None;
-        bool c = false, s = false, a = false;
+        bool c = false, s = false, a = false, m = false;
         Key k = Godot.Key.None;
         foreach (string raw in text.Split('+'))
         {
             string p = raw.Trim();
             if (p.Equals("Ctrl", StringComparison.OrdinalIgnoreCase)) c = true;
             else if (p.Equals("Shift", StringComparison.OrdinalIgnoreCase)) s = true;
-            else if (p.Equals("Alt", StringComparison.OrdinalIgnoreCase)) a = true;
+            else if (p.Equals("Alt", StringComparison.OrdinalIgnoreCase) || p.Equals("Option", StringComparison.OrdinalIgnoreCase)) a = true;
+            else if (p is "Cmd" or "Win" or "Meta" or "cmd" or "win" or "meta") m = true;
             else if (p.Length > 0) k = OS.FindKeycodeFromString(p);
         }
-        return k == Godot.Key.None ? None : new KeyChord(k, c, s, a);
+        return k == Godot.Key.None ? None : new KeyChord(k, c, s, a, m);
     }
 
     internal bool IsDown() =>
         !IsNone && Input.IsKeyPressed(Key)
         && Input.IsKeyPressed(Godot.Key.Ctrl) == Ctrl
         && Input.IsKeyPressed(Godot.Key.Shift) == Shift
-        && Input.IsKeyPressed(Godot.Key.Alt) == Alt;
+        && Input.IsKeyPressed(Godot.Key.Alt) == Alt
+        && Input.IsKeyPressed(Godot.Key.Meta) == Meta;
 
     internal bool IsFunctionKey => Key >= Godot.Key.F1 && Key <= Godot.Key.F35;
 }
@@ -143,6 +150,9 @@ public static class Hotkeys
     }
 
     /// <summary>Other windows that use the same key.</summary>
+    /// <summary>True when the window's key is also the Mods menu's key (the menu wins, so the window never opens by key).</summary>
+    public static bool ClashesWithMenu(ModWindow w) => !w.Key.IsNone && w.Key == MenuKey;
+
     public static IEnumerable<ModWindow> Clashes(ModWindow w) =>
         w.Key.IsNone ? Enumerable.Empty<ModWindow>() : s_windows.Where(o => o != w && o.Key == w.Key);
 

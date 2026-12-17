@@ -59,7 +59,11 @@ static class Starter
         if (stack == null) return "";
         if (stack.IsLocked) return "the bank stack is locked";
         int sell = ((IInventory)sale.Inventory).GetQuantity(item) - Math.Max(0, keep);
-        if (sell > 0) sale.SellItem(item, sale.GetItemStats(item), sell);
+        if (sell <= 0) return "";
+        // The game's sale stats hook into its bonus tables until destroyed; the game destroys its own after a sale.
+        var stats = sale.GetItemStats(item);
+        try { sale.SellItem(item, stats, sell); }
+        finally { stats.Destroy(); }
         return "";
     }
 
@@ -231,10 +235,6 @@ static class Starter
     }
 
     /// <summary>
-    /// The actions of a skill you can do now, best XP per hour first (from the wiki's rates when loaded, otherwise
-    /// the game's own order, where later actions are the higher-level ones).
-    /// </summary>
-    /// <summary>
     /// The actions that make the most GP per hour now: what they make at its sell price, minus what they use. Only
     /// actions you can do and whose inputs are in the bank. <paramref name="entityId"/> "*any": every skill.
     /// </summary>
@@ -249,8 +249,27 @@ static class Starter
         Planner? self = funding == Funding.Self ? SelfPlanner(game, data) : null;
         var skills = Catalog.Skills(game).Where(s => entityId == AnyEntity ? !Gear.IsCombat(game, s.Id) : s.Id == entityId).ToList();
         var full = Catalog.Items(game).GroupBy(i => Catalog.Local(i.Id)).ToDictionary(g => g.Key, g => g.First().Id);
-        double Price(string local) =>
-            full.TryGetValue(local, out string? id) && Catalog.FindItem(game, id) is { } it && it.SellsFor != null ? it.SellsFor.Quantity : 0;
+        // What the game would pay for one now: its sale stats hold your sell-price bonuses (base SellsFor doesn't).
+        // Each item's stats are made once per ranking and destroyed straight away (they hook the game's modifiers).
+        ItemSaleComponent? sale = game.Entities.GetAllObjects().SelectMany(e => e.Components.Values).OfType<ItemSaleComponent>().FirstOrDefault();
+        var prices = new Dictionary<string, double>();
+        double Price(string local)
+        {
+            if (prices.TryGetValue(local, out double known)) return known;
+            double p = 0;
+            if (full.TryGetValue(local, out string? id) && Catalog.FindItem(game, id) is { } it)
+            {
+                p = it.SellsFor?.Quantity ?? 0;
+                if (sale != null)
+                    try
+                    {
+                        var st = sale.GetItemStats(it);
+                        try { p = st.PricePerItem.Value; } finally { st.Destroy(); }
+                    }
+                    catch { /* base price */ }
+            }
+            return prices[local] = p;
+        }
         var scored = new List<(ActionRef Ref, double Gp)>();
         foreach (SkillChoice skill in skills)
         {

@@ -414,11 +414,12 @@ static class Catalog
         return s_passive.TryGetValue(Local(itemId), out string? src) ? src : null;   // short or full id
     }
 
-    static Dictionary<string, ActionChoice?>? s_monsterFor;
+    static Dictionary<string, List<ActionChoice>>? s_monsterFor;
     static Game? s_monsterGame;
 
     /// <summary>A monster that drops the item (short id), one you can fight now first, single monsters before
-    /// dungeons. Null when no monster drops it.</summary>
+    /// dungeons. Null when no monster drops it. Which drop where is kept per character; what's open is checked at each
+    /// call (it was kept as it was when first built, so areas opened later weren't preferred).</summary>
     public static ActionChoice? MonsterFor(Game game, string localItem)
     {
         if (s_monsterFor == null || s_monsterGame != game)
@@ -427,13 +428,14 @@ static class Catalog
             s_monsterFor = new();
             SkillChoice? combat = Skills(game).FirstOrDefault(s => Gear.IsCombat(game, s.Id));
             if (combat != null)
-                foreach (ActionChoice a in combat.Actions
-                             .OrderBy(a => a.LockedNow)
-                             .ThenBy(a => a.Ref.Area == a.Ref.Target && a.Ref.Area.Length > 0))
+                foreach (ActionChoice a in combat.Actions.OrderBy(a => a.Ref.Area == a.Ref.Target && a.Ref.Area.Length > 0))
                     foreach (Item i in Outputs(game, a.Ref))
-                        s_monsterFor.TryAdd(Local(i.Id), a);
+                    {
+                        if (!s_monsterFor.TryGetValue(Local(i.Id), out List<ActionChoice>? list)) s_monsterFor[Local(i.Id)] = list = new();
+                        if (!list.Contains(a)) list.Add(a);
+                    }
         }
-        return s_monsterFor.TryGetValue(localItem, out ActionChoice? hit) ? hit : null;
+        return s_monsterFor.TryGetValue(localItem, out List<ActionChoice>? all) ? all.FirstOrDefault(a => !a.LockedNow) ?? all[0] : null;
     }
 
     public static string Local(string id) => id.Contains(':') ? id[(id.LastIndexOf(':') + 1)..] : id;

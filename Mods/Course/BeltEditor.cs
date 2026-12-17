@@ -26,15 +26,16 @@ sealed class BeltEditor
     readonly Button _save, _delete, _wear;
     readonly CheckBox _default;
     BeltSet? _work;          // the set being edited (a copy until saved)
-    bool _dirty;
+    bool _dirty, _dropArmed;
+    int _skillAt = -1, _setAt = -1;   // what the pickers showed before the last change
 
     public BeltEditor(Queue q, VBoxContainer box)
     {
         _q = q;
         _skill = new OptionButton { CustomMinimumSize = new Vector2(200, 0) };
-        _skill.ItemSelected += _ => { _work = null; FillSets(null); };
+        _skill.ItemSelected += i => { if (!Leave(_skill, ref _skillAt, (int)i)) return; _work = null; FillSets(null); };
         _set = new OptionButton { CustomMinimumSize = new Vector2(240, 0) };
-        _set.ItemSelected += _ => Load(_set.GetItemMetadata(_set.Selected).AsString());
+        _set.ItemSelected += i => { if (!Leave(_set, ref _setAt, (int)i)) return; Load(_set.GetItemMetadata(_set.Selected).AsString()); };
         box.AddChild(Top = Kit.Row(Field("skill"), _skill, Field("set"), _set,
             Tip(Kit.Btn("New set", () => New(false)), "Start an empty set for this skill"),
             Tip(Kit.Btn("New set from what's on now", () => New(true)), "Start a set with everything in this skill's toolbelt right now")));
@@ -60,6 +61,27 @@ sealed class BeltEditor
         _note.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         _note.CustomMinimumSize = new Vector2(880, 0);
         box.AddChild(_note);
+    }
+
+    /// <summary>
+    /// Switching skill or set with unsaved changes: the first pick goes back and says so; picking again drops them.
+    /// (Before, the changes were dropped without a word.)
+    /// </summary>
+    bool Leave(OptionButton pick, ref int at, int to)
+    {
+        if (_dirty && _work != null && !_dropArmed && at >= 0 && at < pick.ItemCount && at != to)
+        {
+            _dropArmed = true;
+            pick.Select(at);
+            _note.Text = $"\"{(_work.Name.Length > 0 ? _work.Name : "This set")}\" has changes that aren't saved. Press Save set, or pick again to drop them.";
+            _note.AddThemeColorOverride("font_color", Kit.Gold);
+            return false;
+        }
+        _dropArmed = false;
+        _dirty = false;
+        _note.RemoveThemeColorOverride("font_color");
+        at = to;
+        return true;
     }
 
     static Label Field(string text) => Kit.Label(text, null, 13, "Dim");
@@ -128,6 +150,8 @@ sealed class BeltEditor
             if (_set.Selected < 0) _set.Select(0);
             if (_work == null || _work.Skill != skill) Load(_set.GetItemMetadata(_set.Selected).AsString());
         }
+        _skillAt = _skill.Selected;
+        _setAt = _set.Selected;
         Build();
     }
 
@@ -169,7 +193,8 @@ sealed class BeltEditor
             var stored = new BeltSet { Id = copy.Id, Name = copy.Name.Trim(), Skill = copy.Skill, Default = copy.Default, Slots = copy.Slots.Where(s => s.Item.Length > 0).Select(s => new BeltSlot { Slot = s.Slot, Item = s.Item, Refill = s.Refill }).ToList() };
             if (at >= 0) st.Belts[at] = stored; else st.Belts.Add(stored);
         });
-        _dirty = false;
+        _dirty = _dropArmed = false;
+        _note.RemoveThemeColorOverride("font_color");
         FillSets(copy.Id);
     }
 
@@ -273,7 +298,7 @@ sealed class BeltEditor
 
             _grid.AddChild(Kit.Label(chosen == null ? "" : $"{Queue.BankCount(game!, chosen.Id):N0}", Kit.Dim, 13));
 
-            if (chosen != null && Belts.IsConsumable(chosen))
+            if (chosen != null && Belts.Stacks(chosen))
             {
                 var refill = Kit.Spin(new SpinBox { MinValue = 0, MaxValue = 1_000_000, Value = bs!.Refill, Format = Kit.SpinText("up to"), CustomMinimumSize = new Vector2(150, 0) });
                 refill.TooltipText = "0 = put on all the bank holds, and nothing more when it runs out. Otherwise putting the set on tops the slot up to this many (the rest stays in the bank), and when it runs out during a step: take more from the bank, or make or gather this many (and what they need), then go back to the step.";

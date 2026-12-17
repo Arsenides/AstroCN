@@ -142,13 +142,22 @@ internal static class Updates
     static bool s_running;
     static readonly object s_gate = new();
     static Action? s_done;
+    // After a failed check: when to try again this session (UTC), or null.
+    static DateTime? s_retryAt;
+    static bool s_retryAnnounce;
 
-    /// <summary>Finishes a check on the game's thread (called every frame; cheap when nothing is waiting).</summary>
+    /// <summary>Finishes a check on the game's thread (called every frame; cheap when nothing is waiting), and tries
+    /// a failed one again an hour later.</summary>
     internal static void Poll()
     {
         Action? a;
         lock (s_gate) { a = s_done; s_done = null; }
         a?.Invoke();
+        if (s_retryAt is { } at && DateTime.UtcNow >= at && !s_running)
+        {
+            s_retryAt = null;
+            if (LoaderState.Get().CheckUpdates) CheckNow(s_retryAnnounce);
+        }
     }
 
     /// <summary>Raised on the game's thread when a check finishes.</summary>
@@ -186,10 +195,21 @@ internal static class Updates
             {
                 s_running = false;
                 LoaderState st = LoaderState.Get();
-                st.LastUpdateCheck = DateTime.UtcNow;
+                // Only a check that got an answer counts: a failed one (offline, GitHub down) is tried again in an
+                // hour, and at the next start, instead of waiting 20 hours.
+                if (error.Length == 0) st.LastUpdateCheck = DateTime.UtcNow;
                 if (json.Length > 0) st.LatestRelease = json = Compact(json);
                 LoaderState.Save();
-                if (error.Length > 0) { Status = error; Log.Write("Update check: " + error); Changed?.Invoke(); return; }
+                if (error.Length > 0)
+                {
+                    s_retryAt = DateTime.UtcNow.AddHours(1);
+                    s_retryAnnounce = announce;
+                    Status = error + " Trying again in an hour.";
+                    Log.Write("Update check: " + error);
+                    Changed?.Invoke();
+                    return;
+                }
+                s_retryAt = null;
                 Apply(json, announce);
             };
         });

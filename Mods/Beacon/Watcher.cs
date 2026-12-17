@@ -19,7 +19,7 @@ using MelvorModLoader;
 
 namespace Astrolabe.Beacon;
 
-public enum Kind { LevelUp, Pet, NewItem, LowFood, NoFood, BankFull, Idle, ShopBought, ShopUnlocked, Farming, Queue, RareDrop, MasteryRank }
+public enum Kind { LevelUp, Pet, NewItem, LowFood, NoFood, BankFull, Idle, ShopBought, ShopUnlocked, Farming, Queue, RareDrop, MasteryRank, Away }
 
 /// <summary>How one kind of alert is delivered.</summary>
 public sealed class Rule
@@ -47,7 +47,7 @@ public sealed class Options
     {
         if (!Rules.TryGetValue(k, out Rule? r))
             // Course plays its own sound for queue alerts, so Beacon only shows them unless asked.
-            Rules[k] = r = k == Kind.Queue ? new Rule { Chime = "", Flash = false } : new Rule { Discord = k is Kind.LevelUp or Kind.MasteryRank or Kind.Pet };
+            Rules[k] = r = k == Kind.Queue ? new Rule { Chime = "", Flash = false } : new Rule { Discord = k is Kind.LevelUp or Kind.MasteryRank or Kind.Pet or Kind.Away };
         return r;
     }
 }
@@ -74,6 +74,7 @@ public sealed class Watcher
         [Kind.Queue] = "Course finishes its queue, skips a step or pauses (good for Discord while you're away)",
         [Kind.RareDrop] = "A rare drop comes in (from Logbook: at most once per 40 actions of what you're doing)",
         [Kind.MasteryRank] = "A skill's Mastery Guild reaches a new rank",
+        [Kind.Away] = "You come back from time away: one note with the levels, ranks, pets and new items gained meanwhile (instead of one alert each)",
     };
 
     readonly string _folder;
@@ -86,7 +87,7 @@ public sealed class Watcher
     string _character = "";
     Game? _hooked;
     double _next, _idleSince = -1;
-    bool _seenDirty;
+    bool _seenDirty, _away;
 
     public Options Options { get; private set; }
     public List<Alert> Recent { get; } = new();
@@ -104,17 +105,26 @@ public sealed class Watcher
         if (game == null) { _character = ""; _idleSince = -1; return; }
         if (game.CharacterName != _character) Begin(game);
         Hook(game);
-        if (GameAccess.IsComputingOffline) { _idleSince = -1; return; }   // catching up: changes here are not news
+        // Catching up on time away: nothing is news yet. The first check after it sums up what came in (one "while you
+        // were away" alert) instead of raising every level, rank, pet and new item on its own.
+        if (GameAccess.IsComputingOffline) { _idleSince = -1; if (_levels.Count > 0) _away = true; return; }
         if (now < _next) return;
         _next = now + 1;
 
-        while (_pets.TryDequeue(out string? pet)) Raise(Kind.Pet, $"Found a pet: {pet}");
+        List<string>? away = _away ? new() : null;
+        _away = false;
+        void Gained(Kind k, string text, string skill = "")
+        {
+            if (away != null) away.Add(text); else Raise(k, text, skill);
+        }
+
+        while (_pets.TryDequeue(out string? pet)) Gained(Kind.Pet, $"Found a pet: {pet}");
 
         // Level ups.
         foreach (GameEntity e in game.LeveledEntities.OfType<GameEntity>())
         {
             int lv = e.Components.Values.OfType<ExperienceComponent>().FirstOrDefault()?.Level ?? 0;
-            if (_levels.TryGetValue(e.Id, out int was) && lv > was) Raise(Kind.LevelUp, $"{e.DisplayName} reached level {lv}", e.Id);
+            if (_levels.TryGetValue(e.Id, out int was) && lv > was) Gained(Kind.LevelUp, $"{e.DisplayName} reached level {lv}", e.Id);
             _levels[e.Id] = lv;
         }
 
@@ -124,7 +134,7 @@ public sealed class Watcher
             if (e.Components.Values.OfType<MasteryGuildComponent>().FirstOrDefault() is not { } guild) continue;
             string rank = guild.CurrentRank?.Id ?? "";
             if (_ranks.TryGetValue(e.Id, out string? had) && had != rank && rank.Length > 0)
-                Raise(Kind.MasteryRank, $"{e.DisplayName} Mastery Guild: {guild.CurrentRank!.DisplayName}", e.Id);
+                Gained(Kind.MasteryRank, $"{e.DisplayName} Mastery Guild: {guild.CurrentRank!.DisplayName}", e.Id);
             _ranks[e.Id] = rank;
         }
 
@@ -135,12 +145,16 @@ public sealed class Watcher
         if (any != null)
         {
             bool first = _seen.Count == 0;
+            var fresh = new List<string>();
             foreach (var st in any.Inventory.Stacks)
             {
                 if (st.Quantity <= 0 || !_seen.Add(st.Item.Id)) continue;
                 _seenDirty = true;
-                if (!first) Raise(Kind.NewItem, $"New item: {st.Item.DisplayName}");
+                if (first) continue;
+                if (away != null) fresh.Add(st.Item.DisplayName.ToString());
+                else Raise(Kind.NewItem, $"New item: {st.Item.DisplayName}");
             }
+            if (fresh.Count > 0) away!.Add(fresh.Count == 1 ? $"New item: {fresh[0]}" : $"{fresh.Count} new items: {Few(fresh, 8)}");
             if (_seenDirty) { _seenDirty = false; Write(SeenFile, _seen); }
 
             // Bank space.
@@ -148,6 +162,8 @@ public sealed class Watcher
             Condition(Kind.BankFull, any.Inventory.MaxStacks > 0 && left <= Options.BankSlots,
                 left <= 0 ? "The bank is full" : $"The bank has {left} free slot{(left == 1 ? "" : "s")} left");
         }
+
+        if (away is { Count: > 0 }) Raise(Kind.Away, "While you were away: " + Few(away, 12, "; "));
 
         // Food, while fighting.
         if (running is CombatActionComponent && running.Entity.Components.Values.OfType<FoodComponent>().FirstOrDefault() is FoodComponent food)
@@ -164,6 +180,10 @@ public sealed class Watcher
         else if (_idleSince < 0) _idleSince = now;
         Condition(Kind.Idle, _idleSince >= 0 && now - _idleSince >= Options.IdleSeconds, "Your character is not doing anything");
     }
+
+    // "a, b, c and 4 more"
+    static string Few(List<string> parts, int max, string sep = ", ") =>
+        parts.Count <= max ? string.Join(sep, parts) : string.Join(sep, parts.Take(max)) + $"{sep}and {parts.Count - max} more";
 
     /// <summary>Raises once when the condition turns true; again only after it has cleared.</summary>
     void Condition(Kind k, bool on, string text)
@@ -196,6 +216,8 @@ public sealed class Watcher
         [Kind.Farming] = ("Farming or ranching needs you", 0xF0C348),
         [Kind.Queue] = ("Course", 0x8EC9EE),
         [Kind.RareDrop] = ("Rare drop", 0xC58CF0),
+        [Kind.MasteryRank] = ("Mastery Guild rank", 0xE0B252),
+        [Kind.Away] = ("While you were away", 0x8FD46F),
     };
 
     /// <summary>What the character is up to, for the Discord post.</summary>
@@ -264,6 +286,16 @@ public sealed class Watcher
         _active.Clear();
         _idleSince = -1;
         _seen = Read<HashSet<string>>(SeenFile) ?? new();
+        // Levels and ranks as the save loaded them, so the catch-up on time away that follows a load is summed up too.
+        try
+        {
+            foreach (GameEntity e in game.LeveledEntities.OfType<GameEntity>())
+                _levels[e.Id] = e.Components.Values.OfType<ExperienceComponent>().FirstOrDefault()?.Level ?? 0;
+            foreach (GameEntity e in game.Entities.GetAllObjects())
+                if (e.Components.Values.OfType<MasteryGuildComponent>().FirstOrDefault() is { } guild)
+                    _ranks[e.Id] = guild.CurrentRank?.Id ?? "";
+        }
+        catch (Exception x) { _log("Could not read levels at load: " + x.Message); }
     }
 
     void Hook(Game game)

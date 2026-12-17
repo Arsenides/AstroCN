@@ -32,7 +32,8 @@ sealed class SpyglassWindow
     string? _item;
     double _retry;
 
-    public SpyglassWindow(string folder, Action<string> log, string tips = "always", Action<string>? setTips = null)
+    public SpyglassWindow(string folder, Action<string> log, string tips = "always", Action<string>? setTips = null,
+        string rates = "off", Action<string>? setRates = null)
     {
         _folder = folder;
         _log = log;
@@ -69,6 +70,14 @@ sealed class SpyglassWindow
         tipPick.Select(Math.Max(0, Array.FindIndex(modes, m => m.Item1 == tips)));
         tipPick.ItemSelected += i => setTips?.Invoke(modes[i].Item1);
         lbox.AddChild(Kit.Row(Kit.Label("How to get it in tooltips", null, 13, "Dim"), tipPick));
+        // On the making skills' recipe cards: a rate in the corner (the best you can make in gold) and the whole hour
+        // under the card's tooltips. Off at first.
+        var shows = new[] { ("off", "Off"), ("xp", "XP per hour"), ("gold", "Gold per hour"), ("profit", "Profit per hour") };
+        var ratePick = new OptionButton { TooltipText = "On every recipe card of Smithing, Crafting, Fletching, Runecrafting, Beastcrafting, Cooking, Herblore and Firemaking: its XP, gold or profit per hour in the corner, the best one you can make in gold. Hover the card's XP for the whole hour: what it makes and uses, what that sells for, how long one takes and how long your bank lasts." };
+        foreach (var (_, label) in shows) ratePick.AddItem(label);
+        ratePick.Select(Math.Max(0, Array.FindIndex(shows, m => m.Item1 == rates)));
+        ratePick.ItemSelected += i => setRates?.Invoke(shows[i].Item1);
+        lbox.AddChild(Kit.Row(Kit.Label("Recipe rates", null, 13, "Dim"), ratePick));
         cols.AddChild(left);
 
         // Right: the item.

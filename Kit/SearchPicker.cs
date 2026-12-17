@@ -93,11 +93,14 @@ sealed class SearchPicker
 
     void Open()
     {
-        Rect2 r = Button.GetGlobalRect();
-        int width = Mathf.Max(380, (int)r.Size.X);
+        // On screen, under the button: GetGlobalRect leaves out the scale of a window whose size isn't 100%, so the
+        // list opened away from the button there.
+        Vector2 spot = Button.GetScreenPosition();
+        float scale = Button.GetGlobalTransformWithCanvas().Scale.Y;
+        int width = Mathf.Max(380, (int)(Button.Size.X * scale));
         _search.Text = "";
         Filter();
-        _popup.Popup(new Rect2I((int)r.Position.X, (int)(r.Position.Y + r.Size.Y), width, 380));
+        _popup.Popup(new Rect2I((int)spot.X, (int)(spot.Y + Button.Size.Y * scale), width, 380));
         _search.GrabFocus();
         int at = _shown.FindIndex(i => i.Id == SelectedId);
         if (at >= 0) { _list.Select(at); _list.EnsureCurrentIsVisible(); }

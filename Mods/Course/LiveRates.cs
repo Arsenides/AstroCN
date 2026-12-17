@@ -5,15 +5,18 @@ using GamesByMalcs.Melvor2;
 using GamesByMalcs.Melvor2.Components.ArtisanAction;
 using GamesByMalcs.Melvor2.Entities;
 using GamesByMalcs.Melvor2.Entities.Cooking;
+using GamesByMalcs.Melvor2.Entities.Firemaking;
+using GamesByMalcs.Melvor2.Entities.Herblore;
+using Astrolabe.UI;
 
 namespace Astrolabe.Course;
 
 /// <summary>
 /// Your own rates for the making skills, read from the running game. The game keeps a stats object for every recipe
-/// with all your bonuses already applied (gear, upgrades, mastery, astrology, pets); this turns each one into per-hour
-/// numbers the same way the game performs the action, and puts them over the planner's base (or Tools) rates.
-/// Smithing, Crafting, Fletching, Runecrafting and Beastcrafting (artisan recipes) and Cooking. Other skills keep
-/// the rates plan.json or Astrolabe Tools gave.
+/// with all your bonuses already applied (gear, upgrades, mastery, astrology, pets); Kit's RecipeRate turns each one
+/// into per-action numbers the same way the game performs the action (Spyglass's recipe rates use the same), and this
+/// puts them over the planner's base (or Tools) rates. Smithing, Crafting, Fletching, Runecrafting and Beastcrafting
+/// (artisan recipes), Cooking, Herblore and Firemaking. Other skills keep the rates plan.json or Astrolabe Tools gave.
 /// </summary>
 static class LiveRates
 {
@@ -25,7 +28,7 @@ static class LiveRates
     public static int Count { get; private set; }
 
     /// <summary>The skills this covers, for the planner's note.</summary>
-    public const string Skills = "Smithing, Crafting, Fletching, Runecrafting, Beastcrafting and Cooking";
+    public const string Skills = "Smithing, Crafting, Fletching, Runecrafting, Beastcrafting, Cooking, Herblore and Firemaking";
 
     /// <summary>Puts your live rates over <paramref name="data"/>. Cheap to call often: it runs at most once a minute per
     /// data set, and straight away for newly loaded data. Main thread only (it reads game objects).</summary>
@@ -46,12 +49,16 @@ static class LiveRates
                 string skill = Local(e.Id);
                 foreach (object c in e.Components.Values)
                 {
-                    if (c is ArtisanActionComponent art)
-                        foreach (ActiveArtisanRecipe r in art.ActiveRecipes.Values)
-                            n += Put(data, index, skill, Local(r.Recipe.Id), Artisan(r));
-                    else if (c is CookingActionComponent cook)
-                        foreach (ActiveCookingRecipe r in cook.ActiveRecipes.Values)
-                            n += Put(data, index, skill, Local(r.Recipe.Id), Cooking(r));
+                    IEnumerable<(string Id, object Active)> recipes = c switch
+                    {
+                        ArtisanActionComponent art => art.ActiveRecipes.Values.Select(r => (r.Recipe.Id, (object)r)),
+                        CookingActionComponent cook => cook.ActiveRecipes.Values.Select(r => (r.Recipe.Id, (object)r)),
+                        HerbloreActionComponent herb => herb.ActiveRecipes.Values.Select(r => (r.Recipe.Id, (object)r)),
+                        FiremakingActionComponent fire => fire.ActiveRecipes.Values.Select(r => (r.Recipe.Id, (object)r)),
+                        _ => Enumerable.Empty<(string, object)>(),
+                    };
+                    foreach (var (id, active) in recipes)
+                        n += Put(data, index, skill, Local(id), RecipeRate.Of(active), batch: active is ActiveHerbloreRecipe);
                 }
             }
             Count = n;
@@ -59,73 +66,25 @@ static class LiveRates
         catch (Exception ex) { Count = 0; log("Live rates: " + ex.Message); }
     }
 
-    static int Put(PlanData data, Dictionary<string, int> index, string skill, string recipe, PerAction? a)
+    // Herblore: RecipeRate counts one bottle, while the plan's Sec is a whole batch of bottles, so there only the
+    // per-hour numbers are replaced.
+    static int Put(PlanData data, Dictionary<string, int> index, string skill, string recipe, RecipeRate? a, bool batch)
     {
         if (a == null || !index.TryGetValue(skill + ":" + recipe, out int i)) return 0;
-        if (a.Seconds <= 0 || double.IsNaN(a.Seconds) || double.IsInfinity(a.Seconds)) return 0;
-        double perHour = 3600 / a.Seconds;
+        double perHour = a.PerHour;
         data.Rates[i] = data.Rates[i] with
         {
-            Sec = Math.Round(a.Seconds, 3),
-            Xp = a.Xp * perHour,
-            Out = a.Out.Select(x => (x.Item, x.Qty * perHour)).ToList(),
-            In = a.In.Select(x => (x.Item, x.Qty * perHour)).ToList(),
+            Sec = batch ? data.Rates[i].Sec : Math.Round(a.Seconds, 3),
+            Xp = a.XpPerHour,
+            Out = a.Made.Where(x => x.Item != null).Select(x => (Local(x.Item!.Id), x.PerAction * perHour)).ToList(),
+            In = a.Used.Where(x => x.Item != null).Select(x => (Local(x.Item!.Id), x.PerAction * perHour)).ToList(),
         };
         return 1;
     }
 
-    /// <summary>One completed recipe: how long it takes and what it gives and uses, on average.</summary>
-    sealed record PerAction(double Seconds, double Xp, List<(string Item, double Qty)> Out, List<(string Item, double Qty)> In);
-
-    // ArtisanActionComponent: each action takes one interval and removes one step, or two with the skip-step chance
-    // while more than one is left. On the last step the ingredients are used unless preserved, every product rolls its
-    // own chance and is doubled with the doubling chance, and the XP is given.
-    static PerAction Artisan(ActiveArtisanRecipe r)
-    {
-        var st = r.Stats;
-        double actions = ExpectedActions(st.Steps.Value, Clamp01(st.SkipStepChance.Total.Value));
-        double doubling = 1 + Clamp01(st.DoublingChance.Total.Value);
-        double keep = 1 - Clamp01(st.PreservationChance.Total.Value);
-        var outs = st.Products.Values.Select(p => (Local(p.Value.Item.Id), Clamp01(p.Value.Chance) * p.Value.Quantity * doubling)).ToList();
-        var ins = st.ItemCost.Values.Select(c => (Local(c.Value.Item.Id), c.Value.Quantity * keep)).ToList();
-        return new PerAction(st.Interval.Value / 1000.0 * actions, st.Experience.XpToAdd.Value, outs, ins);
-    }
-
-    // CookingActionComponent: one interval per cook. It succeeds with the success chance (proficiency against
-    // difficulty); the ingredients stay with the preservation chance, or on a failed cook with the fail preservation
-    // chance. A successful cook gives one product picked by the products' chances (lowest first), doubled with the
-    // doubling chance, and the XP.
-    static PerAction Cooking(ActiveCookingRecipe r)
-    {
-        var st = r.Stats;
-        double success = Clamp01(st.SuccessChance.Value);
-        double doubling = 1 + Clamp01(st.DoublingChance.Total.Value);
-        double pres = Clamp01(st.PreservationChance.Total.Value), presFail = Clamp01(st.PreservationChanceOnFail.Total.Value);
-        double used = (1 - pres) * (1 - (1 - success) * presFail);
-        var outs = new List<(string, double)>();
-        double before = 0;
-        foreach (var p in st.Products.Values.OrderBy(q => q.Value.Chance))
-        {
-            double upTo = Math.Min(1, before + p.Value.Chance);
-            double chance = Math.Max(0, upTo - before);
-            before = upTo;
-            if (chance > 0) outs.Add((Local(p.Value.Item.Id), success * chance * p.Value.Quantity * doubling));
-        }
-        var ins = st.ItemCost.Values.Select(c => (Local(c.Value.Item.Id), c.Value.Quantity * used)).ToList();
-        return new PerAction(st.Interval.Value / 1000.0, success * st.Experience.XpToAdd.Value, outs, ins);
-    }
-
-    /// <summary>Expected actions to clear <paramref name="steps"/> steps when each action can clear one more with chance
+    /// <summary>Expected actions to clear <paramref name="steps"/> steps when each can clear one more with chance
     /// <paramref name="skip"/> while more than one is left.</summary>
-    public static double ExpectedActions(int steps, double skip)
-    {
-        if (steps <= 1) return 1;
-        double two = 0, one = 1;   // E(0), E(1)
-        for (int k = 2; k <= steps; k++) { double e = 1 + (1 - skip) * one + skip * two; two = one; one = e; }
-        return one;
-    }
-
-    static double Clamp01(double x) => double.IsNaN(x) ? 0 : Math.Clamp(x, 0, 1);
+    public static double ExpectedActions(int steps, double skip) => RecipeRate.ExpectedActions(steps, skip);
 
     static string Local(string id) => id.Contains(':') ? id[(id.LastIndexOf(':') + 1)..] : id;
 }

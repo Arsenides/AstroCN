@@ -69,7 +69,9 @@ sealed class MasteryPanel
         box.AddChild(timer);
     }
 
-    public void Refresh() => Fill();
+    public void Refresh() { _hours.Clear(); Fill(); }
+
+    readonly Dictionary<string, (int Points, string Next, double At, double? Hours, double Short)> _hours = new();
 
     /// <summary>Skills with a guild, by name.</summary>
     static List<GameEntity> Guilds(Game game) =>
@@ -109,8 +111,16 @@ sealed class MasteryPanel
                 {
                     int need = guild.GetPointsForRank(next);
                     r.SetText(3, $"{next.DisplayName} ({need - guild.CurrentPoints:N0} more)");
-                    double? h = Mastery.HoursTo(game, e.Id, next.Id);
-                    double shortBy = h == null ? Mastery.ShortOf(game, e.Id, next.Id) : 0;
+                    // Working out the hours scores every open task at your speed: only again when the guild's points
+                    // change, or after a minute (levels and gear change speeds too), not every 5 s for every guild.
+                    double now = Time.GetTicksMsec() / 1000.0;
+                    if (!_hours.TryGetValue(e.Id, out var was) || was.Points != guild.CurrentPoints || was.Next != next.Id || now - was.At > 60)
+                    {
+                        double? hTo = Mastery.HoursTo(game, e.Id, next.Id);
+                        _hours[e.Id] = was = (guild.CurrentPoints, next.Id, now, hTo, hTo == null ? Mastery.ShortOf(game, e.Id, next.Id) : 0);
+                    }
+                    double? h = was.Hours;
+                    double shortBy = was.Short;
                     r.SetText(4, h is double hours ? (hours <= 0 ? "now" : "about " + QueueWindow.Duration(hours)) : shortBy > 0 ? $"{shortBy:N0} points short" : "not timed");
                     r.SetCustomColor(4, h == null ? Kit.Dim : Kit.Text);
                 }

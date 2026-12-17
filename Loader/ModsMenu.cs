@@ -197,7 +197,7 @@ static class ModsMenu
                     first = false;
                 }
                 row.AddChild(Kit.Spacer());
-                string clash = string.Join(", ", Hotkeys.Clashes(w).Select(o => o.Title));
+                string clash = string.Join(", ", (Hotkeys.ClashesWithMenu(w) ? new[] { "the Mods menu" } : Array.Empty<string>()).Concat(Hotkeys.Clashes(w).Select(o => o.Title)));
                 if (clash.Length > 0) row.AddChild(Kit.Label("same key as " + clash, Kit.Gold, 13));
                 row.AddChild(key);
                 row.AddChild(off);
@@ -212,7 +212,7 @@ static class ModsMenu
             s_list.AddChild(Kit.Label("No mods yet.", null, 0, "Dim"));
     }
 
-    // A button that, when clicked, waits for the next key press (with Ctrl/Shift/Alt) and hands it over. Esc cancels.
+    // A button that, when clicked, waits for the next key press (with Ctrl/Shift/Alt/Cmd) and hands it over. Esc cancels.
     static Button KeyButton(Func<string> label, Action<KeyChord> set)
     {
         var b = new Button { Text = label(), CustomMinimumSize = new Vector2(110, 0), FocusMode = Control.FocusModeEnum.All };
@@ -234,7 +234,7 @@ static class ModsMenu
             Action<KeyChord>? apply = s_onKey;
             StopListening();
             if (code == Key.Escape) { b.Text = label(); return; }
-            apply?.Invoke(new KeyChord(code, k.CtrlPressed, k.ShiftPressed, k.AltPressed));
+            apply?.Invoke(new KeyChord(code, k.CtrlPressed, k.ShiftPressed, k.AltPressed, k.MetaPressed));
             b.Text = label();
         };
         b.FocusExited += () => { if (s_listening == b) { StopListening(); b.Text = label(); } };

@@ -157,6 +157,8 @@ static class Opener
     /// About how long training the skill to the level takes: the XP still to go over the skill's fastest XP per hour
     /// right now (2,000 an hour where the planner has no rate for it).
     /// </summary>
+    static readonly Dictionary<string, (double At, double Rate)> s_bestXp = new();
+
     static double Hours(Game game, string skillLocal, int level)
     {
         try
@@ -166,10 +168,18 @@ static class Opener
             if (xp == null) return Math.Max(0, level - Level(game, skillLocal)) * 10.0;
             double toGo = Math.Max(0, xp.Table.GetXpForLevel(level) - xp.Xp);
             if (toGo <= 0) return 0;
-            double rate = 0;
-            if (SkillNamed(game, skillLocal) is { } skill)
-                foreach (var (_, v) in Starter.BestScored(game, skill.Id))
-                    if (!double.IsNaN(v) && v > rate) rate = v;
+            // The skill's best XP per hour, kept a few seconds: every "or" requirement and every refresh of the summary
+            // asked for it again (each a full ranking of the skill's actions).
+            double now = Godot.Time.GetTicksMsec() / 1000.0;
+            if (!s_bestXp.TryGetValue(skillLocal, out var known) || now - known.At > 5)
+            {
+                double best = 0;
+                if (SkillNamed(game, skillLocal) is { } skill)
+                    foreach (var (_, v) in Starter.BestScored(game, skill.Id))
+                        if (!double.IsNaN(v) && v > best) best = v;
+                s_bestXp[skillLocal] = known = (now, best);
+            }
+            double rate = known.Rate;
             return toGo / (rate > 0 ? rate : 2000);
         }
         catch { return Math.Max(0, level - Level(game, skillLocal)) * 10.0; }
@@ -244,10 +254,13 @@ static class Opener
         return string.Join(", ", left);
     }
 
+    // A step that was skipped or passed over didn't do what it says: it opens nothing.
+    static bool Opens(Step s) => !s.PassedOver && s.State != "skipped";
+
     static bool Covered(Game game, Condition c, List<Step> earlier) => c switch
     {
-        LevelCondition lc => earlier.Any(s => s.Goal == Goal.Level && Local(s.Skill) == SkillOf(lc) && s.Amount >= lc.Level),
-        AstrologyEventStatisticCondition ae => earlier.Any(s => s.Goal == Goal.Observed && s.Item == ae.Event.Id),
+        LevelCondition lc => earlier.Any(s => Opens(s) && s.Goal == Goal.Level && Local(s.Skill) == SkillOf(lc) && s.Amount >= lc.Level),
+        AstrologyEventStatisticCondition ae => earlier.Any(s => Opens(s) && s.Goal == Goal.Observed && s.Item == ae.Event.Id),
         ToolbeltItemEquippedCondition t => Queue.BankCount(game, t.Item.Id) > 0,
         _ => false,
     };

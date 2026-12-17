@@ -14,7 +14,8 @@ namespace Astrolabe.Course;
 /// </summary>
 /// <remarks>
 /// Format: { "loop":false, "steps":[ { "a":"Skill:Action", "area":"Area", "g":"BankCount", "n":100,
-/// "i":"Item", "s":"Skill", "l":1, "gp":"group", "gn":"group name" } ] }. "a" is "Skill:*best" to train a skill, "*sell" to sell "i", "*open" to open "i" down to "n", "*shop:Purchase" to buy until the bank holds "n" of "i".
+/// "i":"Item", "s":"Skill", "l":1, "gp":"group", "gn":"group name", "f":"Self", "sell":false, "rm":true } ] }. "f" (funding: Self or None),
+/// "sell" (Most GP sells its output) and "rm" (the recipe's other mode) are written only when not the default, so older codes read as before. "a" is "Skill:*best" to train a skill, "*sell" to sell "i", "*open" to open "i" down to "n", "*shop:Purchase" to buy until the bank holds "n" of "i".
 /// </remarks>
 static class ShareCode
 {
@@ -36,6 +37,9 @@ static class ShareCode
             if (s.Item.Length > 0) o["i"] = Catalog.Local(s.Item);
             if (s.Skill.Length > 0) o["s"] = Catalog.Local(s.Skill);
             if (s.Group.Length > 0) { o["gp"] = s.Group; o["gn"] = s.GroupName; }
+            if (s.Funding != Funding.Bank) o["f"] = s.Funding.ToString();
+            if (!s.SellOutput) o["sell"] = false;
+            if (s.UseRewardMode) o["rm"] = true;
             if (s.Opens != null)
             {
                 o["o"] = $"{Catalog.Local(s.Opens.Entity)}:{Catalog.Local(s.Opens.Target)}";
@@ -67,35 +71,50 @@ static class ShareCode
         SkillChoice? Skill(string local) => skills.FirstOrDefault(s => Catalog.Local(s.Id) == local || s.Name == local);
 
         var groups = new Dictionary<string, string>();   // the code's group ids to new ones, so they never clash with yours
-        foreach (JsonNode? n in root?["steps"]?.AsArray() ?? new JsonArray())
+        if ((root as JsonObject)?["steps"] is not JsonArray list) { problems.Add("The code has no steps."); return (steps, problems); }
+        for (int index = 0; index < list.Count; index++)
         {
-            if (n == null) continue;
-            string a = n["a"]?.GetValue<string>() ?? "";
+            // One step that can't be read (a field of the wrong kind, say) is reported and the rest still load.
+            try
+            {
+                if (list[index] is JsonObject obj) ReadStep(obj);
+                else problems.Add($"Step {index + 1} could not be read");
+            }
+            catch (Exception) { problems.Add($"Step {index + 1} could not be read"); }
+        }
+        return (steps, problems);
+
+        void ReadStep(JsonObject n)
+        {
+            string a = Str(n, "a");
             var step = new Step
             {
-                Goal = Enum.TryParse(n["g"]?.GetValue<string>(), out Goal g) ? g : Goal.UntilStops,
-                Amount = n["n"]?.GetValue<int>() ?? 1,
+                Goal = Enum.TryParse(Str(n, "g"), out Goal g) ? g : Goal.UntilStops,
+                Amount = Int(n, "n", 1),
+                Funding = Enum.TryParse(Str(n, "f"), out Funding f) && Enum.IsDefined(f) ? f : Funding.Bank,
+                SellOutput = Bool(n, "sell", true),
+                UseRewardMode = Bool(n, "rm", false),
             };
-            if (n["gp"]?.GetValue<string>() is { Length: > 0 } gp)
+            if (Str(n, "gp") is { Length: > 0 } gp)
             {
                 if (!groups.TryGetValue(gp, out string? id)) groups[gp] = id = Guid.NewGuid().ToString("N")[..8];
                 step.Group = id;
-                step.GroupName = n["gn"]?.GetValue<string>() ?? "";
+                step.GroupName = Str(n, "gn");
             }
 
-            string itemLocal = n["i"]?.GetValue<string>() ?? "";
+            string itemLocal = Str(n, "i");
             if (step.Goal == Goal.Observed)
             {
                 // "until you observe X": X is an Astrology observation, found on the action it opens ("o").
-                string o = n["o"]?.GetValue<string>() ?? "";
+                string o = Str(n, "o");
                 int oc = o.IndexOf(':');
                 SkillChoice? os = oc > 0 ? Skill(o[..oc]) : null;
-                string oarea = n["oa"]?.GetValue<string>() ?? "";
+                string oarea = Str(n, "oa");
                 ActionChoice? opens = os?.Actions.FirstOrDefault(x => Catalog.Local(x.Ref.Target) == o[(oc + 1)..] && (oarea.Length == 0 || Catalog.Local(x.Ref.Area) == oarea));
                 var ev = opens == null ? null : Catalog.Groups(game, opens.Ref).SelectMany(grp => grp.Conditions)
                     .OfType<GamesByMalcs.Melvor2.Entities.Astrology.Statistics.AstrologyEventStatisticCondition>()
                     .FirstOrDefault(cond => Catalog.Local(cond.Event.Id) == itemLocal);
-                if (ev == null) { problems.Add($"Unknown observation {itemLocal}"); continue; }
+                if (ev == null) { problems.Add($"Unknown observation {itemLocal}"); return; }
                 step.Item = ev.Event.Id;
                 step.ItemName = ev.Event.DisplayName.GetPluralText(1);
                 step.Opens = opens!.Ref;
@@ -103,7 +122,7 @@ static class ShareCode
             else if (itemLocal.Length > 0 && step.Goal is not (Goal.Technique or Goal.Knowledge or Goal.MinorNodes or Goal.MasteryRank))
             {
                 string? id = ItemId(itemLocal);
-                if (id == null) { problems.Add($"Unknown item {itemLocal}"); continue; }
+                if (id == null) { problems.Add($"Unknown item {itemLocal}"); return; }
                 step.Item = id;
                 step.ItemName = ItemName(id);
             }
@@ -112,23 +131,23 @@ static class ShareCode
             {
                 step.Action = new ActionRef { Entity = Starter.OpenEntity, Label = $"Open from bank: {step.ItemName}" };
                 steps.Add(step);
-                continue;
+                return;
             }
 
             if (a == Starter.SellEntity)
             {
                 step.Action = new ActionRef { Entity = Starter.SellEntity, Label = $"Sell from bank: {step.ItemName}" };
                 steps.Add(step);
-                continue;
+                return;
             }
 
             if (a.StartsWith(ShopSource.Entity + ":"))
             {
                 var p = ShopSource.ById(game, a[(ShopSource.Entity.Length + 1)..]);
-                if (p == null) { problems.Add($"Unknown shop purchase in {a}"); continue; }
+                if (p == null) { problems.Add($"Unknown shop purchase in {a}"); return; }
                 step.Action = ShopSource.Ref(p);
                 steps.Add(step);
-                continue;
+                return;
             }
 
             int colon = a.IndexOf(':');
@@ -136,11 +155,11 @@ static class ShareCode
             {
                 step.Action = new ActionRef { Entity = Starter.AnyEntity, Target = Starter.GoldTarget, Label = "Most GP: any skill" };
                 steps.Add(step);
-                continue;
+                return;
             }
             SkillChoice? skill = colon > 0 ? Skill(a[..colon]) : null;
             string target = colon > 0 ? a[(colon + 1)..] : "";
-            if (skill == null) { problems.Add($"Unknown skill in {a}"); continue; }
+            if (skill == null) { problems.Add($"Unknown skill in {a}"); return; }
 
             if (target == Starter.BestTarget)
                 step.Action = new ActionRef { Entity = skill.Id, Target = Starter.BestTarget, Label = $"Train {skill.Name}" };
@@ -154,7 +173,7 @@ static class ShareCode
                 if (step.Goal == Goal.MasteryRank)
                 {
                     var rank = Mastery.Guild(game, skill.Id) is { } guild ? Mastery.Ranks(guild).FirstOrDefault(r => Catalog.Local(r.Id) == itemLocal) : null;
-                    if (rank == null) { problems.Add($"Unknown Mastery Guild rank {itemLocal} for {a}"); continue; }
+                    if (rank == null) { problems.Add($"Unknown Mastery Guild rank {itemLocal} for {a}"); return; }
                     step.Item = rank.Id;
                     step.ItemName = rank.DisplayName.ToString();
                 }
@@ -162,15 +181,15 @@ static class ShareCode
             else if (target.StartsWith(Finesse.TechPrefix))
             {
                 var tech = Finesse.Technique(game, target[Finesse.TechPrefix.Length..]);
-                if (tech == null) { problems.Add($"Unknown technique in {a}"); continue; }
+                if (tech == null) { problems.Add($"Unknown technique in {a}"); return; }
                 step.Action = Finesse.TechRef(skill.Id, tech);
                 if (step.Goal == Goal.Technique) { step.Item = tech.Technique.Id; step.ItemName = tech.Technique.DisplayName.ToString(); }
             }
             else
             {
-                string area = n["area"]?.GetValue<string>() ?? "";
+                string area = Str(n, "area");
                 ActionChoice? act = skill.Actions.FirstOrDefault(x => Catalog.Local(x.Ref.Target) == target && (area.Length == 0 || Catalog.Local(x.Ref.Area) == area));
-                if (act == null) { problems.Add($"Unknown action {a}"); continue; }
+                if (act == null) { problems.Add($"Unknown action {a}"); return; }
                 step.Action = act.Ref;
             }
 
@@ -178,7 +197,7 @@ static class ShareCode
             if (step.Goal == Goal.Technique && step.Item.Length == 0)
             {
                 var tech = Finesse.CourseTechniques(game, step.Action).FirstOrDefault(t => Catalog.Local(t.Technique.Id) == itemLocal);
-                if (tech == null) { problems.Add($"Unknown technique {itemLocal} for {a}"); continue; }
+                if (tech == null) { problems.Add($"Unknown technique {itemLocal} for {a}"); return; }
                 step.Item = tech.Technique.Id;
                 step.ItemName = tech.Technique.DisplayName.ToString();
             }
@@ -186,12 +205,12 @@ static class ShareCode
             if (step.Goal is Goal.Knowledge or Goal.MinorNodes)
             {
                 var con = Queue.Constellation(game, step.Action);
-                if (con == null) { problems.Add($"{a} is not a constellation to study"); continue; }
+                if (con == null) { problems.Add($"{a} is not a constellation to study"); return; }
                 step.Item = step.Action.Target;
                 step.ItemName = con.Constellation.DisplayName.ToString();
             }
 
-            string skillLocal = n["s"]?.GetValue<string>() ?? "";
+            string skillLocal = Str(n, "s");
             if (step.Goal == Goal.Level)
             {
                 SkillChoice? lv = skillLocal.Length > 0 ? Skill(skillLocal) : skill;
@@ -202,6 +221,25 @@ static class ShareCode
             }
             steps.Add(step);
         }
-        return (steps, problems);
     }
+
+    /// <summary>A field as text: a string as it is, a number as written, anything else (or missing) "".</summary>
+    static string Str(JsonNode n, string key) => n[key] is JsonValue v
+        ? v.TryGetValue(out string? t) ? t ?? "" : v.GetValueKind() is JsonValueKind.Number ? v.ToJsonString() : ""
+        : "";
+
+    /// <summary>A field as a whole number: a number (rounded, kept within int) or a number written as text; else the default.</summary>
+    static int Int(JsonNode n, string key, int fallback)
+    {
+        if (n[key] is not JsonValue v) return fallback;
+        double d;
+        if (v.GetValueKind() is JsonValueKind.Number) d = v.GetValue<double>();
+        else if (!(v.TryGetValue(out string? t) && double.TryParse(t, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out d))) return fallback;
+        return double.IsFinite(d) ? (int)Math.Clamp(Math.Round(d), int.MinValue, int.MaxValue) : fallback;
+    }
+
+    /// <summary>A field as true or false (also "true"/"false" as text); else the default.</summary>
+    static bool Bool(JsonNode n, string key, bool fallback) => n[key] is JsonValue v
+        ? v.GetValueKind() switch { JsonValueKind.True => true, JsonValueKind.False => false, _ => v.TryGetValue(out string? t) && bool.TryParse(t, out bool b) ? b : fallback }
+        : fallback;
 }
