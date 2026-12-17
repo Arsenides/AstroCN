@@ -3,6 +3,18 @@
 # The game runs without mods again, signed again on this Mac (see sign_game_again). Your mods folder is kept.
 GAME="${MI2_GAME_DIR:-$HOME/Library/Application Support/Steam/steamapps/common/Melvor Idle 2}"
 APP="$GAME/Melvor2.app"
+# Only this game folder's Melvor2 counts: a game started from another folder does not use these files. Folders are
+# compared resolved, so a trailing "/" or a symlink in MI2_GAME_DIR or in the path the game was started by still match.
+game_running() {
+  local macos pid exe
+  macos="$(cd "$APP/Contents/MacOS" 2>/dev/null && pwd -P)" || return 1
+  for pid in $(pgrep -x Melvor2); do
+    exe="$(ps -o comm= -p "$pid")"
+    if [ "$(cd "$(dirname "$exe")" 2>/dev/null && pwd -P)" = "$macos" ]; then return 0; fi
+  done
+  return 1
+}
+
 # Melvor2.app's signature seals every file in it, so once the loader's files go in (or come out) macOS calls the game
 # damaged and won't open it. Signing it again on this Mac, keeping the game's entitlements, makes it whole again; a
 # game update or Steam's Verify integrity brings back the game's own signature. Once someone cancels the "damaged"
@@ -36,6 +48,10 @@ sign_game_again() {
 if [ ! -d "$APP" ]; then
   echo "Melvor2.app was not found in \"$GAME\"."
   echo "Set MI2_GAME_DIR to your game folder and run this again."
+  exit 1
+fi
+if game_running; then
+  echo "Close Melvor Idle 2 first."
   exit 1
 fi
 rm -f "$APP/Contents/MacOS/override.cfg"
