@@ -24,7 +24,7 @@ To remove, delete `override.cfg` and the folder `data_MelvorModLoader_windows_x8
 curl -fsSL https://raw.githubusercontent.com/Astrolabe-Melvor/loader/main/Install-Release.sh | bash
 ```
 
-It installs the loader and every mod from the latest release (the `-Mac-` zips). Paste it again to update, or if a game update ever leaves no green tag. For the loader alone, end the line with `bash -s -- --loader-only`; for a mod zip you downloaded, `bash -s -- ~/Downloads/<Mod>.zip`. If the game is in another Steam library, put `MI2_GAME_DIR="<the folder holding Melvor2.app>"` before `bash`. To remove, right-click `Melvor2.app` > Show Package Contents and delete `Contents/MacOS/override.cfg` and `Contents/Resources/data_MelvorModLoader_macos_arm64`; the `mods` folder next to `Melvor2.app` can stay. Intel Macs are not supported yet.
+It installs the loader and every mod from the latest release (the `-Mac-` zips). Paste it again to update, and after every game update: until then macOS says "Melvor2.app is damaged" (click Cancel, never Move to Trash). macOS checks the game's files against its developer's signature, and the loader adds files, so the install signs the game again on your Mac; a game update brings the developer's signature back. For the loader alone, end the line with `bash -s -- --loader-only`; for a mod zip you downloaded, `bash -s -- ~/Downloads/<Mod>.zip`. If the game is in another Steam library, put `MI2_GAME_DIR="<the folder holding Melvor2.app>"` before `bash`. To remove, right-click `Melvor2.app` > Show Package Contents, delete `Contents/MacOS/override.cfg` and `Contents/Resources/data_MelvorModLoader_macos_arm64`, and paste the signing line below; the `mods` folder next to `Melvor2.app` can stay. Intel Macs are not supported yet.
 
 Without the install line, close the game and either unpack a downloaded zip with one command, which adds its files to the game and replaces the old ones (a mod zip works the same way):
 
@@ -39,6 +39,12 @@ or copy it in by hand in Finder:
 3. Select the unpacked `mods` folder, press Command-C, then Command-V in the game folder, and choose **Merge** if asked.
 
 Copy and paste; don't drag. A drag offers only Replace, and so does pasting `Melvor2.app` itself. Replace deletes the game's own files, or your mod settings. Merge keeps the newer copy of each file, so going back to an older version needs `ditto` or the install line.
+
+Either way, and after removing the loader by hand, then paste this signing line, or macOS won't open the game (for another Steam library, `cd` into the folder holding `Melvor2.app`). It signs the game again on your Mac and puts a copy of it in place of the old one, since macOS keeps refusing a game once someone has clicked Cancel on "damaged":
+
+```sh
+cd "$HOME/Library/Application Support/Steam/steamapps/common/Melvor Idle 2" && codesign --force --deep --sign - --preserve-metadata=entitlements,flags,runtime Melvor2.app && cp -c -R Melvor2.app Melvor2.app.copy && mv Melvor2.app Melvor2.app.old && mv Melvor2.app.copy Melvor2.app && rm -rf Melvor2.app.old
+```
 
 **Already using Melvor Mod Loader?** Keep it: extract only the mod zips you want (not the Loader zip). Astrolabe's mods run on it too; Astrolabe Loader adds the update check, Report a bug and mod health to the Mods menu.
 
@@ -78,7 +84,7 @@ Start the game. A green tag in the top-left confirms the loader, and **F1** open
 
 `Uninstall.cmd` removes `override.cfg` and the loader folder. The game then runs untouched.
 
-On a Mac, run `./Install.sh` and `./Uninstall.sh` instead. They work on `Melvor2.app` in Steam's default folder; set `MI2_GAME_DIR` to the folder holding `Melvor2.app` for another library. `./Check.sh` runs the loader's tests (`Tests/Loader.Tests`) and builds the loader and every mod, warnings as errors, without touching the game. `Tests/README.md` has the checks to do in the running game.
+On a Mac, run `./Install.sh` and `./Uninstall.sh` instead. Like the install line, both sign `Melvor2.app` again and put a copy of it in its place. They work on `Melvor2.app` in Steam's default folder; set `MI2_GAME_DIR` to the folder holding `Melvor2.app` for another library. `./Check.sh` runs the loader's tests (`Tests/Loader.Tests`) and builds the loader and every mod, warnings as errors, without touching the game. `Tests/README.md` has the checks to do in the running game.
 
 ## Releases
 
@@ -90,7 +96,7 @@ The Mac zips (Apple Silicon) are built on Windows by `Package.cmd`; if that buil
 
 Godot reads `override.cfg` before the project settings. Ours sets `dotnet/project/assembly_name` to `MelvorModLoader`, so the engine starts .NET from `data_MelvorModLoader_windows_x86_64` (`data_MelvorModLoader_linuxbsd_x86_64` on Linux, `Melvor2.app/Contents/Resources/data_MelvorModLoader_macos_arm64` on a Mac, where `override.cfg` sits in `Contents/MacOS`) and calls our entry point instead of the game's. The loader boots the game exactly as Godot's own entry point would, then loads every DLL in `mods\` and `mods\<Mod>\` that has a public `IMod` class.
 
-No game files are changed or shipped.
+No game files are shipped, and none are changed except on a Mac: there the game's signature seals every file in `Melvor2.app`, so the install signs it again on that Mac, keeping the game's entitlements (`sign_game_again` in `Install.sh`).
 
 ## Writing a mod
 
