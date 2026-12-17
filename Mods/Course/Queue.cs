@@ -142,8 +142,12 @@ public sealed class Step
     [JsonIgnore] public int Gathers { get; set; }
     /// <summary>The action to run: the step's own, or for "train a skill" the one picked for now.</summary>
     [JsonIgnore] public ActionRef Effective => IsBest || IsSlayer ? Resolved ?? Action : Action;
-    /// <summary>What the Times goal counts: finished tasks for a Slayer tasks step, else the skill's actions (kills in combat).</summary>
-    [JsonIgnore] public string CountKey => IsSlayer ? Slayer.DoneKey : Action.Entity;
+    /// <summary>A whole dungeon (its area is also its target), not one monster. Only combat sets an area that can match
+    /// its target (an agility path's id is never its course's).</summary>
+    [JsonIgnore] public bool IsDungeon => Action.Area.Length > 0 && Action.Area == Action.Target;
+    /// <summary>What the Times goal counts: finished tasks for a Slayer tasks step, finished runs of this dungeon for a
+    /// dungeon, else the skill's actions (kills in combat).</summary>
+    [JsonIgnore] public string CountKey => IsSlayer ? Slayer.DoneKey : IsDungeon ? Queue.DungeonRunKey + Action.Area : Action.Entity;
 
     public string GoalText() => Goal switch
     {
@@ -155,6 +159,7 @@ public sealed class Step
         Goal.MoreItems => $"until {Amount:N0} more {ItemName}",
         Goal.Minutes => $"for {Queue.Minutes(Amount)}",
         Goal.Times when IsSlayer => $"{Amount:N0} task{(Amount == 1 ? "" : "s")} done",
+        Goal.Times when IsDungeon => $"{Amount:N0} run{(Amount == 1 ? "" : "s")}",
         Goal.Times => $"{Amount:N0} time{(Amount == 1 ? "" : "s")}",
         Goal.Gold => $"until you have {Amount:N0} GP",
         Goal.Technique => $"until {ItemName} reaches level {Amount}",
@@ -1113,13 +1118,17 @@ sealed class Queue
         return 0;
     }
 
+    /// <summary>The Times goal's count key for a finished run, followed by the dungeon's id (kills inside a dungeon don't
+    /// count).</summary>
+    public const string DungeonRunKey = "*dungeonruns:";
+
     bool _countDirty;
     double _countSaveAt;
     double _wearAt;
 
-    /// <summary>One action done (a kill, a finished slayer task): counts for the Times goal of the step the queue is
-    /// on, when it is that step's kind of action. Not while paused, and not for a step waiting under a refill above
-    /// it. Raised by the game, also on the thread that catches up on time away.</summary>
+    /// <summary>One action done (a kill, a finished dungeon run, a finished slayer task): counts for the Times goal of
+    /// the step the queue is on, when it is that step's kind of action. Not while paused, and not for a step waiting
+    /// under a refill above it. Raised by the game, also on the thread that catches up on time away.</summary>
     void Counted(string key)
     {
         lock (_gate)
@@ -1161,7 +1170,13 @@ sealed class Queue
             // Combat does not report "action performed"; a kill is its action.
             var combat = game.Entities.GetAllObjects().OfType<GamesByMalcs.Melvor2.Entities.Combat.CombatEntity>().FirstOrDefault();
             if (combat != null)
+            {
                 combat.Enemy.Killed += (_, _) => Counted(combat.Id);
+                // A dungeon step counts its finished runs instead. The game reports a run when it rolls the next run's
+                // first monster, the tick after the last kill (the run's loot comes then too); a death ends the run
+                // without it.
+                combat.Areas.DungeonCompleted += (_, run) => Counted(DungeonRunKey + run.Dungeon.Id);
+            }
             // Finished slayer tasks, for "Slayer tasks: N tasks done".
             var tasks = Slayer.Component(game);
             if (tasks != null)
@@ -1242,7 +1257,11 @@ sealed class Queue
                     long gp = ShopSource.Gp(game);
                     return $"{gp:N0} / {s.Amount:N0} GP";
                 }
-            case Goal.Times: return $"{(s.Begun ? s.TimesDone : 0):N0} / {s.Amount:N0}";
+            case Goal.Times:
+                {
+                    long done = s.Begun ? s.TimesDone : 0;
+                    return $"{done:N0} / {s.Amount:N0}{Eta(s, (int)Math.Min(done, int.MaxValue), (int)Math.Min(s.Amount - done, int.MaxValue))}";
+                }
             case Goal.MasteryRank: return Mastery.Progress(game, s.Action.Entity, s.Item, s.Resolved);
             case Goal.Minutes:
                 if (!s.Begun) return Minutes(s.Amount);
@@ -1332,6 +1351,9 @@ sealed class Queue
                     long done = s.Begun ? s.TimesDone : 0;
                     long left = s.Amount - done;
                     if (left <= 0) return 0;
+                    // The running step's own pace, once it has a minute of it (combat has no planner rates, so a kill or
+                    // dungeon run step is only timed this way).
+                    if (s.Begun && Pace(s, (int)Math.Min(done, int.MaxValue)) is double pace) return left / pace;
                     return rate != null && rate.Sec > 0 ? left * rate.Sec / 3600 : null;
                 }
             case Goal.JournalLevel:

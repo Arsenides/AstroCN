@@ -2,6 +2,11 @@ Extract the zips into the Melvor Idle 2 game folder (next to the game's program)
 
 Already using Melvor Mod Loader? Keep it and extract only the mod zips you want. Astrolabe mods now run on either loader. Update all Astrolabe mods together with this release.
 
+## 0.5.12
+- Course 0.16.3: a dungeon step's "times" goal counts finished runs, not kills: "Harvest Farm, 30 runs" no longer stops after about 7 runs (thanks jonbarksdale, #8).
+- Course 0.16.3: "times" steps show time left from their own pace once they've run a minute, kills and dungeon runs included.
+- Mac: the install signs Melvor2.app again on your Mac, so game 0.11.9 opens instead of being called damaged. Paste the install line again after every game update (thanks jonbarksdale, #9).
+
 ## 0.5.11
 Works with game 0.11.9, and needs it: update the game first. With Loader 0.5.10 the game closes at start on 0.11.9.
 - Loader 0.5.11: starts the game again after its move to a new engine version (Godot 4.8).
