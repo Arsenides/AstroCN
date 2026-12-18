@@ -56,6 +56,7 @@ namespace MelvorModLoader.Tests
         {
             Assert.Equal(Block("Install.sh", "game_running() {"), Block("Install-Release.sh", "game_running() {"));
             Assert.Equal(Block("Install.sh", "game_running() {"), Block("Tests/Launch.sh", "game_running() {"));
+            Assert.Equal(Block("Install.sh", "game_running() {"), Block("Uninstall.sh", "game_running() {"));
         }
 
         // The same reason: Install-Release.sh can't source the block Install.sh and Uninstall.sh use.
@@ -121,6 +122,29 @@ namespace MelvorModLoader.Tests
 
             Assert.True(exitCode == 0, output);
             AssertSignedAgain(entitlements, output);
+        }
+
+        [MacFact]
+        public void Uninstall_stops_while_the_game_is_running()
+        {
+            File.WriteAllText(_overrideCfg, "[dotnet]\n");
+            Directory.CreateDirectory(Path.Combine(_resources, "data_MelvorModLoader_macos_arm64"));
+            using Process game = StartFakeGame(Path.Combine(_game, "Melvor2.app", "Contents", "MacOS", "Melvor2"));
+            try
+            {
+                (int exitCode, string output) = Run("Uninstall.sh");
+
+                Assert.NotEqual(0, exitCode);
+                Assert.Contains("Close Melvor Idle 2 first.", output);
+                Assert.True(File.Exists(_overrideCfg));
+                Assert.True(Directory.Exists(Path.Combine(_resources, "data_MelvorModLoader_macos_arm64")));
+                Assert.DoesNotContain("Loader removed", output);
+            }
+            finally
+            {
+                game.Kill();
+                game.WaitForExit();
+            }
         }
 
         [MacFact]
