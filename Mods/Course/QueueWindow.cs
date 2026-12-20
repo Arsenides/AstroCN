@@ -1478,6 +1478,8 @@ sealed partial class QueueWindow
         if (passive) key.Add("Blue: comes from Farming, Ranching or the mill while you play; not a queue step.");
         if (bring) key.Add("Yellow: no action makes it, so bring it yourself.");
         if (shopProblem) key.Add("Yellow shop line: can't buy yet; hover it to see why.");
+        foreach (PlanLine b in _plan.Where(x => x.PerBatch > 0))
+            key.Add($"{b.Rate!.Skill} makes whole batches: once a batch has brewed, all {b.Rate.Batch} of its bottles are worth filling, so {b.ItemName} is planned {b.PerBatch:N0} at a time (a batch with no doubles).");
         if (_planFrom.Selected == 1) key.Add("Gathers everything; your bank stock stays as it is.");
         _planKey.Text = string.Join("  ", key);
         _planKey.Visible = key.Count > 0;

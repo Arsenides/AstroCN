@@ -90,13 +90,70 @@ namespace Astrolabe.Course.Tests
             Assert.Empty(data.Rates[0].Uses);
         }
 
-        [Fact]
-        public void A_herblore_rate_gives_no_per_action_amounts()
-        {
-            // Its seconds are a whole batch of bottles, and each bottle pays its own costs.
-            PlanData data = Parse(Json("{\"id\":\"Herblore:PotionA\",\"skill\":\"Herblore\",\"name\":\"Potion A\",\"level\":1,\"sec\":10,\"xp\":1,\"out\":[[\"PotionA\",1800]],\"in\":[[\"Herb\",1800]]}"));
+        // plan.json's Woodcutting Potion I: a batch every 30 s bottles 10, each from a herb, for 150 potions a batch.
+        static PlanData.Rate Potion() =>
+            Parse(Json("{\"id\":\"Herblore:WoodcuttingPotionP1A\",\"skill\":\"Herblore\",\"name\":\"Woodcutting Potion I\",\"level\":1,\"sec\":30,\"xp\":1,\"out\":[[\"WoodcuttingPotionP1A\",18000]],\"in\":[[\"PenrilHerb\",1200]]}")).Rates[0];
 
-            Assert.Empty(data.Rates[0].Uses);
+        [Fact]
+        public void A_herblore_rate_gives_a_whole_batchs_recipe()
+        {
+            PlanData.Use herbs = Assert.Single(Potion().Uses);
+            Assert.Equal(10, herbs.Start);
+        }
+
+        [Fact]
+        public void Herblore_plans_whole_batches()
+        {
+            // Once the batch has brewed, all of its bottles are worth filling.
+            PlanData.Rate potion = Potion();
+
+            Assert.Equal(10, potion.Needs("PenrilHerb", 1, potion.Out[0].PerHour), 6);
+            Assert.Equal(10, potion.Needs("PenrilHerb", 150, potion.Out[0].PerHour), 6);
+            Assert.Equal(20, potion.Needs("PenrilHerb", 151, potion.Out[0].PerHour), 6);
+        }
+
+        // A live Herblore rate: a batch of 10 bottles in 50 s, 8 potions a bottle (plan.json's Astrology Potion I), and
+        // a 13.75% doubling chance, which the per-hour output has in it (91 a batch on average).
+        static PlanData.Rate LivePotion() =>
+            new PlanData.Rate("Herblore:AstrologyPotionP1A", "Herblore", "Astrology Potion I", 15, 50, 5040,
+                new List<(string, double)> { ("AstrologyPotionP1A", 5760 * 1.1375) }, new List<(string, double)> { ("Stardust", 720) })
+            { Batch = 10, Doubling = 1.1375 };
+
+        [Fact]
+        public void A_herblore_step_makes_whole_batches_of_potions()
+        {
+            // Stopping after the first bottle throws away the brewing of the other nine.
+            PlanData.Rate potion = LivePotion();
+
+            Assert.Equal(80, potion.Whole("AstrologyPotionP1A", 1), 6);
+            Assert.Equal(80, potion.Whole("AstrologyPotionP1A", 80), 6);
+            Assert.Equal(160, potion.Whole("AstrologyPotionP1A", 81), 6);
+        }
+
+        [Fact]
+        public void A_batch_is_what_its_bottles_make_without_doubling()
+        {
+            // On average a batch makes 91, but one with no doubles makes 80: a step to 80 more always ends in its
+            // first batch, where one to 91 would often start a second and stop after a bottle.
+            Assert.Equal(80, LivePotion().PerBatch("AstrologyPotionP1A"), 6);
+        }
+
+        [Fact]
+        public void An_action_that_is_no_batch_makes_what_is_wanted()
+        {
+            PlanData.Rate single = LivePotion() with { Batch = 1 };
+
+            Assert.Equal(3, single.Whole("AstrologyPotionP1A", 3), 6);
+        }
+
+        [Fact]
+        public void Live_herblore_uses_are_a_whole_batch_of_bottles()
+        {
+            // The game's recipe stats are per bottle: 1 herb to fill one, 0.8 on average with preservation.
+            PlanData.Use herbs = Assert.Single(LiveRates.Uses(new[] { ("PenrilHerb", 1L, 0.8) }, bottles: 10));
+
+            Assert.Equal(10, herbs.Start);
+            Assert.Equal(8, herbs.PerAction, 6);
         }
 
         [Fact]

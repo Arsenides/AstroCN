@@ -76,7 +76,7 @@ static class LiveRates
                         _ => Enumerable.Empty<(string, object)>(),
                     };
                     foreach (var (key, active) in recipes)
-                        n += Put(data, index, skill, key, RecipeRate.Of(active), batch: active is ActiveHerbloreRecipe);
+                        n += Put(data, index, skill, key, RecipeRate.Of(active), bottles: active is ActiveHerbloreRecipe h ? Math.Max(1, h.MaxBottledCount) : 0);
                 }
             }
             Count = n;
@@ -84,23 +84,34 @@ static class LiveRates
         catch (Exception ex) { Count = 0; log("Live rates: " + ex.Message); }
     }
 
-    // Herblore: RecipeRate counts one bottle, while the plan's Sec is a whole batch of bottles, so there only the
-    // per-hour numbers are replaced. Uses are per bottle there too, which Rate.Needs takes as one action.
-    static int Put(PlanData data, Dictionary<string, int> index, string skill, string recipe, RecipeRate? a, bool batch)
+    // Herblore (bottles above 0): RecipeRate counts one bottle, and plan.json's Herblore action is a whole batch of
+    // bottles, so the rate is a batch's: your seconds for one, the bottles a Times goal counts in it, and its uses
+    // (see Uses).
+    static int Put(PlanData data, Dictionary<string, int> index, string skill, string recipe, RecipeRate? a, int bottles)
     {
         if (a == null || !index.TryGetValue(skill + ":" + recipe, out int i)) return 0;
         double perHour = a.PerHour;
         data.Rates[i] = data.Rates[i] with
         {
-            Sec = batch ? data.Rates[i].Sec : Math.Round(a.Seconds, 3),
+            Sec = Math.Round(a.Seconds * Math.Max(1, bottles), 3),
             Xp = a.XpPerHour,
             Out = a.Made.Where(x => x.Item != null).Select(x => (Local(x.Item!.Id), x.PerAction * perHour)).ToList(),
             In = a.Used.Where(x => x.Item != null && !x.Supply).Select(x => (Local(x.Item!.Id), x.PerAction * perHour)).ToList(),
-            Done = a.Done,
-            Uses = a.Used.Where(x => x.Item != null && !x.Supply).Select(x => new PlanData.Use(Local(x.Item!.Id), (int)x.ToStart, x.PerAction)).ToList(),
+            Done = a.Done * Math.Max(1, bottles),
+            Batch = Math.Max(1, bottles),
+            Doubling = a.Doubling,
+            Uses = Uses(a.Used.Where(x => x.Item != null && !x.Supply).Select(x => (Local(x.Item!.Id), x.ToStart, x.PerAction)), Math.Max(1, bottles)),
         };
         return 1;
     }
+
+    /// <summary>
+    /// What one action needs and uses, from the game's per-action stats. Herblore's are per bottle, and a batch fills
+    /// <paramref name="bottles"/> of them: there the action is the batch, so plans make whole batches (once a batch
+    /// has brewed, all of its bottles are worth filling). 1 elsewhere.
+    /// </summary>
+    internal static List<PlanData.Use> Uses(IEnumerable<(string Item, long ToStart, double PerAction)> used, int bottles) =>
+        used.Select(u => new PlanData.Use(u.Item, (int)(u.ToStart * bottles), u.PerAction * bottles)).ToList();
 
     /// <summary>Expected actions to clear <paramref name="steps"/> steps when each can clear one more with chance
     /// <paramref name="skip"/> while more than one is left.</summary>

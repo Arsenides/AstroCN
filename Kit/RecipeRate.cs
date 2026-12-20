@@ -51,6 +51,9 @@ sealed class RecipeRate
     /// <summary>How much of one action the game counts as one done: a felled tree (Woodcutting) or a broken rock
     /// (Mining) per hit, a target got through its last stage (Thieving) per attempt; 1 elsewhere.</summary>
     public double Done { get; private init; } = 1;
+    /// <summary>The doubling chance's factor in <see cref="Made"/> (1.1 for 10%) where all of it doubles (Herblore);
+    /// 1 elsewhere.</summary>
+    public double Doubling { get; private init; } = 1;
     /// <summary>What one action is called when it isn't an item made ("hit", "cast", "attempt", "lap"); empty otherwise.</summary>
     public string Each { get; private init; } = "";
     /// <summary>Average hit points lost per action (Thieving, Agility).</summary>
@@ -152,8 +155,9 @@ sealed class RecipeRate
         var st = h.Stats;
         int bottles = Math.Max(1, h.MaxBottledCount);
         double ms = (st.PreparingInterval.Value + st.HeatingInterval.Value + st.StirringInterval.Value) / bottles + st.BottlingInterval.Value;
-        var r = new RecipeRate { Seconds = ms / 1000.0, Xp = st.Experience.XpToAdd.Value };
-        r.PickOne(st.Products.Values.Select(p => p.Value), 1 + Chance(st.DoublingChance));
+        double doubling = 1 + Chance(st.DoublingChance);
+        var r = new RecipeRate { Seconds = ms / 1000.0, Xp = st.Experience.XpToAdd.Value, Doubling = doubling };
+        r.PickOne(st.Products.Values.Select(p => p.Value), doubling);
         r.AddCosts(st.ItemCost.Values.Select(x => x.Value), st.CurrencyCost.Values.Select(x => x.Value), 1 - Chance(st.PreservationChance));
         return r;
     }

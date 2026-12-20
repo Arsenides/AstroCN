@@ -33,6 +33,31 @@ sealed class PlanData
         /// per-hour averages are known, and plans use those.</summary>
         public List<Use> Uses { get; init; } = new();
 
+        /// <summary>The actions one of its actions is, where it is a batch: Herblore's bottles, with
+        /// <see cref="Sec"/> and <see cref="Uses"/> a whole batch's (your live rates). 1 elsewhere.</summary>
+        public int Batch { get; init; } = 1;
+
+        /// <summary>The doubling chance's factor in <see cref="Out"/> (1.1 for 10%), where it is known: a live
+        /// Herblore rate. 1 elsewhere.</summary>
+        public double Doubling { get; init; } = 1;
+
+        /// <summary>How many of <paramref name="item"/> one batch makes when nothing doubles (0 when the action is no
+        /// batch): what its bottles are sure to make, so a step to whole batches of it ends in its last batch.</summary>
+        public double PerBatch(string item) => Batch <= 1 || Doubling <= 0 ? 0
+            : Math.Round(Out.Where(x => x.Item == item).Sum(x => x.PerHour) * Sec / 3600 / Doubling, 3);
+
+        /// <summary>
+        /// How many of <paramref name="item"/> to make so that <paramref name="make"/> are made in whole batches: once a
+        /// batch has brewed, all of its bottles are worth filling, and stopping after the first throws the brewing of
+        /// the rest away. <paramref name="make"/> itself when the action is no batch.
+        /// </summary>
+        public double Whole(string item, double make)
+        {
+            double perBatch = PerBatch(item);
+            if (make <= 0 || perBatch <= 0) return make;
+            return Math.Ceiling(make / perBatch - 1e-9) * perBatch;
+        }
+
         /// <summary>
         /// How many of <paramref name="input"/> making <paramref name="make"/> of an output (made at
         /// <paramref name="outPerHour"/>) takes. Every action needs its whole recipe in the bank to start, so this is
@@ -168,7 +193,7 @@ sealed class PlanData
                     seconds,
                     r.TryGetProperty("xp", out var xp) && xp.ValueKind == JsonValueKind.Number ? xp.GetDouble() : 0,
                     Pairs(r.GetProperty("out")), input)
-                { Uses = personal || skill == "Herblore" ? new() : Recipe(input, seconds) });
+                { Uses = personal ? new() : Recipe(input, seconds) });
             }
             return d;
         }
@@ -178,7 +203,9 @@ sealed class PlanData
     /// <summary>
     /// What one action needs, from base rates: per hour x seconds per action, when that is a whole number for every
     /// input (plan.json rounds per-hour numbers, so within 0.01). Base rates have no preservation, so that is the
-    /// recipe. Not a whole number (Hunting's traps, Agility's arena tickets): an average, not a recipe, so none.
+    /// recipe. Herblore's seconds are a whole batch of bottles, so its recipe is a batch's, and plans make whole
+    /// batches: once a batch has brewed, all of its bottles are worth filling. Not a whole number (Hunting's traps,
+    /// Agility's arena tickets): an average, not a recipe, so none.
     /// </summary>
     static List<Use> Recipe(List<(string Item, double PerHour)> input, double seconds)
     {
@@ -203,6 +230,7 @@ sealed class PlanLine
     public int Target;               // "until the bank holds"
     public double Hours;
     public PlanData.Rate? Rate;      // null: no action makes it (bring it yourself)
+    public double PerBatch;          // made in whole batches of this many (Herblore); 0: not a batch
     public ActionRef? Action;
     public int LevelNeeded;          // above your level: level up first
     public List<Step>? Unlock;       // the action isn't open yet: these steps open it (levels, an Astrology observation)
@@ -365,6 +393,9 @@ sealed class Planner
     /// <summary>The steps, ingredients first. <paramref name="more"/>: make N more; otherwise own N in total.</summary>
     public const string GoldLine = "*gp";
 
+    /// <summary>A line's amount to make in whole batches where its action is one (<see cref="PlanData.Rate.Whole"/>).</summary>
+    static double Whole(PlanLine l, double need) => l.Rate?.Whole(l.Item, need) ?? need;
+
     public List<PlanLine> Plan(string item, int amount, bool more)
     {
         var lines = new Dictionary<string, PlanLine>();
@@ -378,8 +409,9 @@ sealed class Planner
         {
             if (l.Gold) { l.Have = (int)Math.Min(int.MaxValue, ShopSource.Gp(_game)); l.Target = (int)Math.Min(int.MaxValue, Math.Ceiling(l.Need)); continue; }
             l.Have = Bank(l.Item);
-            l.Target = (int)Math.Ceiling(l.Have + l.Need);
-            if (l.Item == item) l.Target = more ? have + amount : amount;
+            l.PerBatch = l.Rate?.PerBatch(l.Item) ?? 0;
+            l.Target = (int)Math.Ceiling(l.Have + Whole(l, l.Need));
+            if (l.Item == item) l.Target = (int)Math.Ceiling(have + Whole(l, more ? amount : amount - have));
         }
         return order.Select(k => lines[k]).ToList();
     }
@@ -401,7 +433,8 @@ sealed class Planner
         foreach (PlanLine l in lines.Values)
         {
             l.Have = Bank(l.Item);
-            l.Target = (int)Math.Ceiling(l.Have + l.Need);
+            l.PerBatch = l.Rate?.PerBatch(l.Item) ?? 0;
+            l.Target = (int)Math.Ceiling(l.Have + Whole(l, l.Need));
         }
         // Ingredients first. Expanding a second item can move a shared ingredient after the first item's line.
         var sorted = new List<PlanLine>();
