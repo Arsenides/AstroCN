@@ -85,7 +85,7 @@ static class LiveRates
     }
 
     // Herblore: RecipeRate counts one bottle, while the plan's Sec is a whole batch of bottles, so there only the
-    // per-hour numbers are replaced.
+    // per-hour numbers are replaced. Uses are per bottle there too, which Rate.Needs takes as one action.
     static int Put(PlanData data, Dictionary<string, int> index, string skill, string recipe, RecipeRate? a, bool batch)
     {
         if (a == null || !index.TryGetValue(skill + ":" + recipe, out int i)) return 0;
@@ -97,6 +97,7 @@ static class LiveRates
             Out = a.Made.Where(x => x.Item != null).Select(x => (Local(x.Item!.Id), x.PerAction * perHour)).ToList(),
             In = a.Used.Where(x => x.Item != null && !x.Supply).Select(x => (Local(x.Item!.Id), x.PerAction * perHour)).ToList(),
             Done = a.Done,
+            Uses = a.Used.Where(x => x.Item != null && !x.Supply).Select(x => new PlanData.Use(Local(x.Item!.Id), (int)x.ToStart, x.PerAction)).ToList(),
         };
         return 1;
     }

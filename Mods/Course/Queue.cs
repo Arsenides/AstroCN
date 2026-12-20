@@ -1223,9 +1223,9 @@ sealed class Queue
         if (outPer <= 0) return list;
         double make = s.Goal == Goal.BankCount ? s.Amount - BankCount(game, s.Item) : s.Amount - (s.Begun ? Gained(game, s) : 0);
         if (make <= 0) return list;
-        foreach (var (input, perHour) in r.In)
+        foreach (var (input, _) in r.In)
         {
-            int need = (int)Math.Ceiling(make * perHour / outPer - 1e-9);
+            int need = (int)Math.Ceiling(r.Needs(input, make, outPer) - 1e-9);
             string? full = Catalog.Items(game).Select(i => i.Id).FirstOrDefault(id => Catalog.Local(id) == input);
             int have = full == null ? 0 : BankCount(game, full);
             if (need > have) list.Add((input, data.Items.TryGetValue(input, out string? n) ? n : input, need, have));
@@ -2530,12 +2530,12 @@ sealed class Queue
         PlanData? data = PlanData.Loaded;
         if (data == null || Starter.RateFor(game, data, act) is not { } rate || rate.In.Count == 0) return false;
         var ids = Catalog.Items(game).Select(i => i.Id).ToList();
-        var wants = new List<(string Local, string Full, double PerHour)>();
+        var wants = new List<(string Local, string Full, double PerHour, int Start)>();
         foreach (var (local, perHour) in rate.In)
         {
             string? full = ids.FirstOrDefault(id => Catalog.Local(id) == local);
             if (full == null) return false;
-            wants.Add((local, full, perHour));
+            wants.Add((local, full, perHour, rate.Uses.FirstOrDefault(u => u.Item == local)?.Start ?? 1));
         }
         bool low = false;
         foreach (var w in wants)
@@ -2550,7 +2550,7 @@ sealed class Queue
         if (now - s.GatherWindowStart > 1800) { s.GatherWindowStart = now; s.Gathers = 0; }
         // Fastest XP may buy what no skill makes (Sushi Base); Most GP never spends GP on its own ingredients.
         var planner = new Planner(data, game, selfFunded: true, buy: !s.IsGold && State.SelfBuys);
-        List<PlanLine> lines = planner.PlanMany(wants.Select(w => (w.Local, s.Reserve[w.Full] + Math.Max(1, (int)Math.Ceiling(w.PerHour * GatherHours)))));
+        List<PlanLine> lines = planner.PlanMany(wants.Select(w => (w.Local, s.Reserve[w.Full] + Math.Max(w.Start, (int)Math.Ceiling(w.PerHour * GatherHours)))));
         planner.ResolveIds(lines);
         List<Step> steps = lines.Any(l => l.Problem.Length > 0) ? new() : planner.ToSteps(lines);
         // No way to gather it, or rounds of gathering that don't last (a gather step keeps being skipped): pick

@@ -28,7 +28,31 @@ sealed class PlanData
         /// rock per hit, a thieving target got through its last stage per attempt (your live rates); 1 for plan.json's
         /// rates.</summary>
         public double Done { get; init; } = 1;
+
+        /// <summary>What one action of <see cref="In"/>'s items needs and uses, where known. Without it only the
+        /// per-hour averages are known, and plans use those.</summary>
+        public List<Use> Uses { get; init; } = new();
+
+        /// <summary>
+        /// How many of <paramref name="input"/> making <paramref name="make"/> of an output (made at
+        /// <paramref name="outPerHour"/>) takes. Every action needs its whole recipe in the bank to start, so this is
+        /// one whole recipe and the average use for each action after it, the actions rounded up: a cowl from 5
+        /// leather needs 5 though preservation makes the average 4. Without <see cref="Uses"/> for it, the average.
+        /// </summary>
+        public double Needs(string input, double make, double outPerHour)
+        {
+            if (make <= 0 || outPerHour <= 0) return 0;
+            double average = make * In.Where(x => x.Item == input).Sum(x => x.PerHour) / outPerHour;
+            Use? use = Uses.FirstOrDefault(u => u.Item == input);
+            if (use == null || use.Start <= 0 || use.PerAction <= 0) return average;
+            double actions = Math.Ceiling(average / use.PerAction - 1e-9);
+            return use.Start + Math.Max(0, actions - 1) * use.PerAction;
+        }
     }
+
+    /// <summary>An ingredient of one action: how many it needs in the bank to start, and how many it uses on average
+    /// (fewer with preservation).</summary>
+    public sealed record Use(string Item, int Start, double PerAction);
 
     public string GameVersion { get; private set; } = "";
     public Dictionary<string, string> Items { get; } = new();
@@ -68,7 +92,7 @@ sealed class PlanData
     {
         if (s_loading != null && !s_loading.IsCompleted) return s_data;
         string file = Path.Combine(folder, "plan.json");
-        if (s_data == null && File.Exists(file)) { s_data = TryParse(File.ReadAllText(file), log); Source = "base game rates"; }
+        if (s_data == null && File.Exists(file)) { s_data = Parse(File.ReadAllText(file), log); Source = "base game rates"; }
 
         // Your own rates from Astrolabe Tools change as you play: look again every 5 minutes. The wiki copy is
         // refreshed once a day.
@@ -87,7 +111,7 @@ sealed class PlanData
                 State = "asking Astrolabe Tools";
                 using var cts = new System.Threading.CancellationTokenSource(TimeSpan.FromSeconds(2));
                 string json = await http.GetStringAsync(ToolsUrl, cts.Token);
-                PlanData? mine = TryParse(json, log);
+                PlanData? mine = Parse(json, log);
                 if (mine != null)
                 {
                     s_data = mine;
@@ -99,7 +123,7 @@ sealed class PlanData
             catch { /* Tools not running: fall back to the wiki's data */ }
             // Tools stopped since its rates were loaded: go back to the wiki's copy instead of keeping its (old) rates
             // under the label "your rates" until the game restarts.
-            if (Source.Contains("Astrolabe Tools") && File.Exists(file) && TryParse(File.ReadAllText(file), log) is { } copy)
+            if (Source.Contains("Astrolabe Tools") && File.Exists(file) && Parse(File.ReadAllText(file), log) is { } copy)
             {
                 s_data = copy;
                 Source = "base game rates";
@@ -110,7 +134,7 @@ sealed class PlanData
             {
                 State = "downloading";
                 string json = await http.GetStringAsync(Url);
-                PlanData? fresh = TryParse(json, log);
+                PlanData? fresh = Parse(json, log);
                 if (fresh != null) { File.WriteAllText(file, json); s_data = fresh; Source = "base game rates"; }
                 State = s_data != null ? "ready" : "download failed";
             }
@@ -119,7 +143,8 @@ sealed class PlanData
         return s_data;
     }
 
-    static PlanData? TryParse(string json, Action<string> log)
+    /// <summary>Reads plan.json (or Astrolabe Tools' copy); null, with a log line, when it can't.</summary>
+    internal static PlanData? Parse(string json, Action<string> log)
     {
         try
         {
@@ -127,6 +152,7 @@ sealed class PlanData
             var d = new PlanData();
             JsonElement root = doc.RootElement;
             d.GameVersion = root.TryGetProperty("gameVersion", out var v) ? v.GetString() ?? "" : "";
+            bool personal = root.TryGetProperty("personal", out var p0) && p0.ValueKind == JsonValueKind.True;
             foreach (JsonProperty p in root.GetProperty("items").EnumerateObject()) d.Items[p.Name] = p.Value.GetString() ?? p.Name;
             foreach (JsonElement r in root.GetProperty("rates").EnumerateArray())
             {
@@ -136,15 +162,35 @@ sealed class PlanData
                 var input = Pairs(r.GetProperty("in"));
                 // Bait only speeds Fishing and Hunting up; the planner does not make you produce it.
                 if (skill is "Fishing" or "Hunting") input.RemoveAll(x => x.Item1.EndsWith("Bait"));
+                double seconds = r.TryGetProperty("sec", out var sec) && sec.ValueKind == JsonValueKind.Number ? sec.GetDouble() : 0;
                 d.Rates.Add(new Rate(r.GetProperty("id").GetString() ?? "", skill, r.GetProperty("name").GetString() ?? "",
                     r.TryGetProperty("level", out var lv) && lv.ValueKind == JsonValueKind.Number ? lv.GetInt32() : 1,
-                    r.TryGetProperty("sec", out var sec) && sec.ValueKind == JsonValueKind.Number ? sec.GetDouble() : 0,
+                    seconds,
                     r.TryGetProperty("xp", out var xp) && xp.ValueKind == JsonValueKind.Number ? xp.GetDouble() : 0,
-                    Pairs(r.GetProperty("out")), input));
+                    Pairs(r.GetProperty("out")), input)
+                { Uses = personal || skill == "Herblore" ? new() : Recipe(input, seconds) });
             }
             return d;
         }
         catch (Exception e) { log("plan.json unreadable: " + e.Message); return null; }
+    }
+
+    /// <summary>
+    /// What one action needs, from base rates: per hour x seconds per action, when that is a whole number for every
+    /// input (plan.json rounds per-hour numbers, so within 0.01). Base rates have no preservation, so that is the
+    /// recipe. Not a whole number (Hunting's traps, Agility's arena tickets): an average, not a recipe, so none.
+    /// </summary>
+    static List<Use> Recipe(List<(string Item, double PerHour)> input, double seconds)
+    {
+        if (seconds <= 0) return new();
+        var uses = new List<Use>();
+        foreach (var (item, perHour) in input)
+        {
+            double each = perHour * seconds / 3600;
+            if (Math.Round(each) < 1 || Math.Abs(each - Math.Round(each)) > 0.01) return new();
+            uses.Add(new Use(item, (int)Math.Round(each), Math.Round(each)));
+        }
+        return uses;
     }
 }
 
@@ -526,8 +572,8 @@ sealed class Planner
         if (best.Level > Level(best.Skill)) { line.LevelNeeded = best.Level; line.Problem = $"needs {best.Skill} level {best.Level}"; }
         if (line.Action == null && line.Problem.Length == 0) line.Problem = "action not found in this game version";
 
-        foreach (var (input, perHour) in best.In)
-            Expand(input, need * perHour / bestOut, lines, order, seen, depth + 1, root: false);
+        foreach (var (input, _) in best.In)
+            Expand(input, best.Needs(input, need, bestOut), lines, order, seen, depth + 1, root: false);
 
         order.Remove(item);
         order.Add(item);   // after its ingredients
