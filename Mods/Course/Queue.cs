@@ -1328,6 +1328,27 @@ sealed class Queue
         }
     }
 
+    /// <summary>
+    /// Whether one of the game's "action performed" reports from a <paramref name="component"/> is a time done for a
+    /// Times goal: a success only. Not a sub-step (hunting's tracking, one agility obstacle, cleared or not) or a hit on
+    /// a rock that breaks nothing. A swing at a tree, one strike of a smithed item, a hunting trap (caught or not) or a
+    /// steal (one stage of a heist) is not one either: trees, artisan recipes, hunting and thieving count on their own
+    /// events, when the tree falls, the item is made, the animal is trapped or the target's last stage is done.
+    /// </summary>
+    internal static bool CountsAsDone(Type component, ActionPerformedEventArgs e)
+    {
+        if (e.IsSubAction) return false;
+        if (typeof(GamesByMalcs.Melvor2.Entities.Woodcutting.WoodcuttingActionComponent).IsAssignableFrom(component)
+            || typeof(GamesByMalcs.Melvor2.Components.ArtisanAction.ArtisanActionComponent).IsAssignableFrom(component)
+            || typeof(GamesByMalcs.Melvor2.Entities.Hunting.HuntingActionComponent).IsAssignableFrom(component)
+            || typeof(GamesByMalcs.Melvor2.Entities.Thieving.ThievingActionComponent).IsAssignableFrom(component)) return false;
+        return e switch
+        {
+            GamesByMalcs.Melvor2.Entities.Mining.RockMinedEventArgs rock => rock.WasBroken,
+            _ => true,
+        };
+    }
+
     void Hook(Game game)
     {
         // The game's tick list is read by the offline worker, so only join it while the game is running normally.
@@ -1339,13 +1360,9 @@ sealed class Queue
             var bus = typeof(Game).GetProperty("EventBus", BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance)?.GetValue(game) as GameEventBus;
             bus?.ActionPerformed.Subscribe((sender, e) =>
             {
-                // Raised for every finished action (also on the offline thread); sub-steps like hunting's tracking are skipped.
-                if (e.IsSubAction || sender is not ActionComponent c || c.Entity is GamesByMalcs.Melvor2.Entities.Combat.CombatEntity) return;
-                // A swing at a tree, a hit on a rock that gives nothing, or one strike of a smithed item is not a finished
-                // one: trees and smithing count below when the tree falls or the item is made.
-                if (c is GamesByMalcs.Melvor2.Entities.Woodcutting.WoodcuttingActionComponent or GamesByMalcs.Melvor2.Components.ArtisanAction.ArtisanActionComponent) return;
-                if (e is GamesByMalcs.Melvor2.Entities.Mining.RockMinedEventArgs { WasBroken: false }) return;
-                Counted(c.Entity.Id);
+                // Raised for every finished action (also on the offline thread).
+                if (sender is not ActionComponent c || c.Entity is GamesByMalcs.Melvor2.Entities.Combat.CombatEntity) return;
+                if (CountsAsDone(c.GetType(), e)) Counted(c.Entity.Id);
             });
             foreach (GameEntity ent in game.Entities.GetAllObjects())
                 foreach (var comp in ent.Components.Values)
@@ -1353,12 +1370,17 @@ sealed class Queue
                     string id = ent.Id;
                     if (comp is GamesByMalcs.Melvor2.Entities.Woodcutting.WoodcuttingActionComponent wc) wc.TreeCut += (_, _) => Counted(id);
                     else if (comp is GamesByMalcs.Melvor2.Components.ArtisanAction.ArtisanActionComponent ar) ar.RecipeCreated += (_, _) => Counted(id);
+                    else if (comp is GamesByMalcs.Melvor2.Entities.Hunting.HuntingActionComponent hnt) hnt.AnimalTrapped += (_, _) => Counted(id);
                     else if (comp is GamesByMalcs.Melvor2.Entities.Combat.CombatActionComponent cbt)
                     {
                         cbt.PlayerDied += (_, e) => Died(e.LostItem);
                         cbt.IsPausedChanged += (_, e) => FightPausedChanged(e.NewValue);
                     }
-                    else if (comp is GamesByMalcs.Melvor2.Entities.Thieving.ThievingActionComponent thv) thv.Died += (_, e) => Died(e.LostItem);
+                    else if (comp is GamesByMalcs.Melvor2.Entities.Thieving.ThievingActionComponent thv)
+                    {
+                        thv.ThievingActionComplete += (_, _) => Counted(id);
+                        thv.Died += (_, e) => Died(e.LostItem);
+                    }
                     else if (comp is GamesByMalcs.Melvor2.Entities.Agility.AgilityActionComponent agl) agl.Died += (_, e) => Died(e.LostItem);
                 }
             // Combat does not report "action performed"; a kill is its action.
