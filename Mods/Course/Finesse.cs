@@ -404,10 +404,12 @@ static class Finesse
     /// <summary>
     /// Combat: the game auto-eats the selected food only once HP is at its auto-eat point, so a monster that hits harder
     /// than that point's margin can still knock you out between eats. While a fight runs (started, not paused, a monster
-    /// there), eats the selected food up to near full as soon as two of the monster's biggest hits could take HP down to
-    /// the auto-eat point, or HP is at or below <paramref name="floorPercent"/>. Returns what it did, or "".
+    /// there), eats up to near full when one of the monster's biggest hits could knock you out before the auto-eat (HP at
+    /// or under its max hit, capped at half HP), or, with <paramref name="belowOnly"/>, only at or below
+    /// <paramref name="floorPercent"/>. Eating by hand restarts the player's attack, hence as seldom as is safe.
+    /// Returns what it did, or "".
     /// </summary>
-    public static string FeedFight(Game game, int floorPercent, bool keepBonus = false, FoodRules? rules = null)
+    public static string FeedFight(Game game, bool belowOnly, int floorPercent, bool keepBonus = false, FoodRules? rules = null)
     {
         if (game.Entities.GetAllObjects().OfType<CombatEntity>().FirstOrDefault() is not { } ce) return "";
         if (ce.Components.Values.OfType<CombatActionComponent>().FirstOrDefault() is not { IsStarted: true, IsPaused: false }) return "";
@@ -419,8 +421,14 @@ static class Finesse
         try { maxHit = ce.Enemy.Stats.MaxHit.Value; } catch { }
         double autoEat = 0.25;
         try { autoEat = fc.Stats.AutoEatThreshold.Value; } catch { }
-        int low = Math.Max((int)Math.Ceiling(hp.Max * autoEat) + 2 * maxHit, hp.Max * floorPercent / 100);
-        if (hp.Current > low) return "";
+        // Eating by hand costs your attack (the game restarts your turn), so eat as seldom as is safe. Below a percent:
+        // only there. Else only when one of the monster's biggest hits could knock you out before the game's auto-eat
+        // catches it (HP at or under its max hit, when that's above the auto-eat point), and never above half HP: a
+        // monster that could hit harder than that is warned about instead of fed every hit.
+        int low = belowOnly
+            ? hp.Max * Math.Clamp(floorPercent > 0 ? floorPercent : 50, 1, 95) / 100
+            : maxHit > (int)Math.Ceiling(hp.Max * autoEat) ? Math.Min(maxHit, hp.Max / 2) : 0;
+        if (low <= 0 || hp.Current > low) return "";
         int ate = 0, before = hp.Current;
         // The fight's bonus food (glowing food's light, damage food) stays on: heal with the first food under Heals
         // with, then put the bonus food back. With none, the bonus food is eaten rather than let you fall.

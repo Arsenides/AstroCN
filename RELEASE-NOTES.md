@@ -2,6 +2,9 @@ Extract the zips into the Melvor Idle 2 game folder (next to the game's program)
 
 Already using Melvor Mod Loader? Keep it and extract only the mod zips you want. Astrolabe mods now run on either loader. Update all Astrolabe mods together with this release.
 
+## 0.5.15
+- Course 0.16.6: healing in fights no longer eats after every hit. Eating by hand restarts your attack, so Course now eats only when one of the monster's biggest hits could knock you out before the game's auto-eat (never above half HP), or, if you pick it, only below an HP % you set (Options > Food: Heal in fights, Eat).
+
 ## 0.5.14
 Course: combat
 - Course 0.16.5: light for dark areas (Options, on at first). Before a fight in a dark area, Course puts on light you own until the darkness is matched, and no more: light that never runs out in a free slot first (Miner's Helmet, Glowstone Ring, Will-o'-Wisp Lantern), then jars and lit lanterns (cheapest per fight first), then glowing food, then the Radiance prayer, then swapping gear (never an offhand next to a two-handed weapon). Set bonuses count, so the Dawnsteel piece that completes the set brings the set's light too. What it swapped goes back after. It checks again during the fight, and History and an alert say when you can't reach the darkness or will soon run out. Each step can tick light items to always use together (with automatic light for the rest, or only those), or use none.

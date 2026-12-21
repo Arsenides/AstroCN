@@ -236,11 +236,13 @@ public sealed class QueueState
 
     public bool Alerts { get; set; } = true;      // sound and taskbar flash when it finishes or gets stuck
     public bool FoodGuard { get; set; } = true;   // a combat step whose food runs out puts on other food from the bank
-    /// <summary>In any fight: eat the selected food before two of the monster's biggest hits could reach the game's
-    /// auto-eat point, or below <see cref="FightFloor"/>.</summary>
+    /// <summary>In any fight: eat the selected food before one of the monster's biggest hits could knock you out ahead of
+    /// the game's auto-eat, or, with <see cref="FightHealBelow"/>, only at or below <see cref="FightFloor"/>.</summary>
     public bool FightHeal { get; set; } = true;
-    /// <summary>Also heal in fights at or below this HP percent (0 = only the two-hits rule).</summary>
-    public int FightFloor { get; set; } = 0;
+    /// <summary>Heal in fights only at or below <see cref="FightFloor"/> percent HP.</summary>
+    public bool FightHealBelow { get; set; }
+    /// <summary>The HP percent for <see cref="FightHealBelow"/> (0 reads as 50).</summary>
+    public int FightFloor { get; set; } = 50;
     /// <summary>In fights, keep the selected bonus food on and heal with food under Heals with.</summary>
     public bool FightKeepBonus { get; set; } = true;
     public bool AmmoSwap { get; set; } = true;    // a combat step whose ammo runs out puts on more from the bank
@@ -1823,7 +1825,7 @@ sealed class Queue
             long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
             try
             {
-                string ate = Finesse.FeedFight(game, State.FightFloor, State.FightKeepBonus, State.FoodRules);
+                string ate = Finesse.FeedFight(game, State.FightHealBelow, State.FightFloor, State.FightKeepBonus, State.FoodRules);
                 if (ate.Length > 0)
                 {
                     Step? fighting = State.Running ? CurrentSteps().FirstOrDefault(x => !x.Done && Gear.IsCombat(game, x.Effective.Entity)) : null;
