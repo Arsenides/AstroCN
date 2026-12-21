@@ -1339,10 +1339,7 @@ sealed class Queue
     internal static bool CountsAsDone(Type component, ActionPerformedEventArgs e)
     {
         if (e.IsSubAction) return false;
-        if (typeof(GamesByMalcs.Melvor2.Entities.Woodcutting.WoodcuttingActionComponent).IsAssignableFrom(component)
-            || typeof(GamesByMalcs.Melvor2.Components.ArtisanAction.ArtisanActionComponent).IsAssignableFrom(component)
-            || typeof(GamesByMalcs.Melvor2.Entities.Hunting.HuntingActionComponent).IsAssignableFrom(component)
-            || typeof(GamesByMalcs.Melvor2.Entities.Thieving.ThievingActionComponent).IsAssignableFrom(component)) return false;
+        if (OwnCounts.Any(o => o.Component.IsAssignableFrom(component))) return false;
         return e switch
         {
             GamesByMalcs.Melvor2.Entities.Mining.RockMinedEventArgs rock => rock.WasBroken,
@@ -1355,6 +1352,25 @@ sealed class Queue
     /// rate to go by.</summary>
     internal static double? TimesHours(PlanData.Rate? rate, double left) =>
         rate is { Sec: > 0, Done: > 0 } ? left * rate.Sec / rate.Done / 3600 : null;
+
+    /// <summary>
+    /// The skills a Times goal counts on their own event, not on "action performed" (see <see cref="CountsAsDone"/>),
+    /// and how to join that event: a tree felled, an artisan item made, an animal trapped, a thieving target's last
+    /// stage done, an agility course (or arena) finished. One list, so a skill is counted one way, never both or none.
+    /// </summary>
+    internal static readonly (Type Component, Action<object, Action> Join)[] OwnCounts =
+    {
+        (typeof(GamesByMalcs.Melvor2.Entities.Woodcutting.WoodcuttingActionComponent),
+            (c, done) => ((GamesByMalcs.Melvor2.Entities.Woodcutting.WoodcuttingActionComponent)c).TreeCut += (_, _) => done()),
+        (typeof(GamesByMalcs.Melvor2.Components.ArtisanAction.ArtisanActionComponent),
+            (c, done) => ((GamesByMalcs.Melvor2.Components.ArtisanAction.ArtisanActionComponent)c).RecipeCreated += (_, _) => done()),
+        (typeof(GamesByMalcs.Melvor2.Entities.Hunting.HuntingActionComponent),
+            (c, done) => ((GamesByMalcs.Melvor2.Entities.Hunting.HuntingActionComponent)c).AnimalTrapped += (_, _) => done()),
+        (typeof(GamesByMalcs.Melvor2.Entities.Thieving.ThievingActionComponent),
+            (c, done) => ((GamesByMalcs.Melvor2.Entities.Thieving.ThievingActionComponent)c).ThievingActionComplete += (_, _) => done()),
+        (typeof(GamesByMalcs.Melvor2.Entities.Agility.AgilityActionComponent),
+            (c, done) => ((GamesByMalcs.Melvor2.Entities.Agility.AgilityActionComponent)c).CourseCompleted += (_, _) => done()),
+    };
 
     void Hook(Game game)
     {
@@ -1375,24 +1391,15 @@ sealed class Queue
                 foreach (var comp in ent.Components.Values)
                 {
                     string id = ent.Id;
-                    if (comp is GamesByMalcs.Melvor2.Entities.Woodcutting.WoodcuttingActionComponent wc) wc.TreeCut += (_, _) => Counted(id);
-                    else if (comp is GamesByMalcs.Melvor2.Components.ArtisanAction.ArtisanActionComponent ar) ar.RecipeCreated += (_, _) => Counted(id);
-                    else if (comp is GamesByMalcs.Melvor2.Entities.Hunting.HuntingActionComponent hnt) hnt.AnimalTrapped += (_, _) => Counted(id);
-                    else if (comp is GamesByMalcs.Melvor2.Entities.Combat.CombatActionComponent cbt)
+                    foreach (var own in OwnCounts)
+                        if (own.Component.IsInstanceOfType(comp)) own.Join(comp, () => Counted(id));
+                    if (comp is GamesByMalcs.Melvor2.Entities.Combat.CombatActionComponent cbt)
                     {
                         cbt.PlayerDied += (_, e) => Died(e.LostItem);
                         cbt.IsPausedChanged += (_, e) => FightPausedChanged(e.NewValue);
                     }
-                    else if (comp is GamesByMalcs.Melvor2.Entities.Thieving.ThievingActionComponent thv)
-                    {
-                        thv.ThievingActionComplete += (_, _) => Counted(id);
-                        thv.Died += (_, e) => Died(e.LostItem);
-                    }
-                    else if (comp is GamesByMalcs.Melvor2.Entities.Agility.AgilityActionComponent agl)
-                    {
-                        agl.CourseCompleted += (_, _) => Counted(id);
-                        agl.Died += (_, e) => Died(e.LostItem);
-                    }
+                    else if (comp is GamesByMalcs.Melvor2.Entities.Thieving.ThievingActionComponent thv) thv.Died += (_, e) => Died(e.LostItem);
+                    else if (comp is GamesByMalcs.Melvor2.Entities.Agility.AgilityActionComponent agl) agl.Died += (_, e) => Died(e.LostItem);
                 }
             // Combat does not report "action performed"; a kill is its action.
             var combat = game.Entities.GetAllObjects().OfType<GamesByMalcs.Melvor2.Entities.Combat.CombatEntity>().FirstOrDefault();
