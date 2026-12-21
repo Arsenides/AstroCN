@@ -43,7 +43,7 @@ sealed class Inbox
             string code = lines.FirstOrDefault(l => l.StartsWith("CRS1:") || l.StartsWith("AQ1:"))?.Trim() ?? "";
             List<Step> steps;
             List<string> problems;
-            try { (steps, problems) = ShareCode.Import(game, code); }
+            try { (steps, problems) = ShareCode.Import(game, code, _queue.State.Belts); }
             catch (Exception ex)
             {
                 try { File.Move(taken, file + ".bad", overwrite: true); } catch { }

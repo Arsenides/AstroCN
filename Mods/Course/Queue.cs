@@ -65,6 +65,15 @@ public sealed class Step
     public string Weapon { get; set; } = "";
     /// <summary>Combat only. Stance: "" = leave as is, "*best" = best for the weapon, else a stance id (Slash, Crush...).</summary>
     public string Stance { get; set; } = "";
+    /// <summary>Combat only. Light in dark areas: "" = automatic (Options), "*off" = none, else item ids (and
+    /// "prayer:" ids) always put on together, comma separated; automatic fills any gap unless it starts "*only:".</summary>
+    public string Light { get; set; } = "";
+    /// <summary>Combat only. Prayers: "" = the loadout's own, "*best" = the best for the fight (Chart's answer, else a
+    /// rule of thumb), "*off" = none.</summary>
+    public string Prayers { get; set; } = "";
+    /// <summary>Combat only. Food: "" = as it is (the loadout's), "*heal" = the biggest heal, "*cheap" = the cheapest per HP,
+    /// "*best" = the best food you have for the fight (Chart).</summary>
+    public string Food { get; set; } = "";
     /// <summary>Skills: a toolbelt set (its id) to put on when the step starts; "" = leave the toolbelt as it is.</summary>
     public string Belt { get; set; } = "";
     /// <summary>Observed goal: the action the observation opens (Moonlit Stream for an Ameria observation).</summary>
@@ -120,6 +129,8 @@ public sealed class Step
 
     [JsonIgnore] public bool IsSell => Action.Entity == Starter.SellEntity;
     [JsonIgnore] public bool IsOpen => Action.Entity == Starter.OpenEntity;
+    /// <summary>Bury bones from the bank until you have Amount prayer points (Item: one kind of bone, or any).</summary>
+    [JsonIgnore] public bool IsBury => Action.Entity == PrayerCare.Entity;
     /// <summary>Buy from the shop (Action.Target is the purchase id) until the bank holds Amount of Item.</summary>
     [JsonIgnore] public bool IsShop => Action.Entity == ShopSource.Entity;
     /// <summary>Fight slayer tasks, master after master (Action.Entity is the combat skill).</summary>
@@ -160,6 +171,7 @@ public sealed class Step
     {
         _ when IsSell => $"keep {Amount:N0}, sell the rest",
         _ when IsOpen => Amount > 0 ? $"keep {Amount:N0}, open the rest" : "open them all",
+        _ when IsBury => $"until {Amount:N0} prayer points",
         Goal.UntilStops when IsDungeon => "until the run is done",
         Goal.UntilStops => "until it stops by itself",
         Goal.Level => $"until {SkillName} level {Amount}",
@@ -179,9 +191,16 @@ public sealed class Step
         _ => "",
     };
 
+    /// <summary>A Times goal in the goal list: what it counts for a dungeon, a monster, or anything else.</summary>
+    public static string TimesGoalLabel(bool dungeon, bool combat) =>
+        dungeon ? "this many runs are done" : combat ? "this many kills are done" : "it is done";
+
+    /// <summary>The unit after a Times goal's amount: slayer tasks, dungeon runs, or times.</summary>
+    public static string TimesUnit(bool slayer, bool dungeon) => slayer ? "tasks" : dungeon ? "runs" : "times";
+
     public Step Copy() => new()
     {
-        Action = Action, Goal = Goal, Amount = Amount, Skill = Skill, SkillName = SkillName, Item = Item, ItemName = ItemName, Opens = Opens, Group = Group, GroupName = GroupName, Gear = Gear, Weapon = Weapon, Stance = Stance, Belt = Belt, SellOutput = SellOutput, Funding = Funding, UseRewardMode = UseRewardMode,
+        Action = Action, Goal = Goal, Amount = Amount, Skill = Skill, SkillName = SkillName, Item = Item, ItemName = ItemName, Opens = Opens, Group = Group, GroupName = GroupName, Gear = Gear, Weapon = Weapon, Stance = Stance, Light = Light, Prayers = Prayers, Food = Food, Belt = Belt, SellOutput = SellOutput, Funding = Funding, UseRewardMode = UseRewardMode,
     };
 
     public void Reset()
@@ -217,6 +236,13 @@ public sealed class QueueState
 
     public bool Alerts { get; set; } = true;      // sound and taskbar flash when it finishes or gets stuck
     public bool FoodGuard { get; set; } = true;   // a combat step whose food runs out puts on other food from the bank
+    /// <summary>In any fight: eat the selected food before two of the monster's biggest hits could reach the game's
+    /// auto-eat point, or below <see cref="FightFloor"/>.</summary>
+    public bool FightHeal { get; set; } = true;
+    /// <summary>Also heal in fights at or below this HP percent (0 = only the two-hits rule).</summary>
+    public int FightFloor { get; set; } = 0;
+    /// <summary>In fights, keep the selected bonus food on and heal with food under Heals with.</summary>
+    public bool FightKeepBonus { get; set; } = true;
     public bool AmmoSwap { get; set; } = true;    // a combat step whose ammo runs out puts on more from the bank
     public bool BankGuard { get; set; } = true;   // pause when the bank is full
     public int DeathLimit { get; set; } = 3;      // deaths on one step before Course acts (0: never)
@@ -247,7 +273,15 @@ public sealed class QueueState
     public Dictionary<string, string> OffhandRestore { get; set; } = new();
     /// <summary>"loadout|slot" to the item that slot held before a step changed it (the slayer gauntlet's gloves).</summary>
     public Dictionary<string, string> SlotRestore { get; set; } = new();
+    /// <summary>Light prayers Course turned on for a dark area, to turn off again in a lit one or at the end.</summary>
+    public HashSet<string> LightPrayers { get; set; } = new();
+    /// <summary>Prayer slot id to the prayer it held ("" = none) before a step changed it, so it can be put back.</summary>
+    public Dictionary<string, string> PrayerRestore { get; set; } = new();
+    /// <summary>While prayers are on in a fight, keep prayer points up by burying bones from the bank.</summary>
+    public bool BuryBones { get; set; } = true;
     public bool SlayerGauntlet { get; set; } = true;   // wear a slayer gauntlet when the monster is a slayer task
+    /// <summary>Fights in dark areas: put on light you own (toolbelt, glowing food, lanterns and light gear) to match the darkness.</summary>
+    public bool Light { get; set; } = true;
     /// <summary>Monsters (enemy ids) to reroll whenever a master gives them as a task.</summary>
     public HashSet<string> SlayerSkip { get; set; } = new();
     /// <summary>Masters (ids) whose tasks are extended as soon as they are given.</summary>
@@ -559,11 +593,11 @@ sealed class Queue
     }
 
     /// <summary>Saves steps under a name without touching the current queue (a pasted share code).</summary>
-    public void SaveStepsAs(string name, IEnumerable<Step> steps)
+    public void SaveStepsAs(string name, IEnumerable<Step> steps, bool loop = false)
     {
         name = Safe(name);
         if (name.Length == 0) return;
-        Write(SavedFile(name), new QueueState { Name = name, Steps = steps.Select(s => s.Copy()).ToList() });
+        Write(SavedFile(name), new QueueState { Name = name, Loop = loop, Steps = steps.Select(s => s.Copy()).ToList() });
         _savedSig.Remove(name);
         Notify();
     }
@@ -1062,7 +1096,51 @@ sealed class Queue
         Note(from > 0 ? $"Queue started from step {from + 1}" : "Queue started");
     });
 
-    public void Pause() => Edit(() => { PauseNow("Paused"); Note("Queue paused"); });
+    public void Pause() => Edit(() => { PauseNow("Paused"); Note("Queue paused"); _pausedByFight = PauseFight(true); });
+
+    // ---- the fight's own pause, kept in step with the queue's ----
+
+    bool _ownFightPause;     // a pause or unpause of the fight that Course made itself (not the player)
+    double _lightCheckAt;    // next look at the light during a fight in a dark area
+    readonly HashSet<Step> _lightWarned = new();   // steps already warned about light during their run
+    double _prayerCheckAt;   // next look at prayer points during a fight
+    readonly HashSet<Step> _prayerWarned = new();  // steps already warned about prayer points during their run
+    Step? _prayersDropped;   // the step whose prayers were turned off when the points ran out
+    readonly HashSet<Step> _hitWarned = new();     // steps already warned about a monster that hits too hard
+    double _hitCheckAt;
+    readonly HashSet<Step> _foodWarned = new();    // steps already warned that their food won't last
+    bool _pausedByFight;     // queue and fight paused together: unpausing the fight in the game resumes the queue
+
+    static GamesByMalcs.Melvor2.Entities.Combat.CombatActionComponent? Fight(Game game) =>
+        game.Entities.GetAllObjects().OfType<GamesByMalcs.Melvor2.Entities.Combat.CombatEntity>().FirstOrDefault()?.Action;
+
+    bool OnCombatStep(Game game) => CurrentSteps().FirstOrDefault() is Step cur && Gear.IsCombat(game, cur.Effective.Entity);
+
+    /// <summary>Pauses or unpauses the running fight when the queue's step is a combat step. True when it did.</summary>
+    bool PauseFight(bool pause)
+    {
+        if (_game is not Game game || Fight(game) is not { IsStarted: true } fight || !OnCombatStep(game) || fight.IsPaused == pause) return false;
+        _ownFightPause = true;
+        try { if (pause) fight.Pause(); else fight.Unpause(); }
+        finally { _ownFightPause = false; }
+        return fight.IsPaused == pause;
+    }
+
+    /// <summary>The player paused or unpaused the fight in the game: the queue does the same while it is on a combat step.</summary>
+    void FightPausedChanged(bool paused)
+    {
+        if (_ownFightPause || GameAccess.IsComputingOffline || _game is not Game game) return;
+        if (paused && State.Running && OnCombatStep(game))
+        {
+            Edit(() => { PauseNow("Paused with the fight"); Note("Queue paused: the fight was paused"); });
+            _pausedByFight = true;
+        }
+        else if (!paused && _pausedByFight)
+        {
+            _pausedByFight = false;
+            if (CanResume) Resume();
+        }
+    }
 
     /// <summary>Paused with a step part done: Resume carries on with it instead of starting the queue over.</summary>
     public bool CanResume => !State.Running && State.PausedUtc != null && State.Steps.Any(x => x.Begun && !x.Done);
@@ -1107,6 +1185,8 @@ sealed class Queue
         State.Running = true;
         Status = "Resuming";
         Note("Queue resumed");
+        _pausedByFight = false;
+        PauseFight(false);
         Settle();
     });
 
@@ -1132,7 +1212,7 @@ sealed class Queue
     public static List<(string Item, string Name, int Need, int Have)> Shortfall(Game game, PlanData data, Step s)
     {
         var list = new List<(string, string, int, int)>();
-        if (s.IsSell || s.IsOpen || s.IsShop || s.IsBest || s.IsSlayer || s.Item.Length == 0) return list;
+        if (s.IsSell || s.IsOpen || s.IsBury || s.IsShop || s.IsBest || s.IsSlayer || s.Item.Length == 0) return list;
         if (s.Goal is not (Goal.BankCount or Goal.MoreItems)) return list;
         PlanData.Rate? r = Starter.RateFor(game, data, s.Action);
         if (r == null || r.In.Count == 0) return list;
@@ -1271,7 +1351,11 @@ sealed class Queue
                     string id = ent.Id;
                     if (comp is GamesByMalcs.Melvor2.Entities.Woodcutting.WoodcuttingActionComponent wc) wc.TreeCut += (_, _) => Counted(id);
                     else if (comp is GamesByMalcs.Melvor2.Components.ArtisanAction.ArtisanActionComponent ar) ar.RecipeCreated += (_, _) => Counted(id);
-                    else if (comp is GamesByMalcs.Melvor2.Entities.Combat.CombatActionComponent cbt) cbt.PlayerDied += (_, e) => Died(e.LostItem);
+                    else if (comp is GamesByMalcs.Melvor2.Entities.Combat.CombatActionComponent cbt)
+                    {
+                        cbt.PlayerDied += (_, e) => Died(e.LostItem);
+                        cbt.IsPausedChanged += (_, e) => FightPausedChanged(e.NewValue);
+                    }
                     else if (comp is GamesByMalcs.Melvor2.Entities.Thieving.ThievingActionComponent thv) thv.Died += (_, e) => Died(e.LostItem);
                     else if (comp is GamesByMalcs.Melvor2.Entities.Agility.AgilityActionComponent agl) agl.Died += (_, e) => Died(e.LostItem);
                 }
@@ -1328,6 +1412,7 @@ sealed class Queue
     {
         if (game == null || s.IsSell) return "";
         if (s.IsOpen) return $"{BankCount(game, s.Item):N0} in the bank";
+        if (s.IsBury) return $"{PrayerCare.Points(game):N0} prayer points";
         switch (s.Goal)
         {
             case Goal.Level: return $"level {Level(game, s.Skill)} / {s.Amount}";
@@ -1416,7 +1501,7 @@ sealed class Queue
 
     double? StepHours(Game game, PlanData? data, Step s, Dictionary<string, double> xpAt, Dictionary<string, int> bankAt)
     {
-        if (s.IsSell || s.IsOpen || s.IsShop) return 0;   // done in a moment
+        if (s.IsSell || s.IsOpen || s.IsBury || s.IsShop) return 0;   // done in a moment
         ActionRef act = s.Resolved ?? s.Action;
         PlanData.Rate? rate = data == null || s.IsBest && s.Resolved == null ? null : Starter.RateFor(game, data, act);
         switch (s.Goal)
@@ -1549,7 +1634,7 @@ sealed class Queue
     // ---- running ----
 
     bool _bankFullNoted;
-    double _nextSlayer, _nextFeed, _buffAt, _nextOfflineFeed;
+    double _nextSlayer, _nextFeed, _buffAt, _nextOfflineFeed, _nextFightFeed;
     string _buffFor = "", _foodNote = "";
     GamesByMalcs.Melvor2.Data.Items.Item? _buff;
     readonly Dictionary<string, int> _offlineAte = new();
@@ -1668,7 +1753,7 @@ sealed class Queue
         if (_hadOffline)
         {
             _hadOffline = false;
-            _nextCheck = _nextSlayer = _nextFeed = _buffAt = 0;
+            _nextCheck = _nextSlayer = _nextFeed = _buffAt = _nextFightFeed = 0;
             foreach (Step x in State.Steps) { x.RetryAt = x.BestCheckAt = x.BeltCheckAt = x.LastRestart = 0; x.FailedUntil.Clear(); }
             int moved = State.Steps.Count(x => x.Done) - _offlineSteps;
             if (moved > 0) Note($"While the game was closed, the queue finished {moved} step{(moved == 1 ? "" : "s")}.");
@@ -1697,6 +1782,10 @@ sealed class Queue
         lock (_gate) TickOnline(game, now);
     }
 
+    /// <summary>Milliseconds each part of this frame's work took (the frame's slow parts get logged by CourseMod).</summary>
+    internal readonly Dictionary<string, double> Spent = new();
+    void Took(string what, long start) => Spent[what] = Spent.GetValueOrDefault(what) + System.Diagnostics.Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+
     void TickOnline(Game game, double now)
     {
         if (GameAccess.IsComputingOffline) return; // a loader whose frames keep running during time away
@@ -1712,14 +1801,37 @@ sealed class Queue
             && !(State.Running && CurrentSteps().Any(x => x.IsSlayer)))
         {
             _nextSlayer = now + 5;
+            long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
             try { string did = Slayer.ApplyRules(game, State); if (did.Length > 0) Note("Slayer: " + did); } catch { }
+            Took("slayer rules", t0);
         }
 
         // Thieving and agility food, whatever started the action: buff food on, heal before a failure can hurt.
         if (State.FinesseFood && now >= _nextFeed && !GameAccess.IsComputingOffline)
         {
             _nextFeed = now + 0.5;
+            long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
             try { Feed(game, now); } catch (Exception e) { Log("Food: " + e.Message); }
+            Took("thieving/agility food", t0);
+        }
+
+        // Combat food, whatever started the fight: heal before the monster's hits can get past the game's auto-eat.
+        // During time away the game's own auto-eat is left to it.
+        if (State.FightHeal && now >= _nextFightFeed && !GameAccess.IsComputingOffline)
+        {
+            _nextFightFeed = now + 0.25;
+            long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+            try
+            {
+                string ate = Finesse.FeedFight(game, State.FightFloor, State.FightKeepBonus, State.FoodRules);
+                if (ate.Length > 0)
+                {
+                    Step? fighting = State.Running ? CurrentSteps().FirstOrDefault(x => !x.Done && Gear.IsCombat(game, x.Effective.Entity)) : null;
+                    Note($"{(fighting != null ? Label(fighting) : "Combat")}: {ate}");
+                }
+            }
+            catch (Exception e) { Log("Fight food: " + e.Message); }
+            Took("fight food", t0);
         }
 
         RunQueue(game, now);
@@ -1750,13 +1862,19 @@ sealed class Queue
         _loopAt = 0;
 
         bool changed = false;
+        long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
         foreach (Step s in current) changed |= Run(game, s, now);
+        Took("steps", t0);
+        t0 = System.Diagnostics.Stopwatch.GetTimestamp();
         UseRareEvents(game, CurrentSteps());
+        Took("rare events", t0);
         // Mastery Guild "equip this item" tasks: put the item on for a moment, then your own gear back.
         if (State.MasteryEquip && now >= _wearAt)
         {
             _wearAt = now + 30;
+            t0 = System.Diagnostics.Stopwatch.GetTimestamp();
             string worn = Mastery.WearTasks(game, null, State.KeepUpgrades ? Note : null);
+            Took("Mastery equip tasks", t0);
             if (worn.Length > 0) { Note("Mastery Guild: " + worn); changed = true; }
         }
         // Traps, trapless and bait the queue changed go back once no step is hunting.
@@ -1788,9 +1906,11 @@ sealed class Queue
             { WearIdle(game); Starter.Start(game, State.Idle); }
 
         Status = string.Join("  +  ", after.Select(s => $"{Label(s)}: {(s.State.Length > 0 ? s.State : "starting")}"));
+        t0 = System.Diagnostics.Stopwatch.GetTimestamp();
         if (changed) { Save(); Notify(); }
         // A Times goal's count changes without anything else changing: save it now and then, so closing the game keeps it.
         else if (_countDirty && now >= _countSaveAt) { _countSaveAt = now + 30; Save(); }
+        Took("save", t0);
     }
 
     /// <summary>History for a Mastery step moving on: the task it finished, and the one it starts.</summary>
@@ -1852,6 +1972,18 @@ sealed class Queue
             string sold = Starter.Sell(game, s.Item, s.Amount);
             if (sold.Length == 0) return Done(s, $"Sold {s.ItemName} down to {s.Amount:N0}", "done");
             return Skip(s, $"Sell {s.ItemName}: {sold}");
+        }
+
+        if (s.IsBury)
+        {
+            long had = PrayerCare.Points(game);
+            if (had >= s.Amount) return Done(s, $"{s.Action.Label}: {had:N0} prayer points already", "done");
+            string buried = PrayerCare.Bury(game, s.Amount - had, PrayerCare.Needed(game, CurrentSteps()), out _,
+                s.Item == PrayerCare.AnyBones ? "" : s.Item);
+            if (buried.Length > 0) Note($"{Label(s)}: {buried}");
+            long have = PrayerCare.Points(game);
+            if (have >= s.Amount) return Done(s, $"{s.Action.Label}: {have:N0} prayer points", "done");
+            return Skip(s, $"{Label(s)}: not enough bones in the bank, {have:N0} of {s.Amount:N0} prayer points");
         }
 
         if (s.IsOpen)
@@ -1996,6 +2128,21 @@ sealed class Queue
             {
                 string setup = CombatSetup.Apply(game, State, s);
                 if (setup.Length > 0) Note($"{Label(s)}: {setup}");
+                string fed = ApplyFood(game, s);
+                if (fed.Length > 0) Note($"{Label(s)}: {fed}");
+                // Prayers before light, so light prayers fill the slots left free.
+                _prayersDropped = null;
+                _prayerCheckAt = 0;
+                string prayed = ApplyPrayers(game, s);
+                if (prayed.Length > 0) Note($"{Label(s)}: {prayed}");
+                // Dark areas: light from what you own, and a warning when it falls short.
+                string lit = CombatSetup.BringLight(game, State, s, out string? dark);
+                if (lit.Length > 0) Note($"{Label(s)}: {lit}");
+                if (dark != null && s.Tries == 0 && _lightWarned.Add(s))
+                {
+                    Note($"{Label(s)}: {dark}");
+                    Raise($"{Label(s)} {dark}");
+                }
             }
             // Thieving and Agility: the best path, and the gear you own that gives the most XP for this target.
             if (Finesse.Handles(game, act.Entity))
@@ -2104,7 +2251,7 @@ sealed class Queue
         }
 
         // Never keep going an action the game wouldn't let you start (Course 0.14.2 and older could start locked ones).
-        if (now >= s.ShutCheckAt && !s.IsSell && !s.IsShop && !s.IsOpen)
+        if (now >= s.ShutCheckAt && !s.IsSell && !s.IsShop && !s.IsOpen && !s.IsBury)
         {
             s.ShutCheckAt = now + 10;
             string shut = Catalog.Shut(game, act);
@@ -2137,6 +2284,40 @@ sealed class Queue
             string ate = CombatSetup.SwapFood(game);
             if (ate.Length > 0) { Note($"{Label(s)}: out of food, {ate}"); return true; }
             return OutOfCombatFood(game, s, act, index, now);
+        }
+
+        // Combat in a dark area: lanterns are used up as you are hit and jars as fights start, so every 15 seconds the
+        // light is checked again and the next source goes on when it has dropped below the darkness. Warned once.
+        if (State.AutoGear && State.Light && s.Light != CombatSetup.NoLight && now >= _lightCheckAt && Gear.IsCombat(game, act.Entity))
+        {
+            _lightCheckAt = now + 15;
+            int need = CombatSetup.LightNeeded(game, s.Effective);
+            if (need > 0 && CombatSetup.LightNow(game) < need)
+            {
+                string lit = CombatSetup.BringLight(game, State, s, out string? dark);
+                if (lit.Length > 0) Note($"{Label(s)}: light ran low, {lit}");
+                if (dark != null && _lightWarned.Add(s))
+                {
+                    Note($"{Label(s)}: {dark}");
+                    Raise($"{Label(s)} {dark}");
+                }
+            }
+        }
+
+        // Combat with prayers on: every 15 seconds bury bones when the points run low, turn the prayers off when points
+        // and bones are gone (and back on when bones turn up), and warn once when they won't last.
+        if (State.AutoGear && State.BuryBones && now >= _prayerCheckAt && Gear.IsCombat(game, act.Entity))
+        {
+            _prayerCheckAt = now + 15;
+            CheckPrayerPoints(game, s);
+        }
+
+        // A monster that can knock you out from full HP (or with two hits in a row): say so once per step.
+        if (now >= _hitCheckAt && Gear.IsCombat(game, act.Entity) && !_hitWarned.Contains(s) && (_hitCheckAt = now + 5) > 0 && Finesse.HitWarning(game) is { } hits)
+        {
+            _hitWarned.Add(s);
+            Note($"{Label(s)}: {hits}");
+            Raise($"{Label(s)}: {hits}");
         }
 
         // Combat: out of arrows or bolts, so the weapon can't attack. More from the bank, the strongest first.
@@ -2404,6 +2585,116 @@ sealed class Queue
         return selected == null || food.Inventory.GetQuantity(selected.Item) <= 0;
     }
 
+    /// <summary>
+    /// A combat step's prayers: "*off" empties the slots, "*best" puts on the best for the fight (the rule of thumb now,
+    /// Chart's answer when it comes), "" leaves the loadout's own (and puts back any a step before it changed). Light
+    /// prayers Course turned on stay. Then prayer points are topped up from bones in the bank.
+    /// </summary>
+    string ApplyPrayers(Game game, Step s)
+    {
+        string said = "";
+        if (s.Prayers == PrayerCare.None) said = PrayerCare.Set(game, State, new(), true);
+        else if (s.Prayers == PrayerCare.Best)
+        {
+            var (pick, from) = PrayerCare.BestFor(game, s.Effective, (better, why) =>
+            {
+                if (KitGame.Current is not { } g || !State.Running || s.Done || !CurrentSteps().Contains(s)) return;
+                string changed = PrayerCare.Set(g, State, better, true);
+                Note($"{Label(s)}: Chart's best prayers, " + (changed.Length > 0 ? changed : "no change") + (why.Length > 0 ? $" ({why})" : ""));
+            });
+            string put = PrayerCare.Set(game, State, pick, true);
+            if (put.Length > 0) said = $"{put} ({from})";
+        }
+        else said = PrayerCare.Restore(game, State);
+        if (State.BuryBones && PrayerCare.Selected(game).Count > 0)
+        {
+            string buried = PrayerCare.KeepPoints(game, PrayerCare.Needed(game, CurrentSteps()), out string? low);
+            if (buried.Length > 0) said += (said.Length > 0 ? ", " : "") + buried;
+            if (low != null && s.Tries == 0 && _prayerWarned.Add(s))
+            {
+                Note($"{Label(s)}: {low}");
+                Raise($"{Label(s)} {low}");
+            }
+        }
+        return said;
+    }
+
+    /// <summary>
+    /// A combat step's food: "*heal" or "*cheap" puts on that food from Heals with, "*best" asks Chart for the best food
+    /// you have (put on when the answer comes, if the step still runs). Then, with Chart installed, it asks how much food
+    /// the fight eats an hour and warns once when the bank's food won't last an hour.
+    /// </summary>
+    string ApplyFood(Game game, Step s)
+    {
+        if (game.Entities.GetAllObjects().OfType<GamesByMalcs.Melvor2.Entities.Combat.CombatEntity>().FirstOrDefault() is not { } ce) return "";
+        string said = "";
+        if (s.Food is "*heal" or "*cheap" && Finesse.FightFood(game, State.FoodRules, s.Food == "*heal") is { } f && ce.Food.SelectedFood?.Item != f)
+        {
+            ce.Food.SelectFood(f);
+            if (ce.Food.SelectedFood?.Item == f) said = $"food {f.DisplayName}";
+        }
+        if (!Messages.HasListener("chart.food") || s.Tries > 0) return said;
+        Messages.Publish("chart.food", (PrayerCare.FightKey(s.Effective), s.Food == "*best", (Action<string, double, string>)((food, perHour, why) =>
+        {
+            if (KitGame.Current is not { } g || !State.Running || s.Done || !CurrentSteps().Contains(s)) return;
+            if (g.Entities.GetAllObjects().OfType<GamesByMalcs.Melvor2.Entities.Combat.CombatEntity>().FirstOrDefault() is not { } c) return;
+            if (s.Food == "*best" && food.Length > 0 && Catalog.FindItem(g, food) is { } best && c.Food.SelectedFood?.Item != best)
+            {
+                c.Food.SelectFood(best);
+                Note($"{Label(s)}: Chart's best food, {best.DisplayName} ({why})");
+            }
+            if (double.IsNaN(perHour) || perHour <= 0.5 || !_foodWarned.Add(s)) return;
+            long have = c.Food.SelectedFood is { } sel ? BankCount(g, sel.Item.Id) : 0;
+            if (State.FoodGuard) have += Finesse.BankFoods(g).Where(x => State.FoodRules.Heals(x.Food) && x.Food.Item != c.Food.SelectedFood?.Item).Sum(x => (long)x.Count);
+            double hours = have / perHour;
+            if (hours >= 1) return;
+            string then = State.FoodOut switch
+            {
+                FoodOut.MakeMore => "then it makes more (Options: Food)",
+                FoodOut.Idle => "then it waits on the idle action",
+                FoodOut.NextStep => "then the step stops",
+                _ => "then the step stops",
+            };
+            string msg = $"eats about {perHour:N0} food an hour (Chart); your food lasts about {hours * 60:0} minutes, {then}";
+            Note($"{Label(s)}: {msg}");
+            Raise($"{Label(s)} {msg}");
+        })));
+        return said;
+    }
+
+    /// <summary>The 15-second prayer point check during a fight (see <see cref="PrayerCare.KeepPoints"/>).</summary>
+    void CheckPrayerPoints(Game game, Step s)
+    {
+        var keep = PrayerCare.Needed(game, CurrentSteps());
+        if (_prayersDropped == s)
+        {
+            // Bones turned up (a drop, or the bank): bury some and put the prayers back on.
+            string back = PrayerCare.Bury(game, 50, keep, out long got);
+            if (got <= 0) return;
+            _prayersDropped = null;
+            PrayerCare.Restore(game, State);
+            string again = ApplyPrayers(game, s);
+            Note($"{Label(s)}: {back}, prayers back on" + (again.Length > 0 ? $" ({again})" : ""));
+            return;
+        }
+        if (PrayerCare.Selected(game).Count == 0) return;
+        string buried = PrayerCare.KeepPoints(game, keep, out string? low);
+        if (buried.Length > 0) Note($"{Label(s)}: prayer points low, {buried}");
+        if (PrayerCare.Points(game) <= 0)
+        {
+            string off = PrayerCare.Set(game, State, new(), true, keepLight: false);
+            _prayersDropped = s;
+            Note($"{Label(s)}: out of prayer points and bones, " + (off.Length > 0 ? off : "prayers off"));
+            Raise($"{Label(s)} is out of prayer points and bones; prayers are off until bones turn up");
+            return;
+        }
+        if (low != null && _prayerWarned.Add(s))
+        {
+            Note($"{Label(s)}: {low}");
+            Raise($"{Label(s)} {low}");
+        }
+    }
+
     bool Done(Step s, string note, string how)
     {
         Note(note);
@@ -2477,6 +2768,7 @@ sealed class Queue
         if (Mastery.RestoreFishing(game, State) is { Length: > 0 } fishBack) Note($"Queue finished: put back {fishBack}");
         if (Hunting.Restore(game, State) is { Length: > 0 } huntBack) Note($"Queue finished: put back {huntBack}");
         if (State.AutoGear && CombatSetup.Restore(game, State) is { Length: > 0 } back) Note($"Queue finished: {back}");
+        if (PrayerCare.Restore(game, State) is { Length: > 0 } prayBack) Note($"Queue finished: {prayBack}");
         // Then another saved queue: load it and start it (not when queues keep handing over within a minute: they
         // have nothing left to do, and would flip back and forth).
         if (State.Then.Length > 0 && SavedExists(State.Then))

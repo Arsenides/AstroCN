@@ -4,19 +4,28 @@ using System.Linq;
 using GamesByMalcs.Melvor2;
 using GamesByMalcs.Melvor2.Components.ArtisanAction;
 using GamesByMalcs.Melvor2.Entities;
+using GamesByMalcs.Melvor2.Entities.Agility;
+using GamesByMalcs.Melvor2.Entities.Astrology;
 using GamesByMalcs.Melvor2.Entities.Cooking;
 using GamesByMalcs.Melvor2.Entities.Firemaking;
+using GamesByMalcs.Melvor2.Entities.Fishing;
 using GamesByMalcs.Melvor2.Entities.Herblore;
+using GamesByMalcs.Melvor2.Entities.Hunting;
+using GamesByMalcs.Melvor2.Entities.Mining;
+using GamesByMalcs.Melvor2.Entities.Thieving;
+using GamesByMalcs.Melvor2.Entities.Woodcutting;
 using Astrolabe.UI;
 
 namespace Astrolabe.Course;
 
 /// <summary>
-/// Your own rates for the making skills, read from the running game. The game keeps a stats object for every recipe
+/// Your own rates for the making and gathering skills, read from the running game. The game keeps a stats object for every recipe
 /// with all your bonuses already applied (gear, upgrades, mastery, astrology, pets); Kit's RecipeRate turns each one
 /// into per-action numbers the same way the game performs the action (Spyglass's recipe rates use the same), and this
 /// puts them over the planner's base (or Tools) rates. Smithing, Crafting, Fletching, Runecrafting and Beastcrafting
-/// (artisan recipes), Cooking, Herblore and Firemaking. Other skills keep the rates plan.json or Astrolabe Tools gave.
+/// (artisan recipes), Cooking, Herblore, Firemaking, Woodcutting, Mining, Fishing, Thieving, Agility, Hunting and
+/// Astrology. Food eaten and
+/// bait used aren't counted as ingredients. Other skills keep the rates plan.json or Astrolabe Tools gave.
 /// </summary>
 static class LiveRates
 {
@@ -28,7 +37,7 @@ static class LiveRates
     public static int Count { get; private set; }
 
     /// <summary>The skills this covers, for the planner's note.</summary>
-    public const string Skills = "Smithing, Crafting, Fletching, Runecrafting, Beastcrafting, Cooking, Herblore and Firemaking";
+    public const string Skills = "Smithing, Crafting, Fletching, Runecrafting, Beastcrafting, Cooking, Herblore, Firemaking, Woodcutting, Mining, Fishing, Thieving, Agility, Hunting and Astrology";
 
     /// <summary>Puts your live rates over <paramref name="data"/>. Cheap to call often: it runs at most once a minute per
     /// data set, and straight away for newly loaded data. Main thread only (it reads game objects).</summary>
@@ -49,16 +58,25 @@ static class LiveRates
                 string skill = Local(e.Id);
                 foreach (object c in e.Components.Values)
                 {
-                    IEnumerable<(string Id, object Active)> recipes = c switch
+                    // Keyed as plan.json keys them after the skill: the recipe's id, or "course:path" for Agility.
+                    IEnumerable<(string Key, object Active)> recipes = c switch
                     {
-                        ArtisanActionComponent art => art.ActiveRecipes.Values.Select(r => (r.Recipe.Id, (object)r)),
-                        CookingActionComponent cook => cook.ActiveRecipes.Values.Select(r => (r.Recipe.Id, (object)r)),
-                        HerbloreActionComponent herb => herb.ActiveRecipes.Values.Select(r => (r.Recipe.Id, (object)r)),
-                        FiremakingActionComponent fire => fire.ActiveRecipes.Values.Select(r => (r.Recipe.Id, (object)r)),
+                        ArtisanActionComponent art => art.ActiveRecipes.Values.Select(r => (Local(r.Recipe.Id), (object)r)),
+                        CookingActionComponent cook => cook.ActiveRecipes.Values.Select(r => (Local(r.Recipe.Id), (object)r)),
+                        HerbloreActionComponent herb => herb.ActiveRecipes.Values.Select(r => (Local(r.Recipe.Id), (object)r)),
+                        FiremakingActionComponent fire => fire.ActiveRecipes.Values.Select(r => (Local(r.Recipe.Id), (object)r)),
+                        WoodcuttingActionComponent wood => wood.Trees.Values.Select(t => (Local(t.Recipe.Id), (object)t)),
+                        MiningActionComponent mine => mine.Rocks.Values.Select(m => (Local(m.Recipe.Id), (object)m)),
+                        FishingActionComponent fish => fish.Recipes.Values.Select(f => (Local(f.Recipe.Id), (object)f)),
+                        ThievingActionComponent thief => thief.ActiveRecipes.Values.Select(t => (Local(t.Recipe.Id), (object)t)),
+                        AgilityActionComponent agil => agil.Courses.Values.SelectMany(ac => ac.ActivePaths.Values
+                            .Select(p => (Local(ac.Course.Id) + ":" + Local(p.Path.Id), (object)p))),
+                        HuntingActionComponent hunt => hunt.Animals.Values.Select(h => (Local(h.Animal.Id), (object)h)),
+                        AstrologyActionComponent astro => astro.ActiveConstellations.Values.Select(k => (Local(k.Constellation.Id), (object)k)),
                         _ => Enumerable.Empty<(string, object)>(),
                     };
-                    foreach (var (id, active) in recipes)
-                        n += Put(data, index, skill, Local(id), RecipeRate.Of(active), batch: active is ActiveHerbloreRecipe);
+                    foreach (var (key, active) in recipes)
+                        n += Put(data, index, skill, key, RecipeRate.Of(active), batch: active is ActiveHerbloreRecipe);
                 }
             }
             Count = n;
@@ -77,7 +95,7 @@ static class LiveRates
             Sec = batch ? data.Rates[i].Sec : Math.Round(a.Seconds, 3),
             Xp = a.XpPerHour,
             Out = a.Made.Where(x => x.Item != null).Select(x => (Local(x.Item!.Id), x.PerAction * perHour)).ToList(),
-            In = a.Used.Where(x => x.Item != null).Select(x => (Local(x.Item!.Id), x.PerAction * perHour)).ToList(),
+            In = a.Used.Where(x => x.Item != null && !x.Supply).Select(x => (Local(x.Item!.Id), x.PerAction * perHour)).ToList(),
         };
         return 1;
     }

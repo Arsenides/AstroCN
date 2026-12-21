@@ -8,6 +8,7 @@ using System.Text.Json;
 using System.Threading;
 using GamesByMalcs.Melvor2;
 using GamesByMalcs.Melvor2.Components.CombatAreas;
+using GamesByMalcs.Melvor2.Components.CombatFood;
 using GamesByMalcs.Melvor2.Components.Equipment;
 using GamesByMalcs.Melvor2.Components.ItemUpgrading;
 using GamesByMalcs.Melvor2.Components.MagicSpells;
@@ -44,6 +45,8 @@ public sealed class ChartSettings
     public bool SearchPrayers { get; set; } = true;
     public bool SearchPotions { get; set; } = true;
     public bool SearchSpell { get; set; } = true;
+    /// <summary>Best setup also tries the combat-bonus food you have (glowing food for light, and the like).</summary>
+    public bool SearchFood { get; set; } = true;
     public List<string> Picked { get; set; } = new();   // target keys ticked for a scan
     /// <summary>Setups compared with A: "B" and names of saved setups.</summary>
     public List<string> Compare { get; set; } = new() { "B" };
@@ -393,6 +396,17 @@ sealed class ChartService
                 if (options.Count > 1) list.Add(new SlotChoices { SlotId = slot.Id, SlotName = slot.DisplayName.ToString(), Kind = SlotKind.Belt, Options = options });
             }
         }
+        if (Settings.SearchFood)
+        {
+            // Food you have that gives a bonus in this fight (glowing food's light in dark areas, and the like), against
+            // the food you eat now. Plain food only heals, which the fight's own food choice already covers.
+            var options = new List<SlotOption> { new("", "Food as it is", "", true) };
+            foreach (Item it in all)
+                if (owned.Contains(it.Id) && it.Capabilities.TryGet<FoodCapability>(out FoodCapability fc) && fc?.Bonuses != null
+                    && fc.Bonuses.Component == combat.Food && it != combat.Food.SelectedFood?.Item)
+                    options.Add(new SlotOption(it.Id, it.DisplayName.ToString(), "", true));
+            if (options.Count > 1) list.Add(new SlotChoices { SlotId = "food", SlotName = "Food", Kind = SlotKind.Food, Options = options });
+        }
         if (Settings.SearchSpell)
         {
             var options = new List<SlotOption>();
@@ -635,6 +649,148 @@ sealed class ChartService
                 else reply(true, best.SetupName, $"an upgrade on {now.Target.Name}: {MetricName(goal)} {Num(now.RateOf(goal).Value)} to {Num(best.RateOf(goal).Value)} an hour");
             },
         });
+    }
+
+    /// <summary>
+    /// "chart.prayers": the best prayers for a fight with the gear worn now. Each prayer you have unlocked is tried in
+    /// each free prayer slot on its own (prayer points never run out here: Course keeps them up by burying bones), and
+    /// the best that is clearly better than none is kept, the best first, one per slot. Replies ("slot=prayer;..." for
+    /// the slots it fills, words).
+    /// </summary>
+    public void AskPrayers(string targetKey, Action<string, string> reply)
+    {
+        var tried = new List<(string Slot, string Prayer)>();
+        Enqueue(new Ask
+        {
+            What = "prayers " + targetKey,
+            Plan = game =>
+            {
+                Refresh(game);
+                Target? t = targetKey.Length > 0 ? Targets.FirstOrDefault(x => x.Key == targetKey) : CurrentTarget;
+                if (t == null) return (null, new List<Setup>(), "no such fight");
+                CombatEntity? combat = Chart.Targets.Combat(game);
+                if (combat == null) return (null, new List<Setup>(), "no combat");
+                List<Prayer> prayers;
+                try { prayers = game.Data.GetDataRegistryOutput<Prayer>().GetAllObjects().Where(p => Met(p.UnlockRequirements)).ToList(); }
+                catch { prayers = new(); }
+                var empty = new Setup { Name = "none", Unlimited = true };
+                foreach (var (slot, active) in combat.Prayer.ActiveSlots)
+                    if (Met(active.UnlockRequirements)) empty.Prayers[slot.Id] = "";
+                var setups = new List<Setup> { empty };
+                foreach (var (slot, active) in combat.Prayer.ActiveSlots)
+                {
+                    if (!Met(active.UnlockRequirements)) continue;
+                    foreach (Prayer p in prayers.Where(q => q.FitsInSlot == active.FitsType))
+                    {
+                        Setup s = empty.Copy();
+                        s.Name = p.Id;
+                        s.Prayers[slot.Id] = p.Id;
+                        setups.Add(s);
+                        tried.Add((slot.Id, p.Id));
+                    }
+                }
+                return (t, setups, setups.Count > 1 ? "" : "no prayers unlocked");
+            },
+            Reply = (results, why) =>
+            {
+                if (results == null || results.Count < 2 || results[0].Failed) { reply("", why.Length > 0 ? why : "could not simulate"); return; }
+                FightResult none = results[0];
+                Metric goal = Settings.Goal;
+                var good = new List<(string Slot, string Prayer, double Value)>();
+                for (int i = 1; i < results.Count && i - 1 < tried.Count; i++)
+                {
+                    FightResult r = results[i];
+                    if (r.Failed || r.SetupIncomplete || r.Total.Deaths > none.Total.Deaths) continue;
+                    Difference d = Difference.Of(none, r, goal);
+                    if (d.Clear && d.Value > 0) good.Add((tried[i - 1].Slot, tried[i - 1].Prayer, r.RateOf(goal).Value));
+                }
+                var pick = new Dictionary<string, string>();
+                foreach (var g in good.OrderByDescending(x => x.Value))
+                    if (!pick.ContainsKey(g.Slot) && !pick.ContainsValue(g.Prayer)) pick[g.Slot] = g.Prayer;
+                string text = string.Join(";", pick.Select(x => x.Key + "=" + x.Value));
+                reply(text, pick.Count == 0
+                    ? $"no prayer is clearly better than none on {none.Target.Name}"
+                    : $"best on {none.Target.Name} for {MetricName(goal)}: " + string.Join(", ", pick.Values.Select(v => ItemName(null, v))));
+            },
+        });
+    }
+
+    /// <summary>
+    /// "chart.food": food for a fight with the gear worn now. With <paramref name="choose"/> off, only how much the food
+    /// selected now gets eaten an hour. With it on, also each food you have that heals in a fight (combat bonus foods,
+    /// and the three biggest plain heals), keeping the one that is clearly better on the goal with no more deaths, else
+    /// the food as it is. Replies (food id or "" for as it is, eaten an hour with that food, words).
+    /// </summary>
+    public void AskFood(string targetKey, bool choose, Action<string, double, string> reply)
+    {
+        var tried = new List<string>();
+        Enqueue(new Ask
+        {
+            What = "food " + targetKey,
+            Plan = game =>
+            {
+                Refresh(game);
+                Target? t = targetKey.Length > 0 ? Targets.FirstOrDefault(x => x.Key == targetKey) : CurrentTarget;
+                if (t == null) return (null, new List<Setup>(), "no such fight");
+                CombatEntity? combat = Chart.Targets.Combat(game);
+                BankEntity? bank = game.Entities.GetAllObjects().OfType<BankEntity>().FirstOrDefault();
+                if (combat == null || bank == null) return (null, new List<Setup>(), "no combat");
+                var setups = new List<Setup> { new Setup { Name = "as it is", Unlimited = true } };
+                if (choose)
+                {
+                    Item? now = combat.Food.SelectedFood?.Item;
+                    var foods = new List<(Item Item, FoodCapability Food)>();
+                    var seen = new HashSet<Item>();
+                    foreach (var st in bank.Inventory.Stacks)
+                        if (st.Quantity > 0 && st.Item != now && seen.Add(st.Item) && st.Item.Capabilities.TryGet<FoodCapability>(out FoodCapability? fc) && fc != null)
+                            foods.Add((st.Item, fc));
+                    var pick = foods.Where(f => f.Food.Bonuses != null && f.Food.Bonuses.Component == combat.Food)
+                        .Concat(foods.Where(f => f.Food.Bonuses == null).OrderByDescending(f => f.Food.BaseHealing).Take(3));
+                    foreach (var (item, _) in pick)
+                    {
+                        setups.Add(new Setup { Name = item.Id, Food = item.Id, Unlimited = true });
+                        tried.Add(item.Id);
+                    }
+                }
+                return (t, setups, "");
+            },
+            Reply = (results, why) =>
+            {
+                if (results == null || results.Count < 1 || results[0].Failed) { reply("", double.NaN, why.Length > 0 ? why : "could not simulate"); return; }
+                FightResult asIs = results[0];
+                Metric goal = Settings.Goal;
+                string best = "";
+                FightResult chosen = asIs;
+                for (int i = 1; i < results.Count && i - 1 < tried.Count; i++)
+                {
+                    FightResult r = results[i];
+                    if (r.Failed || r.SetupIncomplete || r.Total.Deaths > chosen.Total.Deaths) continue;
+                    bool fewerDeaths = r.Total.Deaths < chosen.Total.Deaths;
+                    Difference d = Difference.Of(chosen, r, goal);
+                    if (fewerDeaths || d.Clear && d.Value > 0) { best = tried[i - 1]; chosen = r; }
+                }
+                double eaten = chosen.RateOf(Metric.Eaten).Value;
+                reply(best, eaten, best.Length == 0
+                    ? $"about {eaten:N0} food an hour on {asIs.Target.Name}" + (tried.Count > 0 ? ", and no other food you have is clearly better" : "")
+                    : $"{ItemName(null, best)} is best on {asIs.Target.Name} for {MetricName(goal)}, about {eaten:N0} eaten an hour");
+            },
+        });
+    }
+
+    /// <summary>
+    /// A dark area's light: how much it needs and how much you have now, or "" in a lit area. Each point short takes
+    /// 5% off accuracy and evasion (all of it at 20 short).
+    /// </summary>
+    public static string DarknessText(Game game, Target t)
+    {
+        CombatEntity? combat = Chart.Targets.Combat(game);
+        BaseCombatArea? area = combat?.Areas.ActiveAreas.Keys.FirstOrDefault(a => a.Id == t.Area);
+        if (combat == null || area == null || area.Darkness <= 0) return "";
+        var st = combat.Player.Stats;
+        int need = Math.Max(0, (int)(area.Darkness * (1 + st.PercentDarkness.Total.Value) + st.FlatDarkness.Total.Value));
+        int have = (int)st.FlatLight.Total.Value;
+        return have >= need ? $"Dark area: needs {need} light, you have {have}."
+            : $"Dark area: needs {need} light, you have {have}: accuracy and evasion {Math.Min(20, need - have) * 5}% lower. Fights here count it; lanterns, glowing food (Best setup: Food), light toolbelt items and the Radiance prayer help.";
     }
 
     /// <summary>

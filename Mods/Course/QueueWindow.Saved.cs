@@ -31,6 +31,7 @@ sealed partial class QueueWindow
     Label _codePreview = null!, _shareNote = null!;
     Control _codeButtons = null!;
     List<Step> _codeSteps = new();
+    bool _codeLoops;   // the pasted code's queue loops: kept when it is saved as a new queue
 
     void BuildSaved(VBoxContainer box)
     {
@@ -101,7 +102,7 @@ sealed partial class QueueWindow
         _codeButtons = Kit.Row(
             WithTip(Kit.Btn("Add to my queue", () => UseCode(add: true)), "Put the code's steps after the ones in your queue now"),
             WithTip(Kit.Btn("Replace my queue", () => UseCode(add: false)), "Use only the code's steps (Undo brings yours back)"),
-            WithTip(Kit.Btn("Save as new", () => AskName("Save the code as", "", "Save", n => { _queue.SaveStepsAs(n, _codeSteps); _savedPick = n; Note($"Saved the code as \"{n}\"."); })),
+            WithTip(Kit.Btn("Save as new", () => AskName("Save the code as", "", "Save", n => { _queue.SaveStepsAs(n, _codeSteps, _codeLoops); _savedPick = n; Note($"Saved the code as \"{n}\"."); })),
                 "Keep it with your saved queues without changing the queue you have now"));
         _codeButtons.Visible = false;
         box.AddChild(_codeButtons);
@@ -269,14 +270,14 @@ sealed partial class QueueWindow
     {
         QueueState? q = _queue.ReadSaved(name);
         if (q == null || q.Steps.Count == 0) { Warn($"\"{name}\" has no steps to share."); return; }
-        DisplayServer.ClipboardSet(ShareCode.Export(q));
+        DisplayServer.ClipboardSet(ShareCode.Export(q, KitGame.Current, _queue.State.Belts));
         Note($"Copied a code for \"{name}\" ({q.Steps.Count} steps). Anyone can paste it here.");
     }
 
     void CopyCode()
     {
         if (_queue.State.Steps.Count == 0) { Warn("The queue is empty: nothing to share."); return; }
-        DisplayServer.ClipboardSet(ShareCode.Export(_queue.State));
+        DisplayServer.ClipboardSet(ShareCode.Export(_queue.State, KitGame.Current));
         Note($"Copied a code for your queue ({_queue.State.Steps.Count} steps). Anyone can paste it here.");
     }
 
@@ -287,12 +288,13 @@ sealed partial class QueueWindow
         string code = _codeEdit.Text.Trim();
         Game? game = KitGame.Current;
         if (code.Length == 0 || game == null) { _codePreview.Text = ""; _codeButtons.Visible = false; return; }
-        var (steps, problems) = ShareCode.Import(game, code);
+        var (steps, problems) = ShareCode.Import(game, code, _queue.State.Belts);
         _codeSteps = steps;
+        _codeLoops = ShareCode.Loops(code);
         _codeButtons.Visible = steps.Count > 0;
         string what = steps.Count == 0 ? "Nothing in this code can be added."
             : $"{steps.Count} step{(steps.Count == 1 ? "" : "s")}: " + string.Join(", ", steps.Take(6).Select(s => $"{Queue.Label(s)} {s.GoalText()}"))
-              + (steps.Count > 6 ? $", and {steps.Count - 6} more." : ".");
+              + (steps.Count > 6 ? $", and {steps.Count - 6} more." : ".") + (_codeLoops ? " Its queue loops (kept if you save it as a new queue)." : "");
         string bad = problems.Count == 0 ? "" : " Left out: " + string.Join("; ", problems.Take(4)) + (problems.Count > 4 ? "; and more." : ".");
         _codePreview.Text = what + bad;
         _codePreview.AddThemeColorOverride("font_color", steps.Count == 0 || problems.Count > 0 ? Kit.Gold : Kit.Text);

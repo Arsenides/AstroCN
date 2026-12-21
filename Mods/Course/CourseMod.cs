@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Godot;
 using MelvorModLoader;
 using Astrolabe.UI;
@@ -67,15 +68,32 @@ public sealed class CourseMod : IMod
             catch (Exception e) { ctx.Log("Couldn't get ready for time away: " + e.Message); }
         };
 
+        double slowLoggedAt = 0;
         ctx.Frame += () =>
         {
             double now = Time.GetTicksMsec() / 1000.0;
             var game = KitGame.Current;
+            _queue.Spent.Clear();
+            long t = System.Diagnostics.Stopwatch.GetTimestamp();
+            double Lap() { double ms = System.Diagnostics.Stopwatch.GetElapsedTime(t).TotalMilliseconds; t = System.Diagnostics.Stopwatch.GetTimestamp(); return ms; }
             _queue.Tick(game, now);
+            double queue = Lap();
             _inbox.Tick(game, now);
+            double inbox = Lap();
             _window?.Tick();
+            double window = Lap();
             _hud.Update(game);
+            double hud = Lap();
             if (_queue.State.PageButton) _pageButton.Tick(game, now); else _pageButton.Clear();
+            double page = Lap();
+            // A slow frame says which part took the time, so a hitch can be traced (at most every 5 s).
+            double total = queue + inbox + window + hud + page;
+            if (total >= 15 && now - slowLoggedAt >= 5)
+            {
+                slowLoggedAt = now;
+                string parts = string.Join(", ", _queue.Spent.Where(x => x.Value >= 1).OrderByDescending(x => x.Value).Select(x => $"{x.Key} {x.Value:0}"));
+                ctx.Log($"Slow frame: {total:0} ms: queue {queue:0}" + (parts.Length > 0 ? $" ({parts})" : "") + $", inbox {inbox:0}, window {window:0}, panel {hud:0}, page button {page:0}.");
+            }
         };
         ctx.Log("Ready. F6 opens the queue.");
     }

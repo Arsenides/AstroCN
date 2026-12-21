@@ -2,6 +2,37 @@ Extract the zips into the Melvor Idle 2 game folder (next to the game's program)
 
 Already using Melvor Mod Loader? Keep it and extract only the mod zips you want. Astrolabe mods now run on either loader. Update all Astrolabe mods together with this release.
 
+## 0.5.14
+Course: combat
+- Course 0.16.5: light for dark areas (Options, on at first). Before a fight in a dark area, Course puts on light you own until the darkness is matched, and no more: light that never runs out in a free slot first (Miner's Helmet, Glowstone Ring, Will-o'-Wisp Lantern), then jars and lit lanterns (cheapest per fight first), then glowing food, then the Radiance prayer, then swapping gear (never an offhand next to a two-handed weapon). Set bonuses count, so the Dawnsteel piece that completes the set brings the set's light too. What it swapped goes back after. It checks again during the fight, and History and an alert say when you can't reach the darkness or will soon run out. Each step can tick light items to always use together (with automatic light for the rest, or only those), or use none.
+- Course 0.16.5: prayers for combat steps: the loadout's own, the best for the fight, or none. Best asks Astrolabe Chart to try every prayer you have unlocked against the monster and keeps the ones that help most; without Chart it takes the strongest prayer for your combat style plus the strongest general one. Your own prayers go back when the queue ends.
+- Course 0.16.5: prayer points are kept up from bones in the bank (Options, on at first): the cheapest per point by sell value first, never a locked stack or bones a queued step needs. With no points or bones left the prayers go off, and back on when bones turn up; History and an alert say when your points and bones won't last an hour.
+- Course 0.16.5: new "Bury bones for prayer points" step (after Open from bank): buries one kind of bone, or any, until you have the points you set; skipped with an alert when the bones fall short.
+- Course 0.16.5: healing in fights (Options, on at first). The game only auto-eats at its auto-eat point, so a hard hitter could knock you out between eats. Course eats your food up to near full as soon as two of the monster's biggest hits could take you to that point, in any fight, queued or not. An optional HP floor makes it heal earlier.
+- Course 0.16.5: food in fights works like thieving: the fight's bonus food (glowing food, damage food) stays on and Course heals with your plain food. Each combat step picks its food: as it is, the biggest heal, the cheapest per HP, or the best for the fight (asks Chart). With Chart installed, a step warns when your food won't last an hour; any step warns when the monster can knock you out from full HP or with two hits in a row. All food settings are on a new Options > Food page, shared by fights, thieving and agility.
+- Course 0.16.5: pausing the queue on a combat step pauses the fight, and Resume unpauses it; pausing or unpausing the fight in the game does the same to the queue.
+
+Course: everything else
+- Course 0.16.5: the planner uses your own rates, read from the game, for Woodcutting, Mining, Fishing, Thieving, Agility, Hunting and Astrology too, the same numbers Spyglass shows.
+- Course 0.16.5: share codes keep each step's loadout (found by name in someone else's game), weapon, stance, toolbelt set, prayers, food and light, and saving a pasted code as a new queue keeps whether it loops.
+- Course 0.16.5: no more short freeze every 30 seconds while a queue runs (the Mastery Guild equip check).
+- Course 0.16.5: no longer empties the food slot when you start thieving or agility with only food Options save for combat (#10). It keeps your food selected and says so in History.
+- Course 0.16.5: Course has its own tests now, for goal text, counting and share codes (thanks jonbarksdale, #12).
+
+Spyglass
+- Spyglass 0.5.6: recipe rates cover the gathering skills: every tree, rock, fishing spot, thieving target, agility path, hunting animal and constellation gets its XP, gold or profit per hour, and hovering its XP shows the whole hour. Per hit for Woodcutting and Mining, per cast for Fishing (bait used included), per attempt for Thieving, per lap for Agility, per catch for Hunting and per study for Astrology. Thieving and Agility show the HP you lose and the food that eats, and the panel says how long your bait or food lasts.
+- Spyglass 0.5.6: the hour panel also shows when you hover the XP in the panel on the right (the recipe you picked or are making, or the tree, rock or spot you're on).
+- Spyglass 0.5.6: each skill's cards show the rate in one fixed place next to the XP tag, and it's in place right after a tab switch.
+
+Chart
+- Chart 0.1.3: other mods can ask Chart for the best prayers and the best food for a fight, and how much food a fight eats (Course uses all three). Best setup can also try your glowing foods (Try: Food), and the fight details show a dark area's darkness and the light you have.
+
+Loader and wiki
+- Loader 0.5.14: Uninstall.cmd stops while the game is running, as Install.cmd does (Mac: pull request #11 by jonbarksdale).
+- Loader 0.5.14: a late frame is written to AstrolabeLoader.log with what each mod took, to find the cause of lag.
+- Wiki planner: a plan with a part it can't time (a monster drop) says so instead of "< 1 min".
+- Wiki: with a save loaded on the public wiki, item and monster pages no longer sit at "Working out your best ways..." for ever; they point to Astrolabe Tools for those panels.
+
 ## 0.5.13
 - Spyglass 0.5.5: recipe rates (turn on under Spyglass's item list). Every recipe card of Smithing, Crafting, Fletching, Runecrafting, Beastcrafting, Cooking, Herblore and Firemaking shows its XP, gold or profit per hour, whichever you pick; the best one you can make is in gold. Hover the card's XP for the whole hour: XP, what it makes and uses, what that sells for, the profit over selling the ingredients, how long one takes, and how long your bank lasts. Your gear, upgrades and mastery count.
 - Course 0.16.4: the planner also uses your own rates for Herblore and Firemaking, the same numbers Spyglass shows.

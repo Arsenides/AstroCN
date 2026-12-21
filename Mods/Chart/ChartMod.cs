@@ -11,6 +11,11 @@ namespace Astrolabe.Chart;
 ///   "chart.upgrade" ("item id", "target key" or "", Action&lt;bool, string, string&gt; reply): is wearing the item
 ///                   better? Replies (yes, slot id it is best in, words).
 ///   "chart.rates"   ("target key" or "", Action&lt;double, double, double, string&gt; reply): kills, style XP, deaths an hour.
+///   "chart.prayers" ("target key" or "", Action&lt;string, string&gt; reply): the best prayers for the fight with the gear
+///                   worn now. Replies ("slot id=prayer id;..." or "", words).
+///   "chart.food"    ("target key" or "", bool choose, Action&lt;string, double, string&gt; reply): food eaten an hour with
+///                   the food selected now; with choose, also the best food you have for the fight. Replies (food id
+///                   or "" for as it is, eaten an hour, words).
 ///   "chart.open"    ("target key" or null): opens the window on that fight.
 /// </summary>
 public sealed class ChartMod : IMod
@@ -31,6 +36,14 @@ public sealed class ChartMod : IMod
         Messages.Subscribe("chart.rates", d =>
         {
             if (d is ValueTuple<string, Action<double, double, double, string>> (string target, var reply)) _s.AskRates(target, reply);
+        });
+        Messages.Subscribe("chart.prayers", d =>
+        {
+            if (d is ValueTuple<string, Action<string, string>> (string target, var reply)) _s.AskPrayers(target, reply);
+        });
+        Messages.Subscribe("chart.food", d =>
+        {
+            if (d is ValueTuple<string, bool, Action<string, double, string>> (string target, bool choose, var reply)) _s.AskFood(target, choose, reply);
         });
         Messages.Subscribe("chart.open", _ => { Ensure(); _window!.Open(); });
         ctx.Frame += () =>

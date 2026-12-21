@@ -145,7 +145,7 @@ sealed class QueueHud
                 Step s = cur[i];
                 var row = _lines.GetChild<HBoxContainer>(i);
                 // A Fastest XP or Mastery step can switch action: its icon follows.
-                row.GetChild<TextureRect>(0).Texture = Kit.Icon(s.IsSell || s.IsShop || s.IsOpen ? Catalog.ItemIcon(game!, s.Item) : Catalog.ActionIcon(game!, s.Effective), 18);
+                row.GetChild<TextureRect>(0).Texture = Kit.Icon(s.IsSell || s.IsShop || s.IsOpen || s.IsBury ? Catalog.ItemIcon(game!, s.Item) : Catalog.ActionIcon(game!, s.Effective), 18);
                 var text = row.GetChild<Label>(1);
                 text.Text = Queue.Label(s);
                 text.AddThemeColorOverride("font_color", s.State.StartsWith("waiting") ? Kit.Gold : Kit.Text);
@@ -164,7 +164,7 @@ sealed class QueueHud
                 var row = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
                 var icon = new TextureRect
                 {
-                    Texture = Kit.Icon(s.IsSell || s.IsShop || s.IsOpen ? Catalog.ItemIcon(game!, s.Item) : Catalog.ActionIcon(game!, s.Effective), 18),
+                    Texture = Kit.Icon(s.IsSell || s.IsShop || s.IsOpen || s.IsBury ? Catalog.ItemIcon(game!, s.Item) : Catalog.ActionIcon(game!, s.Effective), 18),
                     StretchMode = TextureRect.StretchModeEnum.KeepCentered,
                     CustomMinimumSize = new Vector2(20, 20),
                     MouseFilter = Control.MouseFilterEnum.Ignore,

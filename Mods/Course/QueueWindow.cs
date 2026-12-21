@@ -89,9 +89,11 @@ sealed partial class QueueWindow
     (int Count, DateTime Last, int Show) _historyShown;
     HistoryEntry? _historyNewest;   // the newest entry when the history list was last filled
     static readonly int[] s_historyKeep = { 500, 2000, 10000 };
-    CheckBox _optGear = null!, _optGauntlet = null!, _optFinesseFood = null!;
+    CheckBox _optGear = null!, _optGauntlet = null!, _optLight = null!, _optPrayers = null!, _optFinesseFood = null!;
     readonly OptionButton _gear, _weapon, _stance;
-    readonly HBoxContainer _gearRow;
+    readonly MenuButton _light;
+    readonly HBoxContainer _gearRow, _lightRow, _prayerRow, _foodRow;
+    readonly OptionButton _prayers, _food;
     readonly Label _combatNote;
     GridContainer _gearGrid = null!;
     Label _gearNote = null!;
@@ -198,6 +200,26 @@ sealed partial class QueueWindow
         _stance.ItemSelected += _ => UpdateSummary();
         _gearRow = Kit.Row(Field("Wearing"), _gear, Kit.Label("weapon", null, 13, "Dim"), _weapon, Kit.Label("stance", null, 13, "Dim"), _stance);
         addBox.AddChild(_gearRow);
+        _light = new MenuButton { Flat = false, CustomMinimumSize = new Vector2(260, 0), TooltipText = "Light in dark areas. Automatic puts on the light you own until the darkness is matched: light that is never used up first, then the cheapest per fight, and no more than needed. Tick any number of items to always use them together (automatic still fills any gap, unless you tick Only the ticked ones), or pick None." };
+        _light.GetPopup().HideOnCheckableItemSelection = false;
+        _light.GetPopup().IdPressed += LightPicked;
+        _lightRow = Kit.Row(Field("Light"), _light);
+        addBox.AddChild(_lightRow);
+        _prayers = new OptionButton { CustomMinimumSize = new Vector2(260, 0), TooltipText = "Prayers for the fight. Loadout's own leaves what the loadout has. Best for the fight asks Astrolabe Chart to try each prayer you have unlocked against this monster and keeps the ones that help most (without Chart, the strongest prayer for your combat style plus the strongest general one). None turns prayers off, which saves bones. Prayer points are kept up from bones in the bank (Options)." };
+        _prayers.AddItem("Loadout's own"); _prayers.SetItemMetadata(0, "");
+        _prayers.AddItem("Best for the fight"); _prayers.SetItemMetadata(1, PrayerCare.Best);
+        _prayers.AddItem("None"); _prayers.SetItemMetadata(2, PrayerCare.None);
+        _prayers.ItemSelected += _ => UpdateSummary();
+        _prayerRow = Kit.Row(Field("Prayers"), _prayers);
+        addBox.AddChild(_prayerRow);
+        _food = new OptionButton { CustomMinimumSize = new Vector2(260, 0), TooltipText = "Food for the fight. As it is leaves the loadout's food. The biggest heal and the cheapest per HP pick from the food under Heals with (Options: Food). Best for the fight asks Astrolabe Chart to try your combat bonus foods and biggest heals against this monster. With Chart installed, a step also warns when your food won't last an hour." };
+        _food.AddItem("As it is"); _food.SetItemMetadata(0, "");
+        _food.AddItem("The biggest heal"); _food.SetItemMetadata(1, "*heal");
+        _food.AddItem("The cheapest per HP"); _food.SetItemMetadata(2, "*cheap");
+        _food.AddItem("Best for the fight"); _food.SetItemMetadata(3, "*best");
+        _food.ItemSelected += _ => UpdateSummary();
+        _foodRow = Kit.Row(Field("Food"), _food);
+        addBox.AddChild(_foodRow);
         _belt = new OptionButton { CustomMinimumSize = new Vector2(300, 0), TooltipText = "A toolbelt set to put on when this step starts. Make sets in the Toolbelts tab." };
         _belt.ItemSelected += _ => UpdateSummary();
         _sellOut = new CheckBox { Text = "Sell what it makes as it comes in (never locked bank stacks)", ButtonPressed = true };
@@ -491,11 +513,12 @@ sealed partial class QueueWindow
             }),
             ("Options", new[]
             {
-                new TourStep("Sections", "Options are in four sections. Pick one on the left. Settings that depend on another sit under it and dim when it's off.", () => _optNav[0].GetParent() as Control, () => Opt(0)),
+                new TourStep("Sections", "Options are in five sections. Pick one on the left. Settings that depend on another sit under it and dim when it's off.", () => _optNav[0].GetParent() as Control, () => Opt(0)),
                 new TourStep("Queue", "Start over when it ends, take finished steps off, pause when the bank is full, and a sound and taskbar flash when it needs you.", () => _optPages[0], () => Opt(0)),
-                new TourStep("Gear and combat", "Put on each step's gear when it starts. Under it: the default combat loadout and the slayer gauntlet. And stopping a combat step when its food runs out.", () => _optPages[1], () => Opt(1)),
-                new TourStep("Thieving and agility", "Best XP gear, and food: keeps the bonus food (sushi, soup) on and heals with plain food before a failure could knock you out. Your food list folds by group; untick a food to keep it out. Pick what a step does when healing food runs out; Make more shows what it would make and how.", () => _optPages[2], () => Opt(2)),
-                new TourStep("Display", "The small panel that shows the current step while the queue runs, and the Queue button on the game's skill and combat pages.", () => _optPages[3], () => Opt(3)),
+                new TourStep("Gear and combat", "Put on each step's gear when it starts. Under it: the default combat loadout, the slayer gauntlet, light for dark areas and prayer points. And more ammo when it runs out.", () => _optPages[1], () => Opt(1)),
+                new TourStep("Thieving and agility", "Best XP gear, and food: keeps the bonus food (sushi, soup) on and heals with plain food before a failure could knock you out, at the HP you set.", () => _optPages[2], () => Opt(2)),
+                new TourStep("Food", "In fights: keep the fight's bonus food on and heal with plain food, heal before a big hit, and switch food when it runs out. Then what fights, thieving and agility share: the eating order, what a step does when healing food runs out (Make more shows what it would make and how), and your food list, which folds by group; untick a food to keep it out.", () => _optPages[3], () => Opt(3)),
+                new TourStep("Display", "The small panel that shows the current step while the queue runs, and the Queue button on the game's skill and combat pages.", () => _optPages[4], () => Opt(4)),
             }));
     }
 
@@ -706,7 +729,7 @@ sealed partial class QueueWindow
             list.Add((Goal.MinorNodes, "it can unlock minor node"));
             list.Add((Goal.Knowledge, "it has this much knowledge"));
         }
-        list.Add((Goal.Times, IsDungeon(game, a) ? "this many runs are done" : Gear.IsCombat(game, a.Entity) ? "this many kills are done" : "it is done"));
+        list.Add((Goal.Times, Step.TimesGoalLabel(IsDungeon(game, a), Gear.IsCombat(game, a.Entity))));
         list.Add((Goal.Minutes, "time passes"));
         if (IsDungeon(game, a)) list.Add((Goal.UntilStops, "the dungeon run ends"));
         else if (Catalog.NeedsInput(game, a)) list.Add((Goal.UntilStops, "materials run out"));
@@ -742,15 +765,18 @@ sealed partial class QueueWindow
         ActionRef? a = _do.Selected;
 
         _goal.Visible = !sell && _goal.ItemCount > 0;
-        _untilLabel.Text = _do.IsOpen ? "Open" : sell ? "Sell" : "Until";
+        _untilLabel.Text = _do.IsOpen ? "Open" : _do.IsBury ? "Bury" : sell ? "Sell" : "Until";
         _keep.Visible = sell;
+        _keep.Text = _do.IsBury ? "until" : "keep";
         bool timed = !sell && g == Goal.Minutes;
         _amount.Visible = !timed && (sell || g is not (Goal.UntilStops or Goal.Observed or Goal.MasteryRank));
         _hours.Visible = _minutes.Visible = timed;
         bool courseTech = !sell && g == Goal.Technique && !_do.IsTech;
         _target.Visible = sell || g is Goal.BankCount or Goal.MoreItems or Goal.Level or Goal.MasteryRank || courseTech;
-        _amount.Format = Kit.SpinText(g is Goal.Level or Goal.Technique or Goal.JournalLevel && !sell ? "level" : "",
-            sell ? "" : g switch { Goal.Minutes => "min", Goal.Times => _do.IsSlayer ? "tasks" : a != null && game != null && IsDungeon(game, a) ? "runs" : "times", Goal.Gold => "GP", Goal.Knowledge => "knowledge", _ => "" });
+        string unit = _do.IsBury ? "points" : sell ? "" : g switch { Goal.Minutes => "min", Goal.Times => Step.TimesUnit(_do.IsSlayer, a != null && game != null && IsDungeon(game, a)), Goal.Gold => "GP", Goal.Knowledge => "knowledge", _ => "" };
+        _amount.Format = Kit.SpinText(g is Goal.Level or Goal.Technique or Goal.JournalLevel && !sell ? "level" : "", unit);
+        // Room for the number beside a long unit ("12,500 points", "400 knowledge").
+        _amount.CustomMinimumSize = new Vector2(unit.Length > 5 ? 200 : 130, 0);
         // "sell [item] keep [n]", "a skill reaches [skill] [level n]", "a technique reaches [technique] [level n]", "the bank holds [n] [item]"
         bool targetFirst = sell || g is Goal.Level or Goal.MasteryRank || courseTech;
         _goalRow.MoveChild(_target.Button, targetFirst ? 2 : 6);
@@ -758,8 +784,8 @@ sealed partial class QueueWindow
         if (game != null && sell)
         {
             string? cur = select ?? _target.SelectedId;
-            _target.Placeholder = _do.IsOpen ? "Choose a chest or pack in the bank" : "Choose an item in the bank";
-            _target.SetItems(BankPicks(game, _do.IsOpen), cur);
+            _target.Placeholder = _do.IsOpen ? "Choose a chest or pack in the bank" : _do.IsBury ? "Choose bones in the bank" : "Choose an item in the bank";
+            _target.SetItems(_do.IsBury ? BonePicks(game) : BankPicks(game, _do.IsOpen), _do.IsBury ? cur ?? PrayerCare.AnyBones : cur);
         }
         else if (game != null && a != null && g == Goal.Level)
         {
@@ -803,6 +829,9 @@ sealed partial class QueueWindow
 
         bool combat = !sell && game != null && a != null && Gear.IsCombat(game, a.Entity);
         _gearRow.Visible = _combatNote.Visible = combat;
+        _lightRow.Visible = combat && game != null && a != null && CombatSetup.LightNeeded(game, a) > 0;
+        _prayerRow.Visible = combat;
+        _foodRow.Visible = combat;
         bool belted = !sell && !combat && game != null && a != null && !_do.IsBest && Belts.HasToolbelt(game, a.Entity);
         _beltRow.Visible = belted;
         _goldRow.Visible = !sell && _do.IsGold;
@@ -825,6 +854,7 @@ sealed partial class QueueWindow
             FillGear(game!, _gear.ItemCount > 0 ? SelectedGear : Gear.SkillDefault);
             FillWeapons(game!, _weapon.ItemCount > 0 ? SelectedWeapon : "");
             FillStances(game!, _stance.ItemCount > 0 ? SelectedStance : "");
+            FillLight(game!, SelectedLight);
             UpdateCombatNote(game!);
         }
 
@@ -844,6 +874,7 @@ sealed partial class QueueWindow
         if (_loading || game == null) { UpdateSummary(); return; }
         Goal g = SelectedGoal;
         string? id = _target.SelectedId;
+        if (_do.IsBury) { SetAmount(1, 10_000_000, (int)Math.Min(10_000_000, PrayerCare.Points(game) + 500)); return; }
         if (_do.IsBank) { SetAmount(0, 10_000_000, 0); return; }
         switch (g)
         {
@@ -918,6 +949,17 @@ sealed partial class QueueWindow
         UpdateSummary();
     }
 
+    /// <summary>Bones in the bank that give prayer points, after "Any bones" (the cheapest per point first).</summary>
+    static List<PickItem> BonePicks(Game game)
+    {
+        var bones = PrayerCare.Bones(game);
+        var list = new List<PickItem> { new(PrayerCare.AnyBones, "Any bones, cheapest per point first", null,
+            Note: $"{bones.Sum(b => b.Have * b.PointsEach):N0} points in the bank") };
+        list.AddRange(bones.Select(b => new PickItem(b.Item.Id, b.Item.DisplayName.ToString(), b.Item.Icon,
+            Note: $"have {b.Have:N0}, {b.PointsEach:N0} point{(b.PointsEach == 1 ? "" : "s")} each")));
+        return list;
+    }
+
     /// <summary>Bank stacks to sell, or with openable only the chests and packs.</summary>
     List<PickItem> BankPicks(Game game, bool openable = false)
     {
@@ -947,14 +989,24 @@ sealed partial class QueueWindow
         if (game == null) { _summary.Text = ""; return; }
         if (s == null)
         {
-            _summary.Text = _do.IsOpen ? "Choose a chest or pack to open." : _do.IsSell ? "Choose an item to sell." : _do.Selected == null ? "Choose what to do." : "Choose " + (SelectedGoal == Goal.Level ? "a skill." : SelectedGoal == Goal.Technique ? "a technique." : "an item.");
+            _summary.Text = _do.IsOpen ? "Choose a chest or pack to open." : _do.IsBury ? "Choose bones to bury." : _do.IsSell ? "Choose an item to sell." : _do.Selected == null ? "Choose what to do." : "Choose " + (SelectedGoal == Goal.Level ? "a skill." : SelectedGoal == Goal.Technique ? "a technique." : "an item.");
             _summary.AddThemeColorOverride("font_color", Kit.Dim);
             return;
         }
         var warn = new List<string>();
         string text = $"{Queue.Label(s)}, {s.GoalText()}";
-        if (!s.IsSell && !s.IsOpen && !s.IsBest && Finesse.RateNote(game, s.Action) is { Length: > 0 } rate) text += $" ({rate})";
-        if (s.IsOpen)
+        if (!s.IsSell && !s.IsOpen && !s.IsBury && !s.IsBest && Finesse.RateNote(game, s.Action) is { Length: > 0 } rate) text += $" ({rate})";
+        if (s.IsBury)
+        {
+            long have = PrayerCare.Points(game);
+            var keep = PrayerCare.Needed(game, _queue.State.Steps);
+            long inBones = s.Item == PrayerCare.AnyBones ? PrayerCare.PointsInBones(game, keep)
+                : PrayerCare.Bones(game, keep).Where(b => b.Item.Id == s.Item).Sum(b => b.Have * b.PointsEach);
+            text = have >= s.Amount ? $"You have {have:N0} prayer points already, so it buries nothing."
+                : $"Buries {(s.Item == PrayerCare.AnyBones ? "bones, the cheapest per point first," : s.ItemName)} from the bank when it runs until you have {s.Amount:N0} prayer points (you have {have:N0}). Never locked stacks, or bones a step in the queue needs.";
+            if (have < s.Amount && have + inBones < s.Amount) warn.Add($"The bones in the bank give {inBones:N0} points, {s.Amount - have - inBones:N0} short, so the step will be skipped.");
+        }
+        else if (s.IsOpen)
         {
             int have = Queue.BankCount(game, s.Item);
             text = $"Opens {Math.Max(0, have - s.Amount):N0} {s.ItemName} when it runs" + (s.Amount > 0 ? $" and keeps {s.Amount:N0}" : "")
@@ -1129,6 +1181,9 @@ sealed partial class QueueWindow
                     if (s.Weapon == CombatSetup.Best) text += ", with the best weapon and stance you own for it";
                     else if (s.Weapon.Length > 0) text += $", holding {_weapon.GetItemText(_weapon.Selected)}";
                     if (s.Stance.Length > 0 && s.Weapon != CombatSetup.Best) text += $", {_stance.GetItemText(_stance.Selected)} stance";
+                    if (s.Prayers == PrayerCare.Best) text += Messages.HasListener("chart.prayers") ? ", and the prayers Chart finds best" : ", and the strongest prayers for your style (install Chart to try them all)";
+                    if (s.Food == "*heal") text += ", eating the biggest heal"; else if (s.Food == "*cheap") text += ", eating the cheapest food per HP"; else if (s.Food == "*best") text += Messages.HasListener("chart.food") ? ", eating the food Chart finds best" : ", food as it is (install Chart for the best food)";
+                    else if (s.Prayers == PrayerCare.None) text += ", no prayers";
                 }
             }
             text += ".";
@@ -1149,6 +1204,7 @@ sealed partial class QueueWindow
             {
                 Action = _do.IsOpen
                     ? new ActionRef { Entity = Starter.OpenEntity, Label = $"Open from bank: {item.Text}" }
+                    : _do.IsBury ? new ActionRef { Entity = PrayerCare.Entity, Label = item.Id == PrayerCare.AnyBones ? "Bury bones" : $"Bury {item.Text}" }
                     : new ActionRef { Entity = Starter.SellEntity, Label = $"Sell from bank: {item.Text}" },
                 Goal = Goal.BankCount, Amount = AmountValue(), Item = item.Id, ItemName = item.Text,
             };
@@ -1159,7 +1215,7 @@ sealed partial class QueueWindow
         var s = new Step
         {
             Action = a, Goal = SelectedGoal, Amount = AmountValue(),
-            Gear = fight ? SelectedGear : Gear.SkillDefault, Weapon = fight ? SelectedWeapon : "", Stance = fight ? SelectedStance : "",
+            Gear = fight ? SelectedGear : Gear.SkillDefault, Weapon = fight ? SelectedWeapon : "", Stance = fight ? SelectedStance : "", Light = fight && _lightRow.Visible ? SelectedLight : "", Prayers = fight ? SelectedPrayers : "", Food = fight ? SelectedFood : "",
             Belt = _beltRow.Visible ? SelectedBelt : "",
             SellOutput = !_goldRow.Visible || _sellOut.ButtonPressed,
             Funding = _fundRow.Visible ? (Funding)Math.Max(0, _funding.Selected) : Funding.Bank,
@@ -1251,11 +1307,14 @@ sealed partial class QueueWindow
         {
             _do.Fill(game);
             _do.Show(s.Action);
-            if (!s.IsSell && !s.IsOpen) FillGoals(game, s.Goal);
+            if (!s.IsSell && !s.IsOpen && !s.IsBury) FillGoals(game, s.Goal);
             FillGear(game, s.Gear);
+            for (int p = 0; p < _prayers.ItemCount; p++) if (_prayers.GetItemMetadata(p).AsString() == s.Prayers) _prayers.Select(p);
+            for (int p = 0; p < _food.ItemCount; p++) if (_food.GetItemMetadata(p).AsString() == s.Food) _food.Select(p);
             FillWeapons(game, s.Weapon);
             FillStances(game, s.Stance);
-            if (!s.IsSell && !s.IsOpen) FillBelt(s.Action.Entity, s.Belt);
+            FillLight(game, s.Light);
+            if (!s.IsSell && !s.IsOpen && !s.IsBury) FillBelt(s.Action.Entity, s.Belt);
             _sellOut.ButtonPressed = s.SellOutput;
             _funding.Select((int)s.Funding);
             _reward.ButtonPressed = s.UseRewardMode;
@@ -1640,9 +1699,9 @@ sealed partial class QueueWindow
     // ---- options ----
     // Four sections picked from a list on the left; only the picked one shows.
 
-    static readonly string[] s_optNames = { "Queue", "Gear and combat", "Thieving and agility", "Display" };
-    readonly Button[] _optNav = new Button[4];
-    readonly VBoxContainer[] _optPages = new VBoxContainer[4];
+    static readonly string[] s_optNames = { "Queue", "Gear and combat", "Thieving and agility", "Food", "Display" };
+    readonly Button[] _optNav = new Button[5];
+    readonly VBoxContainer[] _optPages = new VBoxContainer[5];
     int _optPage;
     Control _gearKids = null!, _foodBox = null!, _makeBox = null!;
 
@@ -1727,41 +1786,54 @@ sealed partial class QueueWindow
         _gearGrid.AddThemeConstantOverride("h_separation", 10);
         kids.AddChild(_gearGrid);
         _optGauntlet = Setting(kids, "Wear a slayer gauntlet on slayer tasks", "When a combat step's monster is one of your slayer tasks. Your gloves go back on after.", s => s.SlayerGauntlet, (s, v) => s.SlayerGauntlet = v);
+        _optLight = Setting(kids, "Bring light to dark areas", "Light you own goes on until a dark area's darkness is matched (each point short costs 5% accuracy and evasion), and comes off after.", s => s.Light, (s, v) => s.Light = v, "In a dark area every point of light you are short takes 5% off your accuracy and evasion (all of it at 20 short). Before the fight, light you own goes on until the darkness is matched, no more than needed: first light that is never used up in a free slot (Miner's Helmet, Glowstone Ring, Will-o'-Wisp Lantern), then light that is used up in a free slot (Fireflies in a Jar, a lit lantern), cheapest per fight first, then glowing food, then the Radiance prayer while you have points, then gear in place of what a slot holds (never an offhand next to a two-handed weapon). What it took off goes back after. Every 15 seconds of the fight it checks again, so the next source goes on when lanterns or jars run out. History and an alert say when you can't reach it or when what it uses will run out soon. Each combat step can also tick light items to always use together (with or without automatic light for the rest), or use none.");
+        _optPrayers = Setting(kids, "Keep prayer points up with bones", "Buries bones from the bank when prayer points run low in a fight, cheapest per point first.", s => s.BuryBones, (s, v) => s.BuryBones = v, "While prayers are on in a fight, bones from the bank are buried when your prayer points fall below about a quarter of an hour's use, up to half an hour's worth: the cheapest bones per point first (by sell value), never a locked stack or bones a step in the queue needs. With no points or bones left the prayers go off, and back on when bones turn up. History and an alert say when your points and bones won't last an hour. Each combat step also picks its prayers: the loadout's own, the best for the fight (Chart tries them when installed), or none.");
         _gearKids = Indent(kids, 28);
         g.AddChild(_gearKids);
-        Setting(g, "Switch food when a fight's food runs out", "Other food from the bank goes on: the fight's bonus food first, then the biggest heal (never thieving or agility bonus food, or food hidden in the game's food list). With none left, When a step runs out under Thieving and agility decides; Keep going stops the step.", s => s.FoodGuard, (s, v) => s.FoodGuard = v);
         Setting(g, "Put on more ammo when it runs out", "Arrows or bolts from the bank that the weapon fires, the strongest against the monster first. With none left, the step stops.", s => s.AmmoSwap, (s, v) => s.AmmoSwap = v);
 
-        BuildFinesseOptions(_optPages[2]);
+        BuildFinesseOptions(_optPages[2], _optPages[3]);
 
         // Display
-        VBoxContainer d = _optPages[3];
+        VBoxContainer d = _optPages[4];
         Setting(d, "Show the current step in a small panel", "While the queue runs. Drag it anywhere; \"–\" folds it.", s => s.Hud, (s, v) => s.Hud = v);
         d.AddChild(Indent(Kit.Row(Kit.Btn("Put the panel back in its first spot", () => _queue.SetOption(s => { s.HudX = s.HudY = s.HudFx = s.HudFy = -1; s.HudMin = false; }))), 28));
         Setting(d, "Queue button on skill and combat pages", "Top right of the page. It opens Add a step with that page's action picked.", s => s.PageButton, (s, v) => s.PageButton = v);
     }
 
-    void BuildFinesseOptions(VBoxContainer t)
+    void BuildFinesseOptions(VBoxContainer t, VBoxContainer food)
     {
         Setting(t, "Wear the best gear for XP", "The gear you own that gives the most XP for the target, then the best loot (thieving) or least damage (agility). Not for steps with their own toolbelt set.", s => s.FinesseGear, (s, v) => s.FinesseGear = v);
         _optFinesseFood = Setting(t, "Look after food", "Keeps the skill's bonus food (sushi, soup) selected, and heals before a failure could knock you out.", s => s.FinesseFood, (s, v) => s.FinesseFood = v);
         _optFinesseFood.Toggled += on => { _foodBox.Modulate = on ? Colors.White : new Color(1, 1, 1, 0.45f); RefreshFood(); };
 
+        var floor = Kit.Spin(new SpinBox { MinValue = 0, MaxValue = 90, Format = Kit.SpinText(suffix: "%"), Value = _queue.State.FinesseFloor, CustomMinimumSize = new Vector2(100, 0) });
+        floor.ValueChanged += v => _queue.SetOption(s => s.FinesseFloor = (int)v);
+        floor.TooltipText = "Heal at this HP percent or below, as well as whenever two failures could reach the game's auto-eat point.";
+        _foodBox = Indent(Kit.Row(Kit.Label("Also heal below", null, 13, "Dim"), floor, Kit.Label("HP", null, 13, "Dim")), 28);
+        t.AddChild(_foodBox);
+        t.AddChild(Indent(Hint("Healing food, eating order and what happens when it runs out are under Food."), 28));
+
+        // Food: fights first, then what fights, thieving and agility share (the food list, eating order, running out).
+        food.AddChild(Kit.Label("In fights", null, 13));
+        Setting(food, "Keep the fight's bonus food on, heal with plain food", "Like thieving: the fight's bonus food (glowing food for light, damage food) stays selected, and healing uses food from Heals with below.", s => s.FightKeepBonus, (s, v) => s.FightKeepBonus = v,
+            "When Course heals you in a fight and the selected food has a combat bonus, it puts on the first food under Heals with (in the Eat first order), eats up, and puts the bonus food back. The game's own auto-eat still eats whatever is selected, which Course's earlier healing rarely lets it reach. With no plain food left it eats the bonus food rather than let you fall.");
+        Setting(food, "Heal in fights before a big hit", "Eats your fight food before two of the monster's biggest hits could reach the game's auto-eat point.", s => s.FightHeal, (s, v) => s.FightHeal = v, "The game only auto-eats once your HP is at its auto-eat point, so a monster that hits hard can knock you out between eats. With this on, in any fight Course eats your selected food up to near full as soon as two of the monster's biggest hits could take you down to that point (or at the HP below). It eats the food you picked for the fight; Switch food (below) keeps it stocked.");
+        var fightFloor = Kit.Spin(new SpinBox { MinValue = 0, MaxValue = 90, Format = Kit.SpinText(suffix: "%"), Value = _queue.State.FightFloor, CustomMinimumSize = new Vector2(100, 0), TooltipText = "Also heal in fights at this HP percent or below. 0: only when two of the monster's biggest hits could reach the auto-eat point." });
+        fightFloor.ValueChanged += v => _queue.SetOption(s => s.FightFloor = (int)v);
+        food.AddChild(Indent(Kit.Row(Kit.Label("Also heal in fights below", null, 13, "Dim"), fightFloor, Kit.Label("HP", null, 13, "Dim")), 28));
+        Setting(food, "Switch food when a fight's food runs out", "Other food from the bank goes on: the fight's bonus food first, then the biggest heal.", s => s.FoodGuard, (s, v) => s.FoodGuard = v, "Other food from the bank goes on: the fight's bonus food first, then the biggest heal (never thieving or agility bonus food, or food hidden in the game's food list). With none left, When a step runs out under Thieving and agility decides; Keep going stops the step.");
+        food.AddChild(Kit.Label("Food list, eating order and running out", null, 13));
+        food.AddChild(Hint("For fights, thieving and agility."));
         var box = new VBoxContainer();
         box.AddThemeConstantOverride("separation", 8);
-        _foodBox = Indent(box, 28);
-        t.AddChild(_foodBox);
+        food.AddChild(Indent(box, 28));
         _foodSummary = Hint("");
         box.AddChild(_foodSummary);
 
         var grid = new GridContainer { Columns = 2 };
         grid.AddThemeConstantOverride("h_separation", 12);
         grid.AddThemeConstantOverride("v_separation", 6);
-        var floor = Kit.Spin(new SpinBox { MinValue = 0, MaxValue = 90, Format = Kit.SpinText(suffix: "%"), Value = _queue.State.FinesseFloor, CustomMinimumSize = new Vector2(100, 0) });
-        floor.ValueChanged += v => _queue.SetOption(s => s.FinesseFloor = (int)v);
-        floor.TooltipText = "Heal at this HP percent or below, as well as whenever two failures could reach the game's auto-eat point.";
-        grid.AddChild(Kit.Label("Also heal below", null, 13, "Dim"));
-        grid.AddChild(Kit.Row(floor, Kit.Label("HP", null, 13, "Dim")));
         _eatOrder = new OptionButton { CustomMinimumSize = new Vector2(400, 0) };
         _eatOrder.AddItem("The cheapest per HP (gives up the least gold)");
         _eatOrder.AddItem("The biggest heal");
@@ -1855,15 +1927,19 @@ sealed partial class QueueWindow
     }
 
     /// <summary>A checkbox as wide as its text, with a short dim line under it.</summary>
-    CheckBox Setting(VBoxContainer to, string text, string hint, Func<QueueState, bool> get, Action<QueueState, bool> set)
+    /// <summary>A ticked option with a one-line hint under it; <paramref name="more"/> (the full story) shows on hover.</summary>
+    CheckBox Setting(VBoxContainer to, string text, string hint, Func<QueueState, bool> get, Action<QueueState, bool> set, string more = "")
     {
         CheckBox c = Option(text, get, set);
         c.SizeFlagsHorizontal = Control.SizeFlags.ShrinkBegin;
+        if (more.Length > 0) c.TooltipText = more;
         if (hint.Length == 0) { to.AddChild(c); return c; }
         var box = new VBoxContainer();
         box.AddThemeConstantOverride("separation", 0);
         box.AddChild(c);
-        box.AddChild(Indent(Hint(hint), 28));
+        Label h = Hint(more.Length > 0 ? hint + " Hover for more." : hint);
+        if (more.Length > 0) { h.TooltipText = more; h.MouseFilter = Control.MouseFilterEnum.Pass; }
+        box.AddChild(Indent(h, 28));
         to.AddChild(box);
         return c;
     }
@@ -2099,6 +2175,74 @@ sealed partial class QueueWindow
 
     string SelectedWeapon => _weapon.Selected < 0 ? "" : _weapon.GetItemMetadata(_weapon.Selected).AsString();
     string SelectedStance => _stance.Selected < 0 ? "" : _stance.GetItemMetadata(_stance.Selected).AsString();
+    string SelectedLight => _lightValue;
+    string SelectedPrayers => _prayers.Selected < 0 ? "" : _prayers.GetItemMetadata(_prayers.Selected).AsString();
+    string SelectedFood => _food.Selected < 0 ? "" : _food.GetItemMetadata(_food.Selected).AsString();
+
+    /// <summary>The step's light choice: automatic, none, or one of the light items (and prayers) you have.</summary>
+    // The step's light: "" automatic, "*off" none, else the ticked items (comma separated), "*only:" first when
+    // nothing is to be added automatically.
+    string _lightValue = "";
+    List<(string Name, string Id)> _lightChoices = new();
+    const int LightAuto = 0, LightNone = 1, LightOnly = 2, LightItem = 100;
+
+    void FillLight(Game game, string select)
+    {
+        _lightValue = select;
+        _lightChoices = CombatSetup.LightChoices(game);
+        var (ids, _) = CombatSetup.LightSetting(select);
+        foreach (string id in ids)
+            if (_lightChoices.All(x => x.Id != id))
+                _lightChoices.Add(((Catalog.FindItem(game, id)?.DisplayName.ToString() ?? id) + " (none left)", id));
+        ShowLight();
+    }
+
+    // The menu's ticks and the button's text, from _lightValue.
+    void ShowLight()
+    {
+        var (ids, only) = CombatSetup.LightSetting(_lightValue);
+        bool off = _lightValue == CombatSetup.NoLight;
+        PopupMenu pop = _light.GetPopup();
+        pop.Clear();
+        pop.AddRadioCheckItem("Automatic: just enough light, cheapest first", LightAuto);
+        pop.AddRadioCheckItem("None", LightNone);
+        pop.AddSeparator("Always use");
+        for (int i = 0; i < _lightChoices.Count; i++) pop.AddCheckItem(_lightChoices[i].Name, LightItem + i);
+        pop.AddSeparator();
+        pop.AddCheckItem("Only the ticked ones (add nothing else)", LightOnly);
+        pop.SetItemChecked(pop.GetItemIndex(LightAuto), !off && !only);
+        pop.SetItemChecked(pop.GetItemIndex(LightNone), off);
+        for (int i = 0; i < _lightChoices.Count; i++) pop.SetItemChecked(pop.GetItemIndex(LightItem + i), ids.Contains(_lightChoices[i].Id));
+        pop.SetItemChecked(pop.GetItemIndex(LightOnly), only);
+        pop.SetItemDisabled(pop.GetItemIndex(LightOnly), ids.Count == 0);
+        var names = _lightChoices.Where(x => ids.Contains(x.Id)).Select(x => x.Name).ToList();
+        _light.Text = off ? "none"
+            : names.Count == 0 ? "automatic"
+            : string.Join(" + ", names) + (only ? "" : ", then automatic");
+    }
+
+    void LightPicked(long id)
+    {
+        var (ids, only) = CombatSetup.LightSetting(_lightValue);
+        if (id == LightAuto) { ids.Clear(); only = false; }
+        else if (id == LightNone) { _lightValue = CombatSetup.NoLight; ShowLight(); LightChanged(); return; }
+        else if (id == LightOnly) only = !only && ids.Count > 0;
+        else if (id >= LightItem && id - LightItem < _lightChoices.Count)
+        {
+            string pick = _lightChoices[(int)(id - LightItem)].Id;
+            if (!ids.Remove(pick)) ids.Add(pick);
+            if (ids.Count == 0) only = false;
+        }
+        _lightValue = CombatSetup.LightValue(ids, only);
+        ShowLight();
+        LightChanged();
+    }
+
+    void LightChanged()
+    {
+        if (KitGame.Current is { } g) UpdateCombatNote(g);
+        UpdateSummary();
+    }
 
     /// <summary>The loadout this step would wear, as a loadout id ("" = whatever is on now).</summary>
     string LoadoutInEffect(Game game)
@@ -2182,6 +2326,7 @@ sealed partial class QueueWindow
         string text = CombatSetup.WeakestText(game, enemies);
         string task = Slayer.TaskNote(game, enemies);
         if (task.Length > 0) text = task + " " + text;
+        if (a != null && CombatSetup.LightText(game, a, SelectedLight) is { Length: > 0 } dark) text += "\n" + dark;
         var lw = CombatSetup.LoadoutWeapon(game, LoadoutInEffect(game), out string own);
         if (lw != null)
         {
@@ -2203,6 +2348,8 @@ sealed partial class QueueWindow
         bool on = _queue.State.AutoGear;
         _gearKids.Modulate = on ? Colors.White : new Color(1, 1, 1, 0.45f);
         _optGauntlet.Disabled = !on;
+        _optLight.Disabled = !on;
+        _optPrayers.Disabled = !on;
         Game? game = KitGame.Current;
         if (game == null) return;
         List<Gear.Choice> loadouts = Gear.Loadouts(game);
@@ -2584,7 +2731,7 @@ sealed partial class QueueWindow
         for (int i = 0; i < steps.Count; i++)
         {
             Step s = steps[i];
-            if (s.Done || s.PassedOver || (s.IsBest && s.Action.Target != Starter.BestTarget) || s.IsSlayer || s.IsSell || s.IsShop || s.IsOpen) continue;
+            if (s.Done || s.PassedOver || (s.IsBest && s.Action.Target != Starter.BestTarget) || s.IsSlayer || s.IsSell || s.IsShop || s.IsOpen || s.IsBury) continue;
             if (!Opener.IsShut(game, s.Action)) continue;
             string left = Opener.Uncovered(game, s.Action, steps.Take(i));
             if (left.Length == 0) continue;
@@ -2696,7 +2843,7 @@ sealed partial class QueueWindow
             row.SetText(0, (i + 1).ToString());
             if (game != null)
             {
-                Texture2D? icon = (s.IsSell || s.IsShop || s.IsOpen) && s.Item.Length > 0 ? Catalog.ItemIcon(game, s.Item) : Catalog.ActionIcon(game, s.Effective);
+                Texture2D? icon = (s.IsSell || s.IsShop || s.IsOpen || s.IsBury) && s.Item.Length > 0 && s.Item != PrayerCare.AnyBones ? Catalog.ItemIcon(game, s.Item) : s.IsBury ? null : Catalog.ActionIcon(game, s.Effective);
                 row.SetIcon(1, Kit.Icon(icon));
             }
             string extra = DoExtra(game, s);
@@ -2793,7 +2940,11 @@ sealed partial class QueueWindow
         string w = s.Weapon == CombatSetup.Best ? ", best weapon" : s.Weapon.Length > 0 ? ", " + (Catalog.FindItem(game, s.Weapon)?.DisplayName.ToString() ?? "a weapon") : "";
         string st = s.Stance == CombatSetup.Best ? ", best stance"
             : s.Stance.Length > 0 ? ", " + (CombatSetup.AllStances(game).FirstOrDefault(x => x.Id == s.Stance)?.DisplayName.ToString() ?? s.Stance) : "";
-        return s.Weapon == CombatSetup.Best ? w + " and stance" : w + st;
+        var (lightIds, lightOnly) = CombatSetup.LightSetting(s.Light);
+        string lit = s.Light == CombatSetup.NoLight ? ", no light"
+            : lightIds.Count > 0 ? ", with " + string.Join(" + ", lightIds.Select(id => Catalog.FindItem(game, id)?.DisplayName.ToString() ?? "a light")) + (lightOnly ? " only" : "")
+            : "";
+        return (s.Weapon == CombatSetup.Best ? w + " and stance" : w + st) + lit;
     }
 
     /// <summary>What Most GP or Fastest XP would pick now, best first, with its rate: so you can see why.</summary>
@@ -2921,7 +3072,7 @@ sealed partial class QueueWindow
 /// <summary>Skill dropdown (with icons) and a searchable action list, filled from the running game.</summary>
 sealed class ActionPicker
 {
-    const string SellId = "*sell", OpenId = "*open", NoneId = "*none", AnyId = Starter.AnyEntity;
+    const string SellId = "*sell", OpenId = "*open", BuryId = PrayerCare.Entity, NoneId = "*none", AnyId = Starter.AnyEntity;
     readonly bool _allowNone, _allowSell, _allowBest;
     List<SkillChoice> _skills = new();
     readonly List<string> _skillIds = new();
@@ -2944,8 +3095,9 @@ sealed class ActionPicker
 
     public bool IsSell => SkillId == SellId;
     public bool IsOpen => SkillId == OpenId;
-    /// <summary>Sell or Open from bank: an item in the bank, no action.</summary>
-    public bool IsBank => IsSell || IsOpen;
+    public bool IsBury => SkillId == BuryId;
+    /// <summary>Sell, Open or Bury from bank: an item in the bank, no action.</summary>
+    public bool IsBank => IsSell || IsOpen || IsBury;
     public bool IsBest => IsAny || IsTech || IsMastery || ActionPick.SelectedId == Starter.BestTarget || ActionPick.SelectedId == Starter.GoldTarget;
     public bool IsMastery => ActionPick.SelectedId == Mastery.Target;
     public bool IsTech => ActionPick.SelectedId?.StartsWith(Finesse.TechPrefix) == true;
@@ -2987,7 +3139,7 @@ sealed class ActionPicker
         SkillBox.Clear();
         _skillIds.Clear();
         if (_allowNone) { SkillBox.AddItem("Nothing"); _skillIds.Add(NoneId); }
-        if (_allowSell) { SkillBox.AddItem("Sell from bank"); _skillIds.Add(SellId); SkillBox.AddItem("Open from bank"); _skillIds.Add(OpenId); }
+        if (_allowSell) { SkillBox.AddItem("Sell from bank"); _skillIds.Add(SellId); SkillBox.AddItem("Open from bank"); _skillIds.Add(OpenId); SkillBox.AddItem("Bury bones for prayer points"); _skillIds.Add(BuryId); }
         if (_allowBest) { SkillBox.AddItem("Any skill (most GP)"); _skillIds.Add(AnyId); }
         foreach (var s in _skills)
         {
@@ -3043,7 +3195,7 @@ sealed class ActionPicker
     public void Show(ActionRef? r)
     {
         if (r == null) { if (_allowNone && SkillBox.ItemCount > 0) { SkillBox.Select(0); FillActions(); } return; }
-        int si = _skillIds.IndexOf(r.Entity == Starter.SellEntity ? SellId : r.Entity == Starter.OpenEntity ? OpenId : r.Entity);
+        int si = _skillIds.IndexOf(r.Entity == Starter.SellEntity ? SellId : r.Entity == Starter.OpenEntity ? OpenId : r.Entity == PrayerCare.Entity ? BuryId : r.Entity);
         if (si < 0) return;
         SkillBox.Select(si);
         FillActions();

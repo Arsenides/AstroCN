@@ -67,7 +67,7 @@ sealed class ChartWindow
     // best setup
     readonly SearchPicker _bestTarget, _dropItem;
     readonly OptionButton _goal, _items, _from, _upgradePick;
-    readonly CheckBox _safe, _withPrayers, _withPotions, _withSpell;
+    readonly CheckBox _safe, _withPrayers, _withPotions, _withFood, _withSpell;
     readonly Button _find2, _equipOwned, _bestToB, _ownedToB, _saferToB, _upgradeNow;
     readonly Label _bestStatus, _step;
     readonly Tree _bestTable;
@@ -322,13 +322,14 @@ sealed class ChartWindow
         _items.TooltipText = "The second also tries gear you don't own and upgrades of what you do, so you see what is worth getting; you also get the best of what you own";
         _withPrayers = Kit.Check("Prayers", _s.Settings.SearchPrayers, v => { _s.Settings.SearchPrayers = v; _s.Save(); }, "Also find the best prayer for each prayer slot");
         _withPotions = Kit.Check("Potions", _s.Settings.SearchPotions, v => { _s.Settings.SearchPotions = v; _s.Save(); }, "Also find the best potion (from what you have) for each combat toolbelt slot");
+        _withFood = Kit.Check("Food", _s.Settings.SearchFood, v => { _s.Settings.SearchFood = v; _s.Save(); }, "Also try the food you have that gives a bonus in combat (glowing food's light in dark areas, and the like) against the food you eat now");
         _withSpell = Kit.Check("Spell", _s.Settings.SearchSpell, v => { _s.Settings.SearchSpell = v; _s.Save(); }, "Also find the best spell (matters with a magic weapon)");
         _safe = Kit.Check("Never dies", _s.Settings.SafeOnly, v => { _s.Settings.SafeOnly = v; _s.Save(); }, "Only setups that never died in the simulation can win");
         _from = new OptionButton();
         _from.AddItem("What you wear");
         _from.AddItem("Setup B");
         _from.TooltipText = "The setup the search starts from and compares against";
-        best.AddChild(Kit.Row(Kit.Label("Try"), _items, _withPrayers, _withPotions, _withSpell, _safe, Kit.Spacer(), Kit.Label("Start from", Kit.Dim, 14), _from));
+        best.AddChild(Kit.Row(Kit.Label("Try"), _items, _withPrayers, _withPotions, _withFood, _withSpell, _safe, Kit.Spacer(), Kit.Label("Start from", Kit.Dim, 14), _from));
         _find2 = Kit.Btn("Find best setup", FindBest, action: true);
         _bestStatus = Kit.Label("", Kit.Dim, 13);
         _bestStatus.AutowrapMode = TextServer.AutowrapMode.WordSmart;
@@ -710,6 +711,7 @@ sealed class ChartWindow
         Game? game = KitGame.Current;
         var sb = new StringBuilder();
         sb.Append($"[b]{t.Name}[/b]\n[color=#a7a49b]{t.Group}{(t.Task ? ", your slayer task" : "")}[/color]\n");
+        if (game != null && ChartService.DarknessText(game, t) is { Length: > 0 } dark) sb.Append($"[color=#a7a49b]{dark}[/color]\n");
         var sides = _s.Sides.Skip(1).Select(x => (x.Name, R: _s.Results.TryGetValue(x.Name, out var d) && d.TryGetValue(t.Key, out FightResult? r) ? r : null)).Where(x => x.R != null).ToList();
         Describe(sb, a, sides.Count == 0 ? "" : "A, as you are", game);
         foreach (var (name, r) in sides) { sb.Append('\n'); Describe(sb, r!, name == "B" ? "Setup B" : name, game); }
@@ -1154,6 +1156,7 @@ sealed class ChartWindow
         SlotKind.Prayer => s.Prayers.TryGetValue(sl.SlotId, out string? p) ? p : "",
         SlotKind.Belt => s.Belt.TryGetValue(sl.SlotId, out string? b) ? b : "",
         SlotKind.Spell => s.Spell,
+        SlotKind.Food => s.Food,
         _ => "",
     };
 
@@ -1165,7 +1168,7 @@ sealed class ChartWindow
         string text = id.Length == 0 ? "nothing" : opt?.Name ?? ChartService.ItemName(g, id);
         row.SetText(col, text);
         Texture2D? icon = null;
-        if (g != null && id.Length > 0 && sl.Kind is SlotKind.Gear or SlotKind.Belt && g.Data.TryGetObject<Item>(id, out Item? it)) icon = Kit.Icon(it.Icon, 20);
+        if (g != null && id.Length > 0 && sl.Kind is SlotKind.Gear or SlotKind.Belt or SlotKind.Food && g.Data.TryGetObject<Item>(id, out Item? it)) icon = Kit.Icon(it.Icon, 20);
         else if (g != null && id.Length > 0 && sl.Kind == SlotKind.Prayer && g.Data.TryGetObject<Prayer>(id, out Prayer? pr)) icon = Kit.Icon(pr.Icon, 20);
         row.SetIcon(col, icon!);
     }

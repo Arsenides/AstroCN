@@ -8,7 +8,7 @@ namespace Astrolabe.Chart;
 public enum ItemPool { Owned, Wearable }
 
 /// <summary>What a search slot changes: an equipment slot, a prayer slot, a toolbelt slot, or the spell.</summary>
-public enum SlotKind { Gear, Prayer, Belt, Spell }
+public enum SlotKind { Gear, Prayer, Belt, Spell, Food }
 
 /// <summary>
 /// One thing a slot can hold: an item (with a stance, for weapons), a prayer, a spell, or nothing. An item you
@@ -384,6 +384,7 @@ sealed class Search
         SlotKind.Prayer => s.Prayers.TryGetValue(slot.SlotId, out string? p) ? p : "",
         SlotKind.Belt => s.Belt.TryGetValue(slot.SlotId, out string? b) ? b : "",
         SlotKind.Spell => s.Spell,
+        SlotKind.Food => s.Food,
         _ => "",
     };
 
@@ -407,6 +408,7 @@ sealed class Search
             case SlotKind.Prayer: c.Prayers[slot.SlotId] = o.ItemId; break;
             case SlotKind.Belt: c.Belt[slot.SlotId] = o.ItemId; break;
             case SlotKind.Spell: c.Spell = o.ItemId; break;
+            case SlotKind.Food: c.Food = o.ItemId; break;
         }
         return c;
     }

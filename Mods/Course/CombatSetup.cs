@@ -12,6 +12,8 @@ using GamesByMalcs.Melvor2.Components.CombatFood;
 using GamesByMalcs.Melvor2.Components.CombatLevels;
 using GamesByMalcs.Melvor2.Components.Equipment;
 using GamesByMalcs.Melvor2.Components.Loadouts;
+using GamesByMalcs.Melvor2.Components.Toolbelt;
+using GamesByMalcs.Melvor2.Modifiers;
 using GamesByMalcs.Melvor2.Data.Items;
 using GamesByMalcs.Melvor2.Entities.Combat;
 
@@ -429,7 +431,8 @@ static class CombatSetup
         string weapon = RestoreWeapon(game, state);
         string offhand = RestoreOffhand(game, state);
         string slots = RestoreSlots(game, state);
-        return string.Join(", ", new[] { weapon, offhand, slots }.Where(x => x.Length > 0));
+        string light = LightOff(game, state);
+        return string.Join(", ", new[] { weapon, offhand, slots, light }.Where(x => x.Length > 0));
     }
 
     // ---- slayer gauntlet ----
@@ -550,5 +553,386 @@ static class CombatSetup
         if (at == null || Queue.BankCount(game, id) <= 0) return $"{own.DisplayName} is no longer in the bank";
         ce.ItemEquipping.EquipItem(own, 1, at.Slot.Slot);
         return $"back to {own.DisplayName}";
+    }
+
+    // ---- light in dark areas ----
+
+    /// <summary>Per-step light setting: "" = automatic (Options), <see cref="NoLight"/> = none, else the item ids (and
+    /// "prayer:" + a prayer id) always put on, comma separated, with automatic light filling any gap left unless the
+    /// value starts with "*only:".</summary>
+    public const string NoLight = "*off";
+    const string OnlyLight = "*only:";
+
+    /// <summary>A step's light setting read: the items (and "prayer:" ids) always put on, and whether nothing else is
+    /// added. Empty for automatic and for none.</summary>
+    public static (List<string> Ids, bool Only) LightSetting(string value)
+    {
+        if (value.Length == 0 || value == NoLight) return (new List<string>(), false);
+        bool only = value.StartsWith(OnlyLight, StringComparison.Ordinal);
+        if (only) value = value[OnlyLight.Length..];
+        return (value.Split(',', StringSplitOptions.RemoveEmptyEntries).ToList(), only);
+    }
+
+    /// <summary>The setting for these items; "" (automatic) when none are ticked.</summary>
+    public static string LightValue(IEnumerable<string> ids, bool only)
+    {
+        var list = ids.Where(x => x.Length > 0).Distinct().ToList();
+        return list.Count == 0 ? "" : (only ? OnlyLight : "") + string.Join(",", list);
+    }
+
+    /// <summary>A step's light setting as a share code writes it: ids without their namespace.</summary>
+    public static string LightToCode(string value)
+    {
+        if (value == NoLight) return value;
+        var (ids, only) = LightSetting(value);
+        return LightValue(ids.Select(id => id.StartsWith("prayer:", StringComparison.Ordinal) ? "prayer:" + Catalog.Local(id["prayer:".Length..]) : Catalog.Local(id)), only);
+    }
+
+    /// <summary>A share code's light setting with its ids looked up in the game. <paramref name="unknown"/> names the
+    /// sources this game doesn't have (left out), or is null.</summary>
+    public static string LightFromCode(Game game, string code, out string? unknown)
+    {
+        unknown = null;
+        if (code == NoLight) return code;
+        var (ids, only) = LightSetting(code);
+        var items = Catalog.Items(game);
+        var prayers = Combat(game)?.Prayer.ActivePrayers.Keys.ToList() ?? new();
+        var kept = new List<string>();
+        var missing = new List<string>();
+        foreach (string id in ids)
+        {
+            string? found = id.StartsWith("prayer:", StringComparison.Ordinal)
+                ? prayers.FirstOrDefault(x => Catalog.Local(x.Id) == id["prayer:".Length..]) is { } pr ? "prayer:" + pr.Id : null
+                : items.FirstOrDefault(i => Catalog.Local(i.Id) == id).Id;
+            if (found != null) kept.Add(found); else missing.Add(id);
+        }
+        if (missing.Count > 0) unknown = string.Join(", ", missing);
+        return LightValue(kept, only);
+    }
+
+    /// <summary>
+    /// Light an item's equipment sets add or take away when it goes on in place of <paramref name="replaces"/>: set
+    /// bonuses count every tier reached, so the third Dawnsteel piece adds the set's light on top of its own.
+    /// </summary>
+    static double SetLight(EquipmentComponent eq, Item item, Item? replaces)
+    {
+        var sets = new HashSet<EquipmentSetBonus>();
+        if (eq.TryGetSetBonusesForItem(item, out var mine)) sets.UnionWith(mine);
+        if (replaces != null && eq.TryGetSetBonusesForItem(replaces, out var theirs)) sets.UnionWith(theirs);
+        double gain = 0;
+        foreach (EquipmentSetBonus set in sets)
+        {
+            var pieces = set.Items.Distinct().ToList();
+            int before = pieces.Count(x => eq.IsItemEquipped(x));
+            int after = pieces.Count(i => i == item || i != replaces && eq.IsItemEquipped(i));
+            double At(int n) => set.Bonuses.Where(b => b.ItemCount <= n).Sum(b => LightOf(b.Modifiers));
+            gain += At(after) - At(before);
+        }
+        return gain;
+    }
+
+    // The step's own items as picks, each in its best way to wear it, taking their slots in taken.
+    static List<LightPick> Ticked(List<LightPick> picks, List<string> ids, HashSet<object> taken)
+    {
+        var list = new List<LightPick>();
+        foreach (string id in ids)
+            if (picks.Where(p => !taken.Contains(p.Key) && (p.Item?.Id == id || p.Prayer != null && "prayer:" + p.Prayer.Id == id))
+                    .OrderBy(p => p.Rank).FirstOrDefault() is { } own)
+            {
+                list.Add(own);
+                taken.Add(own.Key);
+            }
+        return list;
+    }
+
+    // A guess at how often you are hit in one fight, to compare a lantern (one used per hit taken) with a jar (one per
+    // fight). Only the order of the choices depends on it.
+    const double HitsPerFight = 15;
+
+    /// <summary>Light an item gives the player: its equipment, toolbelt or food bonus "FlatLight", 0 for none.</summary>
+    public static double LightOf(Item item)
+    {
+        double sum = 0;
+        if (item.Capabilities.TryGet<EquipmentCapability>(out EquipmentCapability? e) && e != null) sum += LightOf(e.Bonuses);
+        if (item.Capabilities.TryGet<ToolbeltCapability>(out ToolbeltCapability? t) && t != null) sum += LightOf(t.Bonuses);
+        if (item.Capabilities.TryGet<FoodCapability>(out FoodCapability? f) && f?.Bonuses != null) sum += LightOf(f.Bonuses.Modifiers);
+        return sum;
+    }
+
+    static double LightOf(ModifierValues? m) =>
+        m == null ? 0 : m.Component.Where(v => v.Stat.Name == "FlatLight" && v.Condition == null).Sum(v => v.Value);
+
+    /// <summary>
+    /// The light a step's area asks for: its darkness, raised by any darkness modifiers you have (the game takes 5%
+    /// off your accuracy and evasion for each point you are short, up to 20 points). 0 in a lit area.
+    /// </summary>
+    public static int LightNeeded(Game game, ActionRef r)
+    {
+        CombatEntity? ce = Combat(game);
+        BaseCombatArea? area = ce?.Areas.ActiveAreas.Keys.FirstOrDefault(a => a.Id == r.Area);
+        if (ce == null || area == null || area.Darkness <= 0) return 0;
+        var st = ce.Player.Stats;
+        return Math.Max(0, (int)(area.Darkness * (1 + st.PercentDarkness.Total.Value) + st.FlatDarkness.Total.Value));
+    }
+
+    /// <summary>The light you have now (gear, toolbelt, food, prayers).</summary>
+    public static int LightNow(Game game) => Combat(game) is { } ce ? (int)ce.Player.Stats.FlatLight.Total.Value : 0;
+
+    /// <summary>
+    /// One way to add light. <see cref="Rank"/> orders them: 0 light that is never used up in a free slot (Miner's
+    /// Helmet, a Glowstone Ring with no ring on), 1 light that is used up in a free slot (Fireflies in a Jar, a lantern
+    /// with no offhand on), 2 glowing food, 3 the Radiance prayer (costs prayer points), 4 lasting gear in place of
+    /// what a slot holds, 5 used-up gear in place of what a slot holds (a lantern over your shield). Within a rank the
+    /// cheapest per fight goes first. <see cref="Key"/> is what it takes up (a slot, the food, a prayer slot).
+    /// </summary>
+    sealed record LightPick(string Name, double Gain, int Rank, double CostPerFight, object Key, Item? Item = null,
+        GamesByMalcs.Melvor2.Components.Prayers.Prayer? Prayer = null, EquipmentSlot? Slot = null, ToolbeltSlot? Belt = null,
+        Item? Replaces = null, double UsesPerFight = 0);
+
+    // How many of an item one fight uses: per fight started (with its chance), per hit taken, or none.
+    static double UsesPerFight(IReadOnlyCollection<GamesByMalcs.Melvor2.Triggers.Trigger>? on)
+    {
+        if (on == null || on.Count == 0) return 0;
+        return on.Sum(t => (t.Chance ?? 1) * t.GetType().Name switch
+        {
+            "FightStartedTrigger" => 1,
+            "DefendedTrigger" => HitsPerFight,
+            _ => 1,
+        });
+    }
+
+    static double SellValue(Item i) => i.SellsFor is { } p ? Math.Max(1, p.Quantity) : 1;
+
+    /// <summary>Everything you own that would add light for this fight, best first (see <see cref="LightPick"/>).
+    /// Weapons are left to the weapon choice.</summary>
+    static List<LightPick> LightPicks(Game game, CombatEntity ce)
+    {
+        var picks = new List<LightPick>();
+        ActionComponent? any = Catalog.AnyAction(game);
+        if (any == null) return picks;
+        EquipmentComponent eq = ce.Equipment;
+        var bank = any.Inventory.Stacks.Where(st => st.Quantity > 0).Select(st => st.Item).Distinct().ToList();
+
+        // Toolbelt: only slots that are unlocked and empty, so nothing the step or a set put there comes off.
+        var free = Belts.Slots(game, ce.Id).Where(s => s.Unlocked && s.Item == null).ToList();
+        foreach (Item i in bank)
+            if (i.Capabilities.TryGet<ToolbeltCapability>(out ToolbeltCapability? t) && t != null && t.Requirements.AreMet
+                && LightOf(t.Bonuses) is > 0 and var v)
+                foreach (var slot in free.Where(s => s.Slot.FitsType == t.FitsInSlot))
+                {
+                    double uses = UsesPerFight(t.ConsumesOn);
+                    picks.Add(new LightPick(i.DisplayName.ToString(), v, uses > 0 ? 1 : 0, uses * SellValue(i), slot.Slot, i, Belt: slot.Slot, UsesPerFight: uses));
+                }
+
+        // Food: the light it gives over the food selected now (selected food's light is already counted). Food is eaten
+        // for healing either way, so it costs only what it's worth over plain food: counted as its value per fight.
+        double eating = ce.Food.SelectedFood?.Item is Item cur ? LightOf(cur) : 0;
+        foreach (Item i in bank)
+            if (i.Capabilities.TryGet<FoodCapability>(out FoodCapability? f) && f?.Bonuses != null && f.Bonuses.Component == ce.Food
+                && !ce.Food.IsItemHidden(i) && LightOf(f.Bonuses.Modifiers) - eating is > 0 and var v)
+                picks.Add(new LightPick(i.DisplayName.ToString(), v, 2, SellValue(i), "food", i, UsesPerFight: 1));
+
+        // The Radiance prayer (and any other prayer that gives light), in a free prayer slot, while you have points.
+        foreach (var (prayer, active) in ce.Prayer.ActivePrayers)
+        {
+            double v = LightOf(prayer.Bonuses);
+            if (v <= 0 || ce.Prayer.IsPrayerSelected(prayer) || !active.UnlockRequirements.AreMet) continue;
+            if (prayer.Cost is { } cost && ce.Prayer.Wallet.GetQuantity(cost.Currency) <= 0) continue;
+            picks.Add(new LightPick(prayer.DisplayName.ToString(), v, 3, prayer.Cost?.Quantity ?? 0, "prayer", Prayer: prayer));
+        }
+
+        // Gear that isn't a weapon.
+        bool twoHanded = TwoHanded(eq, eq.CurrentWeapon.Equipment);
+        EquipmentSlot? off = OffhandSlot(eq);
+        foreach (Item i in bank)
+        {
+            if (!i.Capabilities.TryGet<EquipmentCapability>(out EquipmentCapability? e) || e == null || !e.Requirements.AreMet) continue;
+            if (i.Capabilities.TryGet<WeaponCapability>(out WeaponCapability? w) && w != null) continue;
+            double v = LightOf(e.Bonuses);
+            // A piece with no light of its own can still finish a set that gives light.
+            if (v <= 0 && !(eq.TryGetSetBonusesForItem(i, out var sets) && sets.Any(x => x.Bonuses.Any(b => LightOf(b.Modifiers) > 0)))) continue;
+            double uses = UsesPerFight(e.ConsumesOn);
+            foreach (AvailableEquipmentSlot at in eq.GetAvailableSlotsForItem(i))
+            {
+                EquipmentSlot slot = at.Slot.Slot;
+                if (slot == off && twoHanded) continue;
+                Item? was = at.Slot.IsEmpty || at.Slot.IsOccupied ? null : at.Slot.Equipped?.Item;
+                double gain = v - (was != null ? LightOf(was) : 0) + SetLight(eq, i, was);
+                if (gain <= 0) continue;
+                int rank = (was == null ? 0 : 4) + (uses > 0 ? 1 : 0);
+                picks.Add(new LightPick(i.DisplayName.ToString(), gain, rank, uses * SellValue(i), slot, i, Slot: slot, Replaces: was, UsesPerFight: uses));
+            }
+        }
+        return picks;
+    }
+
+    /// <summary>
+    /// The fewest, cheapest picks that reach <paramref name="short"/> more light: rank by rank, the cheapest one that
+    /// covers what's left (the smallest if several cost the same), else the brightest; then anything the rest makes
+    /// unneeded is dropped again (no lantern when the ring and helmet already reach it).
+    /// </summary>
+    static List<LightPick> Choose(List<LightPick> picks, double @short, HashSet<object> taken)
+    {
+        var chosen = new List<LightPick>();
+        double left = @short;
+        foreach (var rank in picks.GroupBy(p => p.Rank).OrderBy(g => g.Key))
+        {
+            while (left > 0)
+            {
+                var open = rank.Where(p => !taken.Contains(p.Key) && !chosen.Any(c => c.Item != null && c.Item == p.Item)).ToList();
+                if (open.Count == 0) break;
+                LightPick pick = open.Where(p => p.Gain >= left).OrderBy(p => p.CostPerFight).ThenBy(p => p.Gain).FirstOrDefault()
+                    ?? open.OrderByDescending(p => p.Gain).ThenBy(p => p.CostPerFight).First();
+                chosen.Add(pick);
+                taken.Add(pick.Key);
+                left -= pick.Gain;
+            }
+            if (left <= 0) break;
+        }
+        // Drop what turned out not to be needed, the dearest first.
+        foreach (var p in chosen.OrderByDescending(p => p.Rank).ThenByDescending(p => p.CostPerFight).ToList())
+            if (chosen.Sum(c => c.Gain) - p.Gain >= @short) chosen.Remove(p);
+        return chosen;
+    }
+
+    /// <summary>The light a step's area needs and what the step would put on for it (for the step form).</summary>
+    public static string LightText(Game game, ActionRef r, string setting = "")
+    {
+        int need = LightNeeded(game, r);
+        CombatEntity? ce = Combat(game);
+        if (need <= 0 || ce == null) return "";
+        int now = LightNow(game);
+        if (now >= need) return $"Dark area: needs {need} light, you have {now}.";
+        if (setting == NoLight) return $"Dark area: needs {need} light, you have {now}, and this step adds none: accuracy and evasion {Math.Min(20, need - now) * 5}% lower.";
+        var picks = LightPicks(game, ce);
+        var (ids, only) = LightSetting(setting);
+        var taken = new HashSet<object>();
+        var plan = Ticked(picks, ids, taken);
+        if (!only) plan.AddRange(Choose(picks, need - now - plan.Sum(p => p.Gain), taken));
+        double reach = now + plan.Sum(p => p.Gain);
+        string what = plan.Count > 0 ? " with " + string.Join(", ", plan.Select(p => p.Name)) : "";
+        return reach >= need
+            ? $"Dark area: needs {need} light, you have {now}; the step reaches it{what}."
+            : $"Dark area: needs {need} light, and what you own reaches only {reach:0}{what}: accuracy and evasion {Math.Min(20, need - (int)reach) * 5}% lower. Lanterns, glowing food, light toolbelt items, Dawnsteel gear and the Radiance prayer give light.";
+    }
+
+    /// <summary>The light items you own, for the step form's choice: (name with its light, item id).</summary>
+    public static List<(string Name, string Id)> LightChoices(Game game)
+    {
+        var list = new List<(string, string)>();
+        if (Combat(game) is not { } ce || Catalog.AnyAction(game) is not { } any) return list;
+        foreach (Item i in any.Inventory.Stacks.Where(s => s.Quantity > 0).Select(s => s.Item).Distinct())
+            if (LightOf(i) is > 0 and var v && !(i.Capabilities.TryGet<WeaponCapability>(out WeaponCapability? w) && w != null))
+                list.Add(($"{i.DisplayName} (+{v:0})", i.Id));
+        foreach (var (prayer, _) in ce.Prayer.ActivePrayers)
+            if (LightOf(prayer.Bonuses) is > 0 and var v) list.Add(($"{prayer.DisplayName} prayer (+{v:0})", "prayer:" + prayer.Id));
+        return list.OrderBy(x => x.Item1).ToList();
+    }
+
+    /// <summary>
+    /// Before a fight in a dark area, and again during it when light runs low: puts on light you own until the area's
+    /// darkness is matched (see <see cref="Choose"/>), starting with the step's own pick if it has one. Gear it changes
+    /// goes back like the slayer gauntlet's gloves; a light prayer it turned on goes off again in a lit area or at the
+    /// end. In a lit area, an offhand it swapped for a lantern goes back. <paramref name="warning"/> is set when you
+    /// can't reach the light needed, or when what it used runs out soon. Returns what changed, for History.
+    /// </summary>
+    public static string BringLight(Game game, QueueState state, Step s, out string? warning)
+    {
+        warning = null;
+        CombatEntity? ce = Combat(game);
+        if (ce == null || !state.Light || s.Light == NoLight) return "";
+        int need = LightNeeded(game, s.Effective);
+        if (need <= 0) return LightOff(game, state);
+        double have = LightNow(game);
+        if (have >= need && LightSetting(s.Light).Ids.Count == 0) return "";   // ticked items go on even then
+
+        var picks = LightPicks(game, ce);
+        var taken = new HashSet<object>();
+        var (ids, only) = LightSetting(s.Light);
+        var plan = Ticked(picks, ids, taken);
+        if (!only) plan.AddRange(Choose(picks, need - have - plan.Sum(p => p.Gain), taken));
+
+        var said = new List<string>();
+        var low = new List<string>();
+        string loadout = Gear.CurrentId(game) ?? "";
+        foreach (LightPick p in plan)
+        {
+            if (p.Prayer != null)
+            {
+                if (!ce.Prayer.TogglePrayer(p.Prayer) || !ce.Prayer.IsPrayerSelected(p.Prayer)) continue;
+                state.LightPrayers.Add(p.Prayer.Id);
+                said.Add($"{p.Name} prayer");
+                have += p.Gain;
+                continue;
+            }
+            Item item = p.Item!;
+            long count = Queue.BankCount(game, item.Id);
+            if (count <= 0) continue;
+            if (p.Belt != null)
+            {
+                int qty = Belts.Stacks(item) ? (int)Math.Min(int.MaxValue, count) : 1;
+                ce.ToolbeltEquipping.EquipItem(item, qty, p.Belt);
+                if (!ce.Toolbelt.IsItemEquipped(item)) continue;
+                said.Add($"{p.Name} in the toolbelt");
+            }
+            else if (p.Key is "food")
+            {
+                ce.Food.SelectFood(item);
+                if (ce.Food.SelectedFood?.Item != item) continue;
+                said.Add($"eating {p.Name}");
+            }
+            else if (p.Slot != null)
+            {
+                if (p.Slot == OffhandSlot(ce.Equipment))
+                {
+                    if (!state.OffhandRestore.ContainsKey(loadout)) state.OffhandRestore[loadout] = CurrentOffhand(ce.Equipment)?.Id ?? "";
+                }
+                else
+                {
+                    string slotKey = $"{loadout}|{p.Slot.Id}";
+                    if (!state.SlotRestore.ContainsKey(slotKey)) state.SlotRestore[slotKey] = p.Replaces?.Id ?? "";
+                }
+                bool stack = item.Capabilities.TryGet<EquipmentCapability>(out EquipmentCapability? e) && e != null && e.CanEquipQuantity;
+                ce.ItemEquipping.EquipItem(item, stack ? (int)Math.Min(int.MaxValue, count) : 1, p.Slot);
+                if (!ce.Equipment.IsItemEquipped(item)) continue;
+                said.Add(p.Replaces != null ? $"{p.Name} in place of {p.Replaces.DisplayName}" : $"wearing {p.Name}");
+            }
+            have += p.Gain;
+            // Running out soon: fewer than about 30 fights' worth.
+            if (p.UsesPerFight > 0 && count / p.UsesPerFight < 30)
+                low.Add($"{p.Name} ({count:N0} left, about {count / p.UsesPerFight:0} fights)");
+        }
+        int now = Math.Max(LightNow(game), (int)have);
+        string lit = said.Count > 0 ? $"for light: {string.Join(", ", said)} ({now} of {need})" : "";
+        var warn = new List<string>();
+        if (now < need)
+        {
+            int pct = Math.Min(20, need - now) * 5;
+            warn.Add($"needs {need} light and has {now}: accuracy and evasion {pct}% lower" + (pct >= 100 ? ", so it can't hit at all" : "")
+                + ". Get a lantern, glowing food or a light toolbelt item");
+        }
+        if (low.Count > 0) warn.Add($"light running low: {string.Join(", ", low)}");
+        if (warn.Count > 0) warning = string.Join("; ", warn) + ".";
+        return lit;
+    }
+
+    /// <summary>In a lit area or at the end: light prayers Course turned on go off, and an offhand it swapped for a
+    /// lantern goes back.</summary>
+    static string LightOff(Game game, QueueState state)
+    {
+        var said = new List<string>();
+        if (Combat(game) is { } ce && state.LightPrayers.Count > 0)
+        {
+            foreach (var (prayer, _) in ce.Prayer.ActivePrayers)
+                if (state.LightPrayers.Contains(prayer.Id) && ce.Prayer.IsPrayerSelected(prayer))
+                {
+                    ce.Prayer.TogglePrayer(prayer);
+                    said.Add($"{prayer.DisplayName} prayer off");
+                }
+            state.LightPrayers.Clear();
+        }
+        if (Combat(game) is { } c2 && CurrentOffhand(c2.Equipment) is Item on && LightOf(on) > 0 && state.OffhandRestore.ContainsKey(Gear.CurrentId(game) ?? ""))
+            said.Add(RestoreOffhand(game, state));
+        return string.Join(", ", said.Where(x => x.Length > 0));
     }
 }

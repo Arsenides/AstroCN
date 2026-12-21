@@ -8,6 +8,7 @@ using GamesByMalcs.Melvor2.Components.Toolbelt;
 using GamesByMalcs.Melvor2.Components.ToolbeltEquipping;
 using GamesByMalcs.Melvor2.Data.Items;
 using GamesByMalcs.Melvor2.Entities;
+using GamesByMalcs.Melvor2.Entities.Combat;
 using GamesByMalcs.Melvor2.Entities.Agility;
 using GamesByMalcs.Melvor2.Entities.Thieving;
 using MelvorModLoader;
@@ -400,6 +401,77 @@ static class Finesse
         return 0;
     }
 
+    /// <summary>
+    /// Combat: the game auto-eats the selected food only once HP is at its auto-eat point, so a monster that hits harder
+    /// than that point's margin can still knock you out between eats. While a fight runs (started, not paused, a monster
+    /// there), eats the selected food up to near full as soon as two of the monster's biggest hits could take HP down to
+    /// the auto-eat point, or HP is at or below <paramref name="floorPercent"/>. Returns what it did, or "".
+    /// </summary>
+    public static string FeedFight(Game game, int floorPercent, bool keepBonus = false, FoodRules? rules = null)
+    {
+        if (game.Entities.GetAllObjects().OfType<CombatEntity>().FirstOrDefault() is not { } ce) return "";
+        if (ce.Components.Values.OfType<CombatActionComponent>().FirstOrDefault() is not { IsStarted: true, IsPaused: false }) return "";
+        if (ce.Enemy.Enemy == null) return "";
+        FoodComponent fc = ce.Food;
+        ICharacterHealth hp = ce.Player.Health;
+        if (fc.SelectedFood == null || fc.Stats == null || hp.Max <= 0) return "";
+        int maxHit = 0;
+        try { maxHit = ce.Enemy.Stats.MaxHit.Value; } catch { }
+        double autoEat = 0.25;
+        try { autoEat = fc.Stats.AutoEatThreshold.Value; } catch { }
+        int low = Math.Max((int)Math.Ceiling(hp.Max * autoEat) + 2 * maxHit, hp.Max * floorPercent / 100);
+        if (hp.Current > low) return "";
+        int ate = 0, before = hp.Current;
+        // The fight's bonus food (glowing food's light, damage food) stays on: heal with the first food under Heals
+        // with, then put the bonus food back. With none, the bonus food is eaten rather than let you fall.
+        Item selected = fc.SelectedFood.Item;
+        bool bonus = selected.Capabilities.TryGet<FoodCapability>(out FoodCapability? sf) && sf?.Bonuses != null && sf.Bonuses.Component == fc;
+        Item? heal = keepBonus && bonus ? HealFood(game, rules) : null;
+        var names = new List<string>();
+        try
+        {
+            Item? eat = heal ?? selected;
+            while (ate < 50 && eat != null)
+            {
+                if (fc.SelectedFood?.Item != eat) fc.SelectFood(eat);
+                if (fc.SelectedFood?.Item != eat || fc.Stats == null || hp.Max - hp.Current < fc.Stats.Healing.Value * 0.6) break;
+                int was = hp.Current;
+                fc.ManualEat();
+                if (hp.Current <= was) break;   // none left, or it healed nothing
+                ate++;
+                string n = eat.DisplayName.ToString();
+                if (!names.Contains(n)) names.Add(n);
+                if (heal != null && Queue.BankCount(game, eat.Id) <= 0) eat = HealFood(game, rules) ?? selected;
+            }
+        }
+        finally
+        {
+            if (heal != null && fc.SelectedFood?.Item != selected && Queue.BankCount(game, selected.Id) > 0) fc.SelectFood(selected);
+        }
+        return ate > 0 ? $"ate {ate} {string.Join(" and ", names)} ({before} to {hp.Current} HP)" : "";
+    }
+
+    /// <summary>The bank's food for a fight step's food setting: the biggest heal, or the cheapest per HP, among the food
+    /// under Heals with (plain food you haven't kept out, and bonus food you let heal). Null when there is none.</summary>
+    public static Item? FightFood(Game game, FoodRules rules, bool biggest) => HealFood(game, rules with { BiggestFirst = biggest });
+
+    /// <summary>
+    /// A warning for a fight's monster that hits hard for your HP: one hit from full could knock you out, or two in a row
+    /// (healing can't come between them). Null when it doesn't. Uses the monster's max hit before your damage reduction.
+    /// </summary>
+    public static string? HitWarning(Game game)
+    {
+        if (game.Entities.GetAllObjects().OfType<CombatEntity>().FirstOrDefault() is not { } ce || ce.Enemy.Enemy is not { } enemy) return null;
+        int maxHit = 0;
+        try { maxHit = ce.Enemy.Stats.MaxHit.Value; } catch { }
+        int max = ce.Player.Health.Max;
+        if (maxHit <= 0 || max <= 0) return null;
+        string who = enemy.DisplayName.ToString();
+        if (maxHit >= max) return $"{who} can hit up to {maxHit:N0}, at least your {max:N0} max HP: one hit from full could knock you out (before your damage reduction)";
+        if (2 * maxHit >= max) return $"{who} can hit up to {maxHit:N0}: two hits in a row could take your {max:N0} max HP, faster than eating between them (before your damage reduction)";
+        return null;
+    }
+
     /// <summary>Keeps the buff food selected; when HP is within one failure of running out (or below the floor you set),
     /// switches to healing food, eats up, and switches back. Returns what it did, or "".</summary>
     public static string Feed(Game game, ActionRef r, Item? buff, int floorPercent, FoodRules? rules = null)
@@ -440,10 +512,13 @@ static class Finesse
         Item? want = buff != null && Queue.BankCount(game, buff.Id) > 0 ? buff : null;
         if (want != null && fc.SelectedFood?.Item != want) fc.SelectFood(want);
         else if (want == null && did.Length > 0 && HealFood(game, rules) is { } h && fc.SelectedFood?.Item != h) fc.SelectFood(h);
-        // Food you told it not to use stays out of the slot, so auto-eat can't spend it either.
+        // Food Options keep out (combat food by default) is swapped for food it may heal with, so auto-eat doesn't
+        // spend it. With nothing else to heal with it stays: an empty slot means no auto-eat at all, so the next
+        // failures can knock you out (before, the slot was emptied as soon as the action started).
         else if (want == null && rules != null && fc.SelectedFood?.Item is { } sel && !Usable(sel, rules))
         {
-            if (HealFood(game, rules) is { } h2) fc.SelectFood(h2); else fc.UnselectFood();
+            if (HealFood(game, rules) is { } h2) fc.SelectFood(h2);
+            else if (did.Length == 0) did = $"kept {sel.DisplayName} selected: Options keep it out, but nothing else in the bank heals here (tick it under Your food to let it heal)";
         }
         return did;
     }

@@ -11,6 +11,8 @@ Chart never re-creates the game's combat formulas. It writes a copy of your char
 - **Best setup:** the best gear, prayers, potions and spell for one fight and a goal (a number, or the fastest drop of an item), from what you own or anything you can wear plus item upgrades of what you own, optionally never dying. Choices are measured first with the game's numbers and the ones beaten everywhere dropped, so racing starts small. Also the best of what you own, a safer setup, the items and upgrades worth getting with cost, and close calls. Equip the best you own and Upgrade now use the game's own equip and upgrade.
 - **Fast:** a worker reuses one copy, put back after each fight through the game's own calls, after checking that a put-back copy fights exactly like a fresh one. Fights run on background threads, leaving the game smooth.
 
-Other mods can ask Chart: `chart.upgrade` (is this item better for the fight you're in?), `chart.rates` (kills, XP and deaths an hour for a fight). Course uses the first after its equip tasks.
+Other mods can ask Chart: `chart.upgrade` (is this item better for the fight you're in?), `chart.rates` (kills, XP and deaths an hour for a fight), `chart.prayers` (the best prayers you have unlocked for a fight, one per slot), `chart.food` (food eaten an hour, and the best food you have for a fight). Course uses the first after its equip tasks and the last for combat steps set to Best for the fight.
+
+Dark areas: the fight details show the area's darkness and the light you have, and Best setup can also try your glowing foods (Try: Food) along with light gear and toolbelt items. Chart's fights run the game's own combat, so the darkness penalty and prayer drain count.
 
 Settings and saved setups are in `mods\Chart\settings.json`.

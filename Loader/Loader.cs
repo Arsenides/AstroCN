@@ -32,7 +32,14 @@ public static class Loader
         public Action Run = null!;
         public int Errors;
         public double FirstError;
+        public double LastMs;   // what its handler took last frame
     }
+
+    // Hitch log: a frame that comes late is written to the log with what each mod's frame handler took, so a lag
+    // can be pinned on a mod (or shown to be the game's own work).
+    static ulong s_lastTickUs;
+    static double s_slowLoggedAt;
+    const double SlowFrameMs = 120, SlowHandlerMs = 15;
     static SceneTree s_tree = null!;
 
     // The scene tree does not exist yet when Startup runs; start on the first idle frame.
@@ -152,9 +159,21 @@ public static class Loader
         Hotkeys.Poll(s_tree);
         Updates.Poll();
         double now = Time.GetTicksMsec() / 1000.0;
+        ulong tickUs = Time.GetTicksUsec();
+        double gapMs = s_lastTickUs == 0 ? 0 : (tickUs - s_lastTickUs) / 1000.0;
+        s_lastTickUs = tickUs;
+        if (gapMs >= SlowFrameMs && now - s_slowLoggedAt >= 2)
+        {
+            s_slowLoggedAt = now;
+            double mods = s_frame.Sum(x => x.LastMs);
+            string top = string.Join(", ", s_frame.Where(x => x.LastMs >= 0.5).OrderByDescending(x => x.LastMs).Take(4)
+                .Select(x => $"{x.Owner.Name} {x.LastMs:0.#} ms"));
+            Log.Write($"Slow frame: {gapMs:0} ms since the last one; mod frame handlers took {mods:0.#} ms of it" + (top.Length > 0 ? $" ({top})" : "") + ". The rest is the game, or mod code that runs outside frame handlers.");
+        }
         for (int i = 0; i < s_frame.Count; i++)
         {
             FrameHandler f = s_frame[i];
+            ulong startUs = Time.GetTicksUsec();
             try { f.Run(); }
             catch (Exception e)
             {
@@ -172,6 +191,12 @@ public static class Loader
                     s_frame.RemoveAt(i--);
                     Toast.Show($"{f.Owner.Name} hit repeated errors and paused itself. Mods menu ({Hotkeys.MenuKey}) > Report a bug sends the details.", Kit.Bad);
                 }
+            }
+            f.LastMs = (Time.GetTicksUsec() - startUs) / 1000.0;
+            if (f.LastMs >= SlowHandlerMs && now - s_slowLoggedAt >= 2)
+            {
+                s_slowLoggedAt = now;
+                f.Owner.Log($"Slow frame handler: {f.LastMs:0} ms.");
             }
         }
     }

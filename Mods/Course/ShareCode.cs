@@ -14,27 +14,44 @@ namespace Astrolabe.Course;
 /// </summary>
 /// <remarks>
 /// Format: { "loop":false, "steps":[ { "a":"Skill:Action", "area":"Area", "g":"BankCount", "n":100,
-/// "i":"Item", "s":"Skill", "l":1, "gp":"group", "gn":"group name", "f":"Self", "sell":false, "rm":true } ] }. "f" (funding: Self or None),
-/// "sell" (Most GP sells its output) and "rm" (the recipe's other mode) are written only when not the default, so older codes read as before. "a" is "Skill:*best" to train a skill, "*sell" to sell "i", "*open" to open "i" down to "n", "*shop:Purchase" to buy until the bank holds "n" of "i".
+/// "i":"Item", "s":"Skill", "l":1, "gp":"group", "gn":"group name", "f":"Self", "sell":false, "rm":true, "pr":"*best", "fo":"*heal", "li":"LitLantern,prayer:Radiance", "ld":"Loadout2", "ldn":"Melee", "we":"*best", "st":"*best", "be":"set id", "ben":"set name" } ] }. "f" (funding: Self or None),
+/// "sell" (Most GP sells its output), "rm" (the recipe's other mode), a combat step's "pr" (prayers), "fo" (food), "li" (light: ids, "*only:" first for only those, or "*off"), "ld"/"ldn" (loadout id and name, or "*keep"), "we" and "st" (weapon and stance: "*best" or an id), and a skill step's "be"/"ben" (toolbelt set id and name) are written only when not the default, so older codes read as before. "a" is "Skill:*best" to train a skill, "*sell" to sell "i", "*open" to open "i" down to "n", "*bury" to bury "i" (or "*bones" for any) until "n" prayer points, "*shop:Purchase" to buy until the bank holds "n" of "i".
 /// </remarks>
 static class ShareCode
 {
     const string Prefix = "CRS1:";
     const string OldPrefix = "AQ1:";
 
-    public static string Export(QueueState q)
+    /// <summary>A queue as a code. With the game, a step's loadout also goes by its name, so another player's loadout of
+    /// the same name is found; a toolbelt set goes by its name too, from <paramref name="belts"/> (else the queue's own).</summary>
+    public static string Export(QueueState q, Game? game = null, IReadOnlyList<BeltSet>? belts = null)
     {
         var steps = new JsonArray();
         foreach (Step s in q.Steps)
         {
             var o = new JsonObject
             {
-                ["a"] = s.IsSell ? Starter.SellEntity : s.IsOpen ? Starter.OpenEntity : s.IsShop ? $"{ShopSource.Entity}:{Catalog.Local(s.Action.Target)}" : $"{Catalog.Local(s.Action.Entity)}:{(s.IsBest ? s.Action.Target : Catalog.Local(s.Action.Target))}",
+                ["a"] = s.IsSell ? Starter.SellEntity : s.IsOpen ? Starter.OpenEntity : s.IsBury ? PrayerCare.Entity : s.IsShop ? $"{ShopSource.Entity}:{Catalog.Local(s.Action.Target)}" : $"{Catalog.Local(s.Action.Entity)}:{(s.IsBest ? s.Action.Target : Catalog.Local(s.Action.Target))}",
                 ["g"] = s.Goal.ToString(),
                 ["n"] = s.Amount,
             };
             if (s.Action.Area.Length > 0) o["area"] = Catalog.Local(s.Action.Area);
             if (s.Item.Length > 0) o["i"] = Catalog.Local(s.Item);
+            if (s.Prayers is PrayerCare.Best or PrayerCare.None) o["pr"] = s.Prayers;
+            if (s.Food is "*heal" or "*cheap" or "*best") o["fo"] = s.Food;
+            if (s.Light.Length > 0) o["li"] = CombatSetup.LightToCode(s.Light);
+            if (s.Gear.Length > 0)
+            {
+                o["ld"] = s.Gear == Gear.Keep ? s.Gear : Catalog.Local(s.Gear);
+                if (s.Gear != Gear.Keep && game != null) o["ldn"] = Gear.Name(game, s.Gear);
+            }
+            if (s.Weapon.Length > 0) o["we"] = s.Weapon == CombatSetup.Best ? s.Weapon : Catalog.Local(s.Weapon);
+            if (s.Stance.Length > 0) o["st"] = s.Stance == CombatSetup.Best ? s.Stance : Catalog.Local(s.Stance);
+            if (s.Belt.Length > 0)
+            {
+                o["be"] = s.Belt;
+                if ((belts ?? q.Belts).FirstOrDefault(b => b.Id == s.Belt) is { } set) o["ben"] = set.Name;
+            }
             if (s.Skill.Length > 0) o["s"] = Catalog.Local(s.Skill);
             if (s.Group.Length > 0) { o["gp"] = s.Group; o["gn"] = s.GroupName; }
             if (s.Funding != Funding.Bank) o["f"] = s.Funding.ToString();
@@ -51,18 +68,80 @@ static class ShareCode
         return Prefix + Convert.ToBase64String(Encoding.UTF8.GetBytes(root.ToJsonString()));
     }
 
-    /// <summary>Reads a code. Steps the game does not know are reported, not added.</summary>
-    public static (List<Step> Steps, List<string> Problems) Import(Game game, string code)
+    /// <summary>A step as a code writes it, before its ids are looked up in the game: ids without their namespace,
+    /// "" for a field the code leaves out, and the default where "g", "n", "f", "sell" or "rm" is missing or unreadable.
+    /// Prayers, Food and Light are the step's own settings ("pr", "fo", "li"), "" when unknown. Gear is the loadout's id
+    /// ("*keep" to leave it) and GearName its name ("ld", "ldn"); Weapon and Stance "*best" or an id ("we", "st"); Belt
+    /// a toolbelt set's id and BeltName its name ("be", "ben").</summary>
+    public sealed record CodeStep(string Action, Goal Goal, int Amount, Funding Funding, bool SellOutput, bool UseRewardMode,
+        string Area, string Item, string Skill, string Group, string GroupName, string Opens, string OpensArea,
+        string Prayers = "", string Food = "", string Light = "",
+        string Gear = "", string GearName = "", string Weapon = "", string Stance = "", string Belt = "", string BeltName = "");
+
+    /// <summary>
+    /// Reads a code's text; needs no game. Problem says why when the whole code can't be read. A step that can't be read
+    /// (not an object, or a field of the wrong kind) is null, so the rest still load and it can be reported by number.
+    /// </summary>
+    public static (List<CodeStep?> Steps, string? Problem) Read(string code)
+    {
+        JsonNode? root = Root(code, out string? problem);
+        if (problem != null) return (new(), problem);
+        if ((root as JsonObject)?["steps"] is not JsonArray list) return (new(), "The code has no steps.");
+
+        var steps = new List<CodeStep?>();
+        foreach (JsonNode? node in list)
+        {
+            try { steps.Add(node is JsonObject n ? ReadStep(n) : null); }
+            catch (Exception) { steps.Add(null); }
+        }
+        return (steps, null);
+
+        static CodeStep ReadStep(JsonObject n) => new(
+            Action: Str(n, "a"),
+            Goal: Enum.TryParse(Str(n, "g"), out Goal g) ? g : Goal.UntilStops,
+            Amount: Int(n, "n", 1),
+            Funding: Enum.TryParse(Str(n, "f"), out Funding f) && Enum.IsDefined(f) ? f : Funding.Bank,
+            SellOutput: Bool(n, "sell", true),
+            UseRewardMode: Bool(n, "rm", false),
+            Area: Str(n, "area"),
+            Item: Str(n, "i"),
+            Skill: Str(n, "s"),
+            Group: Str(n, "gp"),
+            GroupName: Str(n, "gn"),
+            Opens: Str(n, "o"),
+            OpensArea: Str(n, "oa"),
+            Prayers: Str(n, "pr") is PrayerCare.Best or PrayerCare.None ? Str(n, "pr") : "",
+            Food: Str(n, "fo") is "*heal" or "*cheap" or "*best" ? Str(n, "fo") : "",
+            Light: Str(n, "li"),
+            Gear: Str(n, "ld"),
+            GearName: Str(n, "ldn"),
+            Weapon: Str(n, "we"),
+            Stance: Str(n, "st"),
+            Belt: Str(n, "be"),
+            BeltName: Str(n, "ben"));
+    }
+
+    /// <summary>Whether the queue a code came from loops ("loop"). Adding a code's steps to your queue leaves your own
+    /// loop setting alone; saving the code as a new queue keeps the code's.</summary>
+    public static bool Loops(string code) => Root(code, out _) is JsonObject o && Bool(o, "loop", false);
+
+    static JsonNode? Root(string code, out string? problem)
+    {
+        problem = null;
+        code = code.Trim();
+        int skip = code.StartsWith(Prefix) ? Prefix.Length : code.StartsWith(OldPrefix) ? OldPrefix.Length : -1;
+        if (skip < 0) { problem = "That is not a Course code (they start with CRS1:)."; return null; }
+        try { return JsonNode.Parse(Encoding.UTF8.GetString(Convert.FromBase64String(code[skip..]))); }
+        catch { problem = "The code is damaged or incomplete."; return null; }
+    }
+
+    /// <summary>Reads a code and looks its ids up in the game. Steps the game does not know are reported, not added.</summary>
+    public static (List<Step> Steps, List<string> Problems) Import(Game game, string code, IReadOnlyList<BeltSet>? belts = null)
     {
         var steps = new List<Step>();
         var problems = new List<string>();
-        code = code.Trim();
-        int skip = code.StartsWith(Prefix) ? Prefix.Length : code.StartsWith(OldPrefix) ? OldPrefix.Length : -1;
-        if (skip < 0) { problems.Add("That is not a Course code (they start with CRS1:)."); return (steps, problems); }
-
-        JsonNode? root;
-        try { root = JsonNode.Parse(Encoding.UTF8.GetString(Convert.FromBase64String(code[skip..]))); }
-        catch { problems.Add("The code is damaged or incomplete."); return (steps, problems); }
+        var (read, problem) = Read(code);
+        if (problem != null) { problems.Add(problem); return (steps, problems); }
 
         var skills = Catalog.Skills(game);
         var items = Catalog.Items(game);
@@ -71,45 +150,51 @@ static class ShareCode
         SkillChoice? Skill(string local) => skills.FirstOrDefault(s => Catalog.Local(s.Id) == local || s.Name == local);
 
         var groups = new Dictionary<string, string>();   // the code's group ids to new ones, so they never clash with yours
-        if ((root as JsonObject)?["steps"] is not JsonArray list) { problems.Add("The code has no steps."); return (steps, problems); }
-        for (int index = 0; index < list.Count; index++)
+        for (int index = 0; index < read.Count; index++)
         {
-            // One step that can't be read (a field of the wrong kind, say) is reported and the rest still load.
+            // One step that can't be read or looked up is reported and the rest still load.
             try
             {
-                if (list[index] is JsonObject obj) ReadStep(obj);
+                if (read[index] is CodeStep c) AddStep(c);
                 else problems.Add($"Step {index + 1} could not be read");
             }
             catch (Exception) { problems.Add($"Step {index + 1} could not be read"); }
         }
         return (steps, problems);
 
-        void ReadStep(JsonObject n)
+        void AddStep(CodeStep n)
         {
-            string a = Str(n, "a");
+            string a = n.Action;
             var step = new Step
             {
-                Goal = Enum.TryParse(Str(n, "g"), out Goal g) ? g : Goal.UntilStops,
-                Amount = Int(n, "n", 1),
-                Funding = Enum.TryParse(Str(n, "f"), out Funding f) && Enum.IsDefined(f) ? f : Funding.Bank,
-                SellOutput = Bool(n, "sell", true),
-                UseRewardMode = Bool(n, "rm", false),
+                Goal = n.Goal,
+                Amount = n.Amount,
+                Funding = n.Funding,
+                SellOutput = n.SellOutput,
+                UseRewardMode = n.UseRewardMode,
+                Prayers = n.Prayers,
+                Food = n.Food,
             };
-            if (Str(n, "gp") is { Length: > 0 } gp)
+            if (n.Light.Length > 0)
+            {
+                step.Light = CombatSetup.LightFromCode(game, n.Light, out string? unknown);
+                if (unknown != null) problems.Add($"Unknown light source {unknown} (left out of that step's light)");
+            }
+            if (n.Group is { Length: > 0 } gp)
             {
                 if (!groups.TryGetValue(gp, out string? id)) groups[gp] = id = Guid.NewGuid().ToString("N")[..8];
                 step.Group = id;
-                step.GroupName = Str(n, "gn");
+                step.GroupName = n.GroupName;
             }
 
-            string itemLocal = Str(n, "i");
+            string itemLocal = n.Item;
             if (step.Goal == Goal.Observed)
             {
                 // "until you observe X": X is an Astrology observation, found on the action it opens ("o").
-                string o = Str(n, "o");
+                string o = n.Opens;
                 int oc = o.IndexOf(':');
                 SkillChoice? os = oc > 0 ? Skill(o[..oc]) : null;
-                string oarea = Str(n, "oa");
+                string oarea = n.OpensArea;
                 ActionChoice? opens = os?.Actions.FirstOrDefault(x => Catalog.Local(x.Ref.Target) == o[(oc + 1)..] && (oarea.Length == 0 || Catalog.Local(x.Ref.Area) == oarea));
                 var ev = opens == null ? null : Catalog.Groups(game, opens.Ref).SelectMany(grp => grp.Conditions)
                     .OfType<GamesByMalcs.Melvor2.Entities.Astrology.Statistics.AstrologyEventStatisticCondition>()
@@ -119,12 +204,24 @@ static class ShareCode
                 step.ItemName = ev.Event.DisplayName.GetPluralText(1);
                 step.Opens = opens!.Ref;
             }
+            else if (a == PrayerCare.Entity && itemLocal == PrayerCare.AnyBones)
+            {
+                step.Item = PrayerCare.AnyBones;
+                step.ItemName = "Any bones";
+            }
             else if (itemLocal.Length > 0 && step.Goal is not (Goal.Technique or Goal.Knowledge or Goal.MinorNodes or Goal.MasteryRank))
             {
                 string? id = ItemId(itemLocal);
                 if (id == null) { problems.Add($"Unknown item {itemLocal}"); return; }
                 step.Item = id;
                 step.ItemName = ItemName(id);
+            }
+
+            if (a == PrayerCare.Entity)
+            {
+                step.Action = new ActionRef { Entity = PrayerCare.Entity, Label = step.Item == PrayerCare.AnyBones ? "Bury bones" : $"Bury {step.ItemName}" };
+                steps.Add(step);
+                return;
             }
 
             if (a == Starter.OpenEntity)
@@ -187,7 +284,7 @@ static class ShareCode
             }
             else
             {
-                string area = Str(n, "area");
+                string area = n.Area;
                 ActionChoice? act = skill.Actions.FirstOrDefault(x => Catalog.Local(x.Ref.Target) == target && (area.Length == 0 || Catalog.Local(x.Ref.Area) == area));
                 if (act == null) { problems.Add($"Unknown action {a}"); return; }
                 step.Action = act.Ref;
@@ -210,7 +307,9 @@ static class ShareCode
                 step.ItemName = con.Constellation.DisplayName.ToString();
             }
 
-            string skillLocal = Str(n, "s");
+            Gears(n, step);
+
+            string skillLocal = n.Skill;
             if (step.Goal == Goal.Level)
             {
                 SkillChoice? lv = skillLocal.Length > 0 ? Skill(skillLocal) : skill;
@@ -220,6 +319,46 @@ static class ShareCode
                 step.SkillName = leveled?.DisplayName.ToString() ?? lv?.Name ?? skill.Name;
             }
             steps.Add(step);
+        }
+
+        // A step's loadout (by name first, so another player's "Melee" is found, then by id), weapon, stance and
+        // toolbelt set (by id, then by name for the same skill). What this game or character doesn't have is left at
+        // its default and reported.
+        void Gears(CodeStep n, Step step)
+        {
+            string label = n.Action;
+            if (n.Gear == Gear.Keep) step.Gear = Gear.Keep;
+            else if (n.Gear.Length > 0 || n.GearName.Length > 0)
+            {
+                var loadouts = Gear.Loadouts(game);
+                Gear.Choice? l = (n.GearName.Length > 0 ? loadouts.FirstOrDefault(x => string.Equals(x.Name, n.GearName, StringComparison.OrdinalIgnoreCase)) : null)
+                    ?? loadouts.FirstOrDefault(x => Catalog.Local(x.Id) == n.Gear);
+                if (l != null) step.Gear = l.Id;
+                else problems.Add($"{label}: no loadout {(n.GearName.Length > 0 ? n.GearName : n.Gear)} here, so it wears the combat default");
+            }
+            string? weaponId = null;
+            if (n.Weapon == CombatSetup.Best) step.Weapon = n.Weapon;
+            else if (n.Weapon.Length > 0)
+            {
+                weaponId = ItemId(n.Weapon);
+                if (weaponId != null) step.Weapon = weaponId;
+                else problems.Add($"{label}: unknown weapon {n.Weapon}, so it uses the loadout's own");
+            }
+            if (n.Stance == CombatSetup.Best) step.Stance = n.Stance;
+            else if (n.Stance.Length > 0)
+            {
+                var stances = CombatSetup.Owned(game).Where(w => weaponId == null || w.Item.Id == weaponId).SelectMany(w => w.W.Type.Stances);
+                if (stances.FirstOrDefault(x => Catalog.Local(x.Id) == n.Stance) is { } st) step.Stance = st.Id;
+                else problems.Add($"{label}: stance {n.Stance} isn't one of your weapons', so it leaves the stance as is");
+            }
+            if (n.Belt.Length > 0)
+            {
+                BeltSet? set = belts?.FirstOrDefault(b => b.Id == n.Belt)
+                    ?? (n.BeltName.Length > 0 ? belts?.FirstOrDefault(b => b.Skill == step.Action.Entity && string.Equals(b.Name, n.BeltName, StringComparison.OrdinalIgnoreCase)) : null);
+                if (n.Belt == Belts.Leave) step.Belt = Belts.Leave;
+                else if (set != null) step.Belt = set.Id;
+                else problems.Add($"{label}: no toolbelt set {(n.BeltName.Length > 0 ? n.BeltName : n.Belt)} here, so the toolbelt is left as it is");
+            }
         }
     }
 

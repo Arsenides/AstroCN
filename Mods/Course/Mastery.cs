@@ -671,13 +671,20 @@ static class Mastery
         foreach (GameEntity e in game.Entities.GetAllObjects())
         {
             if (entityId != null && e.Id != entityId) continue;
-            if (e.Components.Values.OfType<MasteryGuildComponent>().FirstOrDefault() == null) continue;
-            foreach (Pick p in Wearable(game, e.Id))
+            if (e.Components.Values.OfType<MasteryGuildComponent>().FirstOrDefault() is not { } guild) continue;
+            // Only "equip this item" tasks matter here: read them straight off the guild instead of Open(), which
+            // works out an action and its hours for every open task in every skill (about 70 ms every 30 seconds).
+            foreach (ActiveMasteryGuildTask t in guild.ActiveTasks.Values)
+            {
+                if (t.IsComplete || t.Task.TriggerGoal is not ItemEquippedTrigger { Item: { } wear } || !CanWear(game, wear)) continue;
+                if (t.Task.LinkedTask is { } before && guild.ActiveTasks.TryGetValue(before, out var b) && !b.IsComplete) continue;
+                var p = new Pick(t, null, t.Task.Category.BasePoints, double.NaN, wear);
                 if (TryOn(game, p.Wear!))
                 {
                     done.Add($"{e.DisplayName}: equipped {p.Wear!.DisplayName} (+{p.Points} point{(p.Points == 1 ? "" : "s")})");
                     if (keep != null) AskKeep(p.Wear!.Id, keep);
                 }
+            }
         }
         if (done.Count > 0) s_open.Clear();
         return string.Join("; ", done);

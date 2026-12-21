@@ -20,5 +20,7 @@ static class Help
         "[b]Speed[/b]\n" +
         "The first fights of a run check that a copy put back after a fight fights exactly like a fresh one. When it does (fast mode), each core keeps one copy for all its fights; when not, every fight loads a fresh copy (about a second each). Speed sets how many cores are used; each needs a few hundred MB of memory.\n\n" +
         "[b]With other Astrolabe mods[/b]\n" +
-        "Add to Course puts the fight in Course's queue. Course asks Chart whether an item from an equip task is an upgrade for the fight you're in, and keeps it on when it is.";
+        "Add to Course puts the fight in Course's queue. Course asks Chart whether an item from an equip task is an upgrade for the fight you're in, and keeps it on when it is. For a combat step set to Best prayers, Course asks Chart which prayers do the most for that fight (each one you have unlocked is tried on its own, with prayer points topped up) and uses those. For food, Course asks how much the fight eats an hour (to warn when your food won't last), and for a step set to Best for the fight, which food you have does best.\n\n" +
+        "[b]Dark areas[/b]\n" +
+        "In a dark area each point of light you're short takes 5% off your accuracy and evasion. Fights here count that, as in the game, and a fight's details say how much light it needs and how much you have. Best setup weighs light like any other bonus: lanterns are offhands, light toolbelt items are potions, the Radiance prayer is a prayer, and with Food ticked it also tries the glowing food you have.";
 }
