@@ -96,7 +96,7 @@ sealed class Pool
             var thread = new Thread(() =>
             {
                 try { Work(snap, queue, cancel.Token, index, checkedOnce); }
-                catch (Exception e) { Problem = e.Message; _log("A worker stopped: " + e); }
+                catch (Exception e) { Problem = e.Message; _log("一个工作线程已停止：" + e); }
                 finally
                 {
                     checkedOnce.Set();
@@ -196,7 +196,7 @@ sealed class Pool
                 Record(job, r);
                 if (copy.Drifted)
                 {
-                    LogOnce("drift:" + copy.DriftedBy, $"A fight changed what a copy can't put back ({copy.DriftedBy}); the next fight loads a fresh copy. Shown once per kind.");
+                    LogOnce("drift:" + copy.DriftedBy, $"一场战斗改变了副本无法还原的内容（{copy.DriftedBy}）；下一场战斗会载入全新副本。每种情况只提示一次。");
                     copy.Dispose();
                     copy = null;
                 }
@@ -211,7 +211,7 @@ sealed class Pool
     {
         SimCopy c = SimCopy.Load(snap);
         LastLoadSeconds = c.LoadSeconds;
-        if (c.MusicNote.Length > 0) LogOnce("music", $"A copy could not be cut off from the game's music ({c.MusicNote}). Fights are still right; the music may change while Chart runs.");
+        if (c.MusicNote.Length > 0) LogOnce("music", $"无法将副本与游戏的音乐隔离开（{c.MusicNote}）。战斗结果依然正确；但海图运行期间游戏音乐可能会变化。");
         return c;
     }
 
@@ -237,15 +237,15 @@ sealed class Pool
     {
         var probe = new FightOptions { Hours = 0.25 };
         FightResult a = copy.Fight(first.Setup, first.Target, probe, 12345, cancel);
-        if (copy.Drifted) { ReuseNote = $"not checked: the first fight changed {copy.DriftedBy}"; return false; }
+        if (copy.Drifted) { ReuseNote = $"未检测：首场战斗改变了 {copy.DriftedBy}"; return false; }
         FightResult b = copy.Fight(first.Setup, first.Target, probe, 12345, cancel);
         FightResult c = copy.Fight(first.Setup, first.Target, probe, 12345, cancel);
-        if (copy.Drifted) { ReuseNote = $"not checked: a fight changed {copy.DriftedBy}"; return false; }
-        if (a.Failed || b.Failed || c.Failed) { ReuseNote = "not checked: " + new[] { a, b, c }.First(x => x.Failed).Note; return false; }
+        if (copy.Drifted) { ReuseNote = $"未检测：某场战斗改变了 {copy.DriftedBy}"; return false; }
+        if (a.Failed || b.Failed || c.Failed) { ReuseNote = "未检测：" + new[] { a, b, c }.First(x => x.Failed).Note; return false; }
         string sa = Fingerprint(a), sb = Fingerprint(b), sc = Fingerprint(c);
         bool same = sb == sc;
-        ReuseNote = same ? $"reused copies are exact ({b.Total.Kills:0} kills, {b.Total.Xp:0} XP each time)" : $"reused copies differ ({sb} then {sc}): a fresh copy per fight";
-        _log($"Reuse check on {first.Target.Name}: {ReuseNote}. From the copy as loaded: {(sa == sb ? "the same" : sa)}. Loading a copy took {LastLoadSeconds:0.00} s; a quarter hour of fighting {b.RealSeconds:0.00} s.");
+        ReuseNote = same ? $"复用副本的结果完全一致（每次 {b.Total.Kills:0} 击杀、{b.Total.Xp:0} 经验）" : $"复用副本的结果不一致（{sb} 与 {sc}）：每场战斗使用全新副本";
+        _log($"复用检测（{first.Target.Name}）：{ReuseNote}。与刚载入的副本相比：{(sa == sb ? "相同" : sa)}。载入副本耗时 {LastLoadSeconds:0.00} 秒；模拟一刻钟战斗耗时 {b.RealSeconds:0.00} 秒。");
         return same;
     }
 

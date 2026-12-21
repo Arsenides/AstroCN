@@ -80,15 +80,15 @@ static class Toolbelt
         foreach (Need n in Missing(game, r))
         {
             ToolbeltItemEquippedCondition t = n.Condition;
-            string what = $"{t.Item.DisplayName} in the {n.Skill} toolbelt";
-            if (n.Have <= 0) { said.Add($"needs {what}, and there is none in the bank"); continue; }
+            string what = $"{n.Skill}工具带里的{t.Item.DisplayName}";
+            if (n.Have <= 0) { said.Add($"需要{what}，但仓库里没有"); continue; }
             ToolbeltComponent tb = t.Component;
             if (tb.Entity is not IToolbeltEntity owner) continue;
             ToolbeltSlot? slot = tb.GetAvailableSlotsForItem(t.Item).FirstOrDefault()?.Slot;
-            if (slot == null) { said.Add($"needs {what}, but no toolbelt slot can hold it"); continue; }
+            if (slot == null) { said.Add($"需要{what}，但没有工具带栏位能容纳它"); continue; }
             owner.ToolbeltEquipping.EquipItem(t.Item, (int)System.Math.Min(int.MaxValue, n.Have), slot);
-            said.Add(t.IsMet ? $"put {what}" : $"could not put {what}");
+            said.Add(t.IsMet ? $"已放入{what}" : $"无法放入{what}");
         }
-        return string.Join(", ", said);
+        return string.Join("，", said);
     }
 }

@@ -21,7 +21,7 @@ INSTALL
 INSTALL ON MAC
 1. Close the game.
 2. Open Terminal, paste this line and press Return:
-   curl -fsSL https://raw.githubusercontent.com/Astrolabe-Melvor/loader/main/Install-Release.sh | bash
+   curl -fsSL https://raw.githubusercontent.com/Arsenides/AstroCN/main/Install-Release.sh | bash
    It installs the loader and every mod from the latest release. Paste it again to update, and after every
    game update (see IF MACOS SAYS THE GAME IS DAMAGED).
    For the loader alone, end the line with "bash -s -- --loader-only" instead of "bash".
@@ -50,7 +50,7 @@ Either way, then paste the line in IF MACOS SAYS THE GAME IS DAMAGED: without it
 MODS
 Each mod zip extracts into the game folder the same way and lands in "mods/<ModName>/".
 On Mac, give a downloaded mod zip's path to the install line: end it with "bash -s -- " and the path, for example
-   curl -fsSL https://raw.githubusercontent.com/Astrolabe-Melvor/loader/main/Install-Release.sh | bash -s -- ~/Downloads/SomeMod.zip
+   curl -fsSL https://raw.githubusercontent.com/Arsenides/AstroCN/main/Install-Release.sh | bash -s -- ~/Downloads/SomeMod.zip
 or unpack it with the ditto line or by hand, as in INSTALL ON MAC WITHOUT THE INSTALL LINE (step 3 only).
 Astrolabe mods also run on Melvor Mod Loader, and Melvor Mod Loader mods run here. Install one loader, not both:
 both use the same "data_MelvorModLoader_..." folder so mods made for either load on either.
@@ -90,5 +90,5 @@ Close the game and paste the install line again. After unpacking a zip by hand, 
 (For another Steam library, put the folder holding Melvor2.app in the quotes.) It signs the game again and puts a
 copy of it in place of the old one, since macOS keeps refusing a game once someone has clicked Cancel.
 
-Not affiliated with Games by Malcs or Jagex. Source: https://github.com/Astrolabe-Melvor/loader
+Not affiliated with Games by Malcs or Jagex. Source: https://github.com/Arsenides/AstroCN (fork of Astrolabe-Melvor/loader)
 Nexus Mods: https://www.nexusmods.com/melvoridle2/mods/55

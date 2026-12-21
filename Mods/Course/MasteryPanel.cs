@@ -35,7 +35,7 @@ sealed class MasteryPanel
             Columns = 6, ColumnTitlesVisible = true, HideRoot = true, SelectMode = Tree.SelectModeEnum.Row,
             CustomMinimumSize = new Vector2(0, 300), SizeFlagsVertical = Control.SizeFlags.ExpandFill,
         };
-        string[] cols = { "Skill", "Rank", "Points", "Next rank", "Course's tasks to it", "Yours" };
+        string[] cols = { "技能", "等级", "点数", "下一等级", "航线任务可达", "你的任务" };
         int[] widths = { 170, 190, 120, 230, 190, 90 };
         for (int c = 0; c < cols.Length; c++)
         {
@@ -117,13 +117,13 @@ sealed class MasteryPanel
                 var next = Mastery.Ranks(guild).FirstOrDefault(x => guild.GetPointsForRank(x) > guild.CurrentPoints);
                 if (next == null)
                 {
-                    r.SetText(3, "every rank reached");
+                    r.SetText(3, "已达最高等级");
                     r.SetCustomColor(3, Kit.Good);
                 }
                 else
                 {
                     int need = guild.GetPointsForRank(next);
-                    r.SetText(3, $"{next.DisplayName} ({need - guild.CurrentPoints:N0} more)");
+                    r.SetText(3, $"{next.DisplayName}（还差 {need - guild.CurrentPoints:N0}）");
                     // Working out the hours scores every open task at your speed: only again when the guild's points
                     // change, or after a minute (levels and gear change speeds too), not every 5 s for every guild.
                     double now = Time.GetTicksMsec() / 1000.0;
@@ -145,12 +145,12 @@ sealed class MasteryPanel
             if (guilds.Count == 0)
             {
                 TreeItem r = _table.CreateItem(root);
-                r.SetText(0, "No Mastery Guilds found.");
+                r.SetText(0, "未找到精通等级。");
                 r.SetCustomColor(0, Kit.Dim);
             }
             pick?.Select(0);
             int wearable = guilds.Sum(e => Mastery.Wearable(game, e.Id).Count);
-            _wear.Text = wearable > 0 ? $"Do equip tasks now ({wearable})" : "Do equip tasks now";
+            _wear.Text = wearable > 0 ? $"立即完成装备任务（{wearable}）" : "立即完成装备任务";
             _wear.Disabled = wearable == 0;
         }
         catch { }
@@ -174,8 +174,8 @@ sealed class MasteryPanel
         bool runs = Runnable(game, e.Id);
         bool more = guild != null && Mastery.Ranks(guild).Any(x => guild.GetPointsForRank(x) > guild.CurrentPoints);
         _queueNext.Disabled = !runs || !more;
-        _queueNext.TooltipText = !runs ? "Combat skills' guild tasks come with the combat planner; their equip tasks work now (Do equip tasks now)."
-            : !more ? "Every rank reached." : "Adds a Mastery Guild step for this skill, until its next rank, at the end of the queue.";
+        _queueNext.TooltipText = !runs ? "战斗技能的等级任务随战斗规划器提供；其装备任务可立即完成（立即完成装备任务）。"
+            : !more ? "已达最高等级。" : "在队列末尾添加该技能的精通等级步骤，直到下一等级。";
         var parts = new List<string>();
         var plan = runs ? Mastery.Plan(game, e.Id, _q.State.MasteryFunding) : new List<Mastery.Pick>();
         if (plan.Count > 0)
@@ -184,12 +184,12 @@ sealed class MasteryPanel
         int unfed = runs ? Mastery.UnfedCount(game, e.Id, _q.State.MasteryFunding) : 0;
         if (unfed > 0) parts.Add($"The bank has no ingredients for {unfed} more (\"bank, then gather more\" does {(unfed == 1 ? "it" : "them")})");
         var wear = Mastery.Wearable(game, e.Id);
-        if (wear.Count > 0) parts.Add($"Equip tasks Course can do ({wear.Count}): " + string.Join(", ", wear.Take(4).Select(p => p.Wear!.DisplayName.ToString())));
+        if (wear.Count > 0) parts.Add($"航线可完成的装备任务（{wear.Count}）：" + string.Join("、", wear.Take(4).Select(p => p.Wear!.DisplayName.ToString())));
         var yours = Mastery.Yours(game, e.Id);
         if (yours.Count > 0)
-            parts.Add($"Yours to do ({yours.Count}): " + string.Join(", ", yours.Take(6).Select(Mastery.YoursText)) + (yours.Count > 6 ? $" and {yours.Count - 6} more" : ""));
-        if (parts.Count == 0) parts.Add(more ? "No open task right now." : "Every rank reached.");
-        _detail.Text = string.Join(". ", parts) + ".";
+            parts.Add($"需要你完成的（{yours.Count}）：" + string.Join("、", yours.Take(6).Select(Mastery.YoursText)) + (yours.Count > 6 ? $" 等另外 {yours.Count - 6} 项" : ""));
+        if (parts.Count == 0) parts.Add(more ? "当前没有开放的任务。" : "已达最高等级。");
+        _detail.Text = string.Join("。", parts) + "。";
     }
 
     void QueueNext()
@@ -204,7 +204,7 @@ sealed class MasteryPanel
             Action = new ActionRef { Entity = skill.Id, Target = Mastery.Target, Label = $"{skill.Name}: Mastery Guild tasks" },
             Goal = Goal.MasteryRank, Item = next.Id, ItemName = next.DisplayName.ToString(), Funding = _q.State.MasteryFunding,
         });
-        _detail.Text = $"Added: {skill.Name}: Mastery Guild tasks until {next.DisplayName}.";
+        _detail.Text = $"已添加：{skill.Name} 的精通等级任务，直到 {next.DisplayName}。";
     }
 
     void Wear()
@@ -212,8 +212,8 @@ sealed class MasteryPanel
         Game? game = KitGame.Current;
         if (game == null) return;
         string did = Mastery.WearTasks(game, null, _q.State.KeepUpgrades ? _q.Note : null);
-        if (did.Length > 0) _q.Note("Mastery Guild: " + did);
+        if (did.Length > 0) _q.Note("精通等级：" + did);
         Fill();
-        _detail.Text = did.Length > 0 ? "Done: " + did + "." : "Nothing to equip: the items aren't in the bank, or you can't wear them yet.";
+        _detail.Text = did.Length > 0 ? "已完成：" + did + "。" : "没有可装备的物品：物品不在仓库中，或你暂时还不能穿戴它们。";
     }
 }

@@ -50,10 +50,10 @@ static class Gear
     public static string Swap(Game game, string id)
     {
         LoadoutComponent? c = Component(game);
-        if (c == null) return "no loadouts on this character";
+        if (c == null) return "此角色没有配装";
         KeyValuePair<LoadoutSlot, ActiveLoadoutSlot> hit = c.ActiveLoadouts.FirstOrDefault(kv => kv.Key.Id == id);
-        if (hit.Value == null) return "that loadout no longer exists";
-        if (!hit.Value.IsUnlocked) return $"loadout {hit.Value.Name} is locked";
+        if (hit.Value == null) return "该配装已不存在";
+        if (!hit.Value.IsUnlocked) return $"配装 {hit.Value.Name} 已锁定";
         if (c.CurrentLoadout == hit.Value) return "";
         c.SwapToLoadout(hit.Key);
         return "";

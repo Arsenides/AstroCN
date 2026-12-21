@@ -3,7 +3,7 @@ namespace Astrolabe.Hold;
 static class Help
 {
     public const string Text = """
-[b]Hold[/b] shows what your bank is worth and sells what you do not want to keep. [b]Tour[/b] has a walk through each tab.
+[b]货舱[/b] 显示你的仓库值多少，并出售你不想保留的东西。[b]导览[/b] 中每个标签页都有独立的逐步说明。
 
 [b]Bank[/b]: what the whole bank and each tab sells for (with your sale bonuses). Tab buttons use your tab names from the game and follow when you rename one. Click a tab button to show only that tab; search and filter the table. The top row starts picked; click any row to give it a rule or sell it.
 [b]Rules[/b]: pick an item, then [i]Keep some, sell the rest[/i] or [i]Junk: always sell all[/i], and [i]Save rule[/i]. [i]Sell by my rules now[/i] sells what the rules allow (the line beside it says what first); [i]Sell by my rules automatically[/i] does it every 10 seconds. Locked bank stacks are never sold. Rules for items you don't have right now are listed under the [i]Not in bank[/i] tab button, so you can change or remove them; [i]Clear all rules[/i] removes every keep and junk rule (shop rules stay).

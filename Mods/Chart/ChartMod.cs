@@ -49,9 +49,9 @@ public sealed class ChartMod : IMod
         ctx.Frame += () =>
         {
             try { _s.Tick(KitGame.Current); }
-            catch (Exception e) { ctx.Log("Tick failed: " + e.Message); }
+            catch (Exception e) { ctx.Log("每帧更新失败：" + e.Message); }
         };
-        ctx.Log("Ready. F2 opens Chart.");
+        ctx.Log("已就绪。F2 打开海图。");
     }
 
     void Ensure()

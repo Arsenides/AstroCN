@@ -85,7 +85,7 @@ public sealed class Shopper
         {
             try { parts.Add(Plain(c.GetDescription(false, false))); } catch { }
         }
-        return string.Join(", ", parts.Where(x => x.Length > 0).Take(2));
+        return string.Join("，", parts.Where(x => x.Length > 0).Take(2));
     }
 
     /// <summary>The unmet requirements, in the game's own words.</summary>
@@ -97,23 +97,23 @@ public sealed class Shopper
             {
                 try { parts.Add(Plain(c.GetDescription(false, false))); } catch { }
             }
-        return parts.Count == 0 ? "" : "Needs " + string.Join("; ", parts.Where(s => s.Length > 0).Take(3));
+        return parts.Count == 0 ? "" : "需要 " + string.Join("；", parts.Where(s => s.Length > 0).Take(3));
     }
 
     public static string CostText(ShopPurchase p, int qty = 1)
     {
         var parts = new List<string>();
         foreach (CurrencyQuantity c in p.Costs.Currencies)
-            parts.Add($"{Num(c.Quantity * qty)} {(c.Currency.Id == Gold ? "GP" : c.Currency.DisplayName.ToString())}");
+            parts.Add($"{Num(c.Quantity * qty)} {(c.Currency.Id == Gold ? "金币" : c.Currency.DisplayName.ToString())}");
         foreach (ItemQuantity i in p.Costs.Items)
             parts.Add($"{Num((long)i.Quantity * qty)} {i.Item.DisplayName}");
-        return parts.Count == 0 ? "free" : string.Join(", ", parts);
+        return parts.Count == 0 ? "免费" : string.Join("，", parts);
     }
 
     public static string Num(double v)
     {
         double a = Math.Abs(v);
-        return a >= 1e9 ? $"{v / 1e9:0.##}B" : a >= 1e6 ? $"{v / 1e6:0.##}M" : a >= 1e4 ? $"{v / 1e3:0.#}k" : $"{v:N0}";
+        return a >= 1e8 ? $"{v / 1e8:0.##}亿" : a >= 1e4 ? $"{v / 1e4:0.##}万" : $"{v:N0}";
     }
 
     /// <summary>The least of an item that buying may leave: its keep amount in Rules, and any pack rule's target for it.</summary>
@@ -151,16 +151,16 @@ public sealed class Shopper
             if (!Visible(p)) continue;
             Kind kind = KindOf(p);
             string name = p.DisplayName.ToString();
-            if (dupes.Contains(name) && AllNeeds(p) is { Length: > 0 } needs) name += $" ({needs})";
+            if (dupes.Contains(name) && AllNeeds(p) is { Length: > 0 } needs) name += $"（{needs}）";
             ItemQuantity? gives = p.Provides.Items.FirstOrDefault();
             State state; string note;
-            if (shop.IsPurchased(p)) { state = State.Owned; note = "Owned"; }
+            if (shop.IsPurchased(p)) { state = State.Owned; note = "已拥有"; }
             else if (!Unlocked(p)) { state = State.Locked; note = Needs(p); }
-            else if (Affordable(shop, p) > 0) { state = State.Ready; note = "Ready to buy"; }
-            else { state = State.Short; note = "Can't afford" + (HasFloors(p) ? " (keeping your reserves)" : ""); }
+            else if (Affordable(shop, p) > 0) { state = State.Ready; note = "可以购买"; }
+            else { state = State.Short; note = "买不起" + (HasFloors(p) ? "（需保留储备）" : ""); }
             int times = shop.GetUpgradesPurchased(p);
-            if (kind == Kind.Item && gives != null) note += $". You have {Num(shop.Inventory.GetQuantity(gives.Item))}";
-            if (kind == Kind.Upgrade && p.DefaultBuyLimit > 1) note += $" ({times} of {p.DefaultBuyLimit})";
+            if (kind == Kind.Item && gives != null) note += $"。你有 {Num(shop.Inventory.GetQuantity(gives.Item))} 个";
+            if (kind == Kind.Upgrade && p.DefaultBuyLimit > 1) note += $"（{times}/{p.DefaultBuyLimit}）";
             string cat = p.Category.DisplayName.ToString(), sub = p.Subcategory.DisplayName.ToString();
             list.Add(new Offer(p, name, cat, sub.Length > 0 && sub != cat ? sub : "", kind, gives?.Item, gives?.Quantity ?? 0, state, note, CostText(p), times));
         }
@@ -265,12 +265,12 @@ public sealed class Shopper
             {
                 string what = qty > 1 ? $"{qty} x {p.DisplayName}" : p.DisplayName.ToString();
                 names.Add(what);
-                Messages.Publish("hold.bought", $"Bought {what} for {CostText(p, qty)}");
+                Messages.Publish("hold.bought", $"已购买 {what}，花费 {CostText(p, qty)}");
             }
             else if (auto) _backoff[p.Id] = now + 300;
         }
         if (PruneDone(game) || names.Count > 0) _k.Commit();
-        return (names.Count, string.Join(", ", names));
+        return (names.Count, string.Join("，", names));
     }
 
     readonly HashSet<string> _unlocked = new();
@@ -289,7 +289,7 @@ public sealed class Shopper
             bool open = !shop.IsPurchased(p) && Visible(p) && Unlocked(p);
             if (!open) { _unlocked.Remove(p.Id); continue; }
             if (_unlocked.Add(p.Id) && !first && _k.Book.Buy.ContainsKey(p.Id))
-                Messages.Publish("hold.unlocked", $"{p.DisplayName} is unlocked in the shop ({CostText(p)})");
+                Messages.Publish("hold.unlocked", $"{p.DisplayName} 已在商店解锁（{CostText(p)}）");
         }
     }
 
@@ -297,20 +297,20 @@ public sealed class Shopper
     public string? Buy(Game game, ShopPurchase p, int qty, bool auto = false)
     {
         ShopComponent? shop = Shop(game);
-        if (shop == null) return "The shop is not loaded.";
+        if (shop == null) return "商店尚未载入。";
         if (!Visible(p) || !Unlocked(p)) return Needs(p);
         qty = shop.CapPurchaseQuantity(p, qty);
-        if (qty <= 0) return "Already owned.";
+        if (qty <= 0) return "已拥有。";
         string cost = CostText(p, qty);
         long gp = p.Costs.Currencies.Where(c => c.Currency.Id == Gold).Sum(c => c.Quantity) * qty;
         InventoryWalletTransactionResult r = shop.ProcessPurchase(p, qty);
         if (r != InventoryWalletTransactionResult.Success)
             return r switch
             {
-                InventoryWalletTransactionResult.NotEnoughInventorySpace => "No room in the bank.",
-                InventoryWalletTransactionResult.CantAffordItems or InventoryWalletTransactionResult.CantAffordCurrencies => "Can't afford it.",
+                InventoryWalletTransactionResult.NotEnoughInventorySpace => "仓库没有空位。",
+                InventoryWalletTransactionResult.CantAffordItems or InventoryWalletTransactionResult.CantAffordCurrencies => "买不起。",
                 InventoryWalletTransactionResult.RequirementsNotMet => Needs(p),
-                _ => "The game refused the purchase.",
+                _ => "游戏拒绝了此次购买。",
             };
         PruneDone(game);
         _k.Book.Bought.Insert(0, new Bought { Time = DateTime.Now, Purchase = p.Id, Name = p.DisplayName.ToString(), Qty = qty, Cost = cost, Gp = gp, Auto = auto });

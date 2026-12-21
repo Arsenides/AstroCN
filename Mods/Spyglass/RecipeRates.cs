@@ -256,7 +256,7 @@ sealed class RecipeRates
         _next = now + 0.5;
         try
         {
-            if (s_recipe == null) throw new InvalidOperationException("the game's recipe card no longer holds its recipe where Spyglass looks");
+            if (s_recipe == null) throw new InvalidOperationException("游戏配方卡片中配方的存放位置已变化，望远镜读不到了");
             var shown = new List<(Control Card, RecipeRate Rate, bool Open)>();
             foreach (Control b in _cards.Values)
             {
@@ -278,20 +278,20 @@ sealed class RecipeRates
             _broken = true;
             ClearLabels();
             Hide();
-            _log("Recipe rates: turned off, " + e.Message);
+            _log("配方收益：已关闭，" + e.Message);
         }
     }
 
-    // When the full text would touch an ingredient icon: "25K/h".
-    string ShortText(RecipeRate r) => (_show == "profit" && r.ProfitPerHour >= 0 ? "+" : "") + Short(Value(r)) + "/h";
+    // When the full text would touch an ingredient icon: "2.5万/时".
+    string ShortText(RecipeRate r) => (_show == "profit" && r.ProfitPerHour >= 0 ? "+" : "") + Short(Value(r)) + "/时";
 
     double Value(RecipeRate r) => _show switch { "gold" => r.SellPerHour, "profit" => r.ProfitPerHour, _ => r.XpPerHour };
 
     string RateText(RecipeRate r) => _show switch
     {
-        "gold" => $"{Num(r.SellPerHour)} GP/h",
-        "profit" => $"{(r.ProfitPerHour >= 0 ? "+" : "")}{Num(r.ProfitPerHour)} GP/h",
-        _ => $"{Num(r.XpPerHour)} XP/h",
+        "gold" => $"{Num(r.SellPerHour)} 金币/时",
+        "profit" => $"{(r.ProfitPerHour >= 0 ? "+" : "")}{Num(r.ProfitPerHour)} 金币/时",
+        _ => $"{Num(r.XpPerHour)} 经验/时",
     };
 
     // The recipe's own requirements (level, unlocks): what the game shows as locked.
@@ -546,7 +546,7 @@ sealed class RecipeRates
         {
             _broken = true;
             Hide();
-            _log("Recipe rates: turned off, " + e.Message);
+            _log("配方收益：已关闭，" + e.Message);
         }
     }
 
@@ -584,26 +584,26 @@ sealed class RecipeRates
     {
         _lines.Clear();
         double h = r.PerHour;
-        Line("Per hour", Kit.Gold);
-        Line($"{Num(r.XpPerHour)} XP", Kit.Good);
+        Line("每小时", Kit.Gold);
+        Line($"{Num(r.XpPerHour)} 经验", Kit.Good);
         foreach (var p in r.Made) Line($"+{Num(p.PerAction * h)} {p.Name}", Kit.Good);
         foreach (var p in r.Used) Line($"-{Num(p.PerAction * h)} {p.Name}", Kit.Bad);
-        if (r.SellPerHour > 0) Line($"Sells for {Num(r.SellPerHour)} GP", Kit.Text);
+        if (r.SellPerHour > 0) Line($"可卖 {Num(r.SellPerHour)} 金币", Kit.Text);
         if (r.Used.Count > 0 && (r.SellPerHour > 0 || r.CostPerHour > 0))
-            Line($"Profit {(r.ProfitPerHour >= 0 ? "+" : "")}{Num(r.ProfitPerHour)} GP ({(r.StockOf == "bank" ? "ingredients at their" : r.StockOf + " at its")} sell price)", r.ProfitPerHour >= 0 ? Kit.Good : Kit.Bad);
-        string one = r.Each.Length > 0 ? "One " + r.Each : "One";
-        Line(r.Success < 0.999 ? $"{one} every {Secs(r.Seconds)}, {r.Success:P0} succeed" : $"{one} every {Secs(r.Seconds)}", Kit.Dim);
+            Line($"利润 {(r.ProfitPerHour >= 0 ? "+" : "")}{Num(r.ProfitPerHour)} 金币（{(r.StockOf == "bank" ? "材料按其" : r.StockOf == "bait" ? "鱼饵按其" : "食物按其")}售价计）", r.ProfitPerHour >= 0 ? Kit.Good : Kit.Bad);
+        string one = r.Each switch { "hit" => "1 次击中", "cast" => "1 次施法", "attempt" => "1 次尝试", "lap" => "1 圈", "catch" => "1 次捕获", "study" => "1 次研究", _ => "1 次" };
+        Line(r.Success < 0.999 ? $"每 {Secs(r.Seconds)} {one}，成功率 {r.Success:P0}" : $"每 {Secs(r.Seconds)} {one}", Kit.Dim);
         if (r.HpPerAction > 0)
         {
             bool eats = r.Used.Any(p => p.Supply);
-            Line($"Loses {Num(r.HpPerAction * h)} HP{(eats ? "" : ", no food selected")}", eats ? Kit.Text : Kit.Bad);
+            Line($"损失 {Num(r.HpPerAction * h)} 生命值{(eats ? "" : "，未选择食物")}", eats ? Kit.Text : Kit.Bad);
         }
         if (Stock(r) is double secs)
-            Line(secs <= 0 ? r.StockOf switch { "bait" => "Out of bait", "food" => "Out of food", _ => "Not enough in the bank to start one" }
-                : $"Your {r.StockOf} lasts {Span(secs)}", secs <= 0 ? Kit.Bad : Kit.Text);
-        if (!Open(active)) Line("Locked for now", Kit.Dim);
+            Line(secs <= 0 ? r.StockOf switch { "bait" => "鱼饵已用尽", "food" => "食物已用尽", _ => "仓库材料不足以开始一次" }
+                : $"你的{(r.StockOf == "bait" ? "鱼饵" : r.StockOf == "food" ? "食物" : "仓库材料")}可用 {Span(secs)}", secs <= 0 ? Kit.Bad : Kit.Text);
+        if (!Open(active)) Line("暂时未解锁", Kit.Dim);
         else if (card?.GetNodeOrNull<Control>(LabelName) is { Visible: true } tagHolder && tagHolder.GetChildCount() > 0 && tagHolder.GetChild<Label>(0).GetThemeColor("font_color") == Kit.Gold)
-            Line(_show switch { "gold" => "Most gold per hour here", "profit" => "Most profit per hour here", _ => "Most XP per hour here" }, Kit.Gold);
+            Line(_show switch { "gold" => "此处每小时金币最高", "profit" => "此处每小时利润最高", _ => "此处每小时经验最高" }, Kit.Gold);
     }
 
     void Line(string text, Color color)
@@ -629,32 +629,31 @@ sealed class RecipeRates
         return r.SecondsOfStock(i => shop.Inventory.GetQuantity(i), c => shop.Wallet.GetQuantity(c));
     }
 
-    // 12 -> "12", 5760 -> "5,760", 123456 -> "123K", 2500000 -> "2.5M"
+    // 12 -> "12", 5760 -> "5,760", 123456 -> "12.3万", 250000000 -> "2.5亿"
     static string Num(double v) => Math.Abs(v) switch
     {
-        >= 1e6 => (v / 1e6).ToString("0.#") + "M",
-        >= 1e5 => (v / 1e3).ToString("0") + "K",
+        >= 1e8 => (v / 1e8).ToString("0.##") + "亿",
+        >= 1e4 => (v / 1e4).ToString("0.##") + "万",
         >= 100 => v.ToString("N0"),
         >= 10 => v.ToString("0"),
         _ => v.ToString("0.#"),
     };
 
-    // 950 -> "950", 3672 -> "3.7K", 25246 -> "25K", 2500000 -> "2.5M"
+    // 950 -> "950", 36720 -> "3.7万", 25246 -> "2.5万", 250000000 -> "2.5亿"
     static string Short(double v) => Math.Abs(v) switch
     {
-        >= 1e7 => (v / 1e6).ToString("0") + "M",
-        >= 1e6 => (v / 1e6).ToString("0.#") + "M",
-        >= 1e4 => (v / 1e3).ToString("0") + "K",
-        >= 1e3 => (v / 1e3).ToString("0.#") + "K",
+        >= 1e8 => (v / 1e8).ToString("0.#") + "亿",
+        >= 1e4 => (v / 1e4).ToString("0.#") + "万",
+        >= 1e3 => v.ToString("N0"),
         _ => v.ToString("0"),
     };
 
-    static string Secs(double s) => s < 10 ? $"{s:0.00}s" : s < 120 ? $"{s:0.0}s" : Span(s);
+    static string Secs(double s) => s < 10 ? $"{s:0.00}秒" : s < 120 ? $"{s:0.0}秒" : Span(s);
 
     static string Span(double s)
     {
-        if (s >= 86400 * 365) return "over a year";
+        if (s >= 86400 * 365) return "超过一年";
         var t = TimeSpan.FromSeconds(s);
-        return t.TotalDays >= 1 ? $"{(int)t.TotalDays}d {t.Hours}h" : t.TotalHours >= 1 ? $"{(int)t.TotalHours}h {t.Minutes}m" : $"{Math.Max(1, t.Minutes)}m";
+        return t.TotalDays >= 1 ? $"{(int)t.TotalDays}天 {t.Hours}小时" : t.TotalHours >= 1 ? $"{(int)t.TotalHours}小时 {t.Minutes}分" : $"{Math.Max(1, t.Minutes)}分钟";
     }
 }

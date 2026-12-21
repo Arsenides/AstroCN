@@ -37,11 +37,11 @@ sealed class QueueHud
         _layer = new CanvasLayer { Layer = 55, Name = "CourseHud" };
         _panel = new PanelContainer { Theme = Kit.Theme, ThemeTypeVariation = "Card", MouseFilter = Control.MouseFilterEnum.Stop, Visible = false };
         _panel.MouseDefaultCursorShape = Control.CursorShape.PointingHand;
-        _panel.TooltipText = "Course: click to open, drag to move";
+        _panel.TooltipText = "航线：点击打开，拖动可移动";
         var box = new VBoxContainer();
         box.AddThemeConstantOverride("separation", 2);
         box.MouseFilter = Control.MouseFilterEnum.Ignore;
-        var title = Kit.Label("Course", Kit.Parchment, 14, "Heading");
+        var title = Kit.Label(Kit.WindowTitle("Course"), Kit.Parchment, 14, "Heading");
         title.MouseFilter = Control.MouseFilterEnum.Ignore;
         _count = Kit.Label("", Kit.Dim, 12);
         _count.MouseFilter = Control.MouseFilterEnum.Ignore;
@@ -143,9 +143,9 @@ sealed class QueueHud
         if (!_panel.Visible) return;
 
         int done = st.Steps.Count(x => x.Done && !x.PassedOver);
-        _count.Text = showSteps ? $"{done}/{st.Steps.Count} done" : "";
+        _count.Text = showSteps ? $"已完成 {done}/{st.Steps.Count}" : "";
         _fold.Text = st.HudMin ? "+" : "–";
-        _fold.TooltipText = st.HudMin ? "Show the steps" : "Fold to one line";
+        _fold.TooltipText = st.HudMin ? "显示步骤" : "折叠为一行";
         _fold.Visible = showSteps;
         // The same steps as last time (the usual case, twice a second): change the texts in place. Rows are only built
         // again when the steps shown change.
@@ -160,9 +160,9 @@ sealed class QueueHud
                 row.GetChild<TextureRect>(0).Texture = Kit.Icon(s.IsSell || s.IsShop || s.IsOpen || s.IsBury ? Catalog.ItemIcon(game!, s.Item) : Catalog.ActionIcon(game!, s.Effective), 18);
                 var text = row.GetChild<Label>(1);
                 text.Text = Queue.Label(s);
-                text.AddThemeColorOverride("font_color", s.State.StartsWith("waiting") ? Kit.Gold : Kit.Text);
+                text.AddThemeColorOverride("font_color", s.State.StartsWith("等待中") ? Kit.Gold : Kit.Text);
                 string pr = _queue.Progress(game, s);
-                if (s.State.StartsWith("waiting")) pr = s.State + (pr.Length > 0 ? "  " + pr : "");
+                if (s.State.StartsWith("等待中")) pr = s.State + (pr.Length > 0 ? "  " + pr : "");
                 row.GetChild<Label>(2).Text = pr;
             }
         }
@@ -182,11 +182,11 @@ sealed class QueueHud
                     MouseFilter = Control.MouseFilterEnum.Ignore,
                 };
                 row.AddChild(icon);
-                var text = Kit.Label(Queue.Label(s), s.State.StartsWith("waiting") ? Kit.Gold : Kit.Text, 13);
+                var text = Kit.Label(Queue.Label(s), s.State.StartsWith("等待中") ? Kit.Gold : Kit.Text, 13);
                 text.MouseFilter = Control.MouseFilterEnum.Ignore;
                 row.AddChild(text);
                 string p = _queue.Progress(game, s);
-                if (s.State.StartsWith("waiting")) p = s.State + (p.Length > 0 ? "  " + p : "");
+                if (s.State.StartsWith("等待中")) p = s.State + (p.Length > 0 ? "  " + p : "");
                 var prog = Kit.Label(p, Kit.Good, 12);
                 prog.MouseFilter = Control.MouseFilterEnum.Ignore;
                 row.AddChild(prog);

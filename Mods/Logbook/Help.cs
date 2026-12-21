@@ -3,15 +3,15 @@ namespace Astrolabe.Logbook;
 static class Help
 {
     public const string Text = """
-[b]Logbook[/b] counts what you gain while you play.
+[b]航海日志[/b] 统计你游玩期间获得的一切。
 
-[b]This session[/b]: XP per hour for each skill (last 10 minutes; hover for the whole session), levels gained, time to the next level, actions or kills, every item's net (gained less used: red when you used more) with its worth per hour, and currencies. The tables are as tall as what's in them.
-[b]Notable drops[/b]: rare drops; untick [i]Only rare drops[/i] to also list each item the first time it comes in this session. Rare goes by the game's own odds for what you were doing: 1 in 200 or rarer, or from a thieving target's rare loot; the line shows those odds. Opening a chest or a nest counts too: what its drop list colors rare, very rare or legendary (2.5% or less), with that chance. Names take the game's rarity colors. Farm harvests, ranching, the grain mill, shop buys and dungeon rewards are never rare.
-[b]Luck[/b]: every drop of 2.5% a roll or less (and a thieving target's rare loot) from what you did this session: how many times it was rolled (each action, kill or container opened), how many came against how many the game's base odds expect, and how long since the last one ("1,900 opened, 3.2× its odds" is a dry streak three times as long as usual). The top line adds it all up. Bonuses that raise drop chances make you look luckier.
-[b]Past sessions[/b]: the last 60, kept when you close the game or press [i]Start a new session[/i], by day (days fold; each says its play time and XP). The newest opens by itself.
-[b]Last time away[/b]: what changed while the game caught up on offline time. It is kept out of the per-hour rates.
-[b]Welcome Back[/b]: when the game's own summary has more skill cards than fit across the screen, Logbook makes the row scroll side to side (the bar, or the mouse wheel over the cards).
+[b]本次会话[/b]：每个技能的每小时经验（取最近 10 分钟；悬停查看整个会话速率）、提升的等级、距下一级的时间、动作或击杀次数、每种物品的净变化（获得减使用：用多于得时显示红色）与每小时价值，以及各类货币。表格高度随内容自适应。
+[b]值得注意的掉落[/b]：稀有掉落；取消勾选 [i]仅显示稀有掉落[/i] 可同时列出本次会话首次获得的物品。稀有按游戏自身概率判定：你当时所做之事为 1/200 或更低，或来自扒窃目标的稀有战利品；该行会显示对应概率。开启箱子或鸟巢同样计入：其掉落表中标为稀有、非常稀有或传说（2.5% 或更低）的物品，并注明概率。名称沿用游戏的稀有度颜色。农务收获、畜牧、谷物磨坊、商店购买与副本奖励永不算稀有。
+[b]运气[/b]：本次会话中概率不超过 2.5% 的所有掉落（以及扒窃目标的稀有战利品）：共触发多少次（每次动作、击杀或开启容器计一次）、实际出了几个、与游戏基础概率的期望相比如何，以及距上一个已过多久（「已开启 1,900 次，3.2 倍概率」表示空窗期是平常的三倍多）。顶部一行汇总全部。提高掉落概率的加成会让人显得更幸运。
+[b]往期会话[/b]：最近 60 次会话，关闭游戏或点击 [i]开始新会话[/i] 时保存，按天分组（可折叠；每天显示游玩时长与经验）。最新一次自动打开。
+[b]上次离线[/b]：游戏追赶离线时间期间发生的变化，不计入每小时速率。
+[b]欢迎回来[/b]：当游戏自带的汇总中技能卡片过多、一屏放不下时，航海日志会让这行卡片可以左右滚动（拖动滚动条，或在卡片上滚动鼠标滚轮）。
 
-The small panel shows your XP and GP per hour: drag it anywhere, "–" folds it, click it to open the Logbook. [b]Tour[/b] has a walk through each tab.
+小面板显示你的每小时经验与金币：可拖到任意位置，点「–」折叠，点击打开航海日志。[b]导览[/b] 中每个标签页都有分步讲解。
 """;
 }

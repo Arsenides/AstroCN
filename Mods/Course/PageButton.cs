@@ -42,7 +42,7 @@ sealed class PageButton
         if (game == null || now < _next) return;
         _next = now + 0.25;
         try { Check(game); }
-        catch (Exception e) { _next = now + 30; MelvorModLoader.Log.Write("[Course] Queue button: " + e.Message); }
+        catch (Exception e) { _next = now + 30; MelvorModLoader.Log.Write("[航线] 队列按钮：" + e.Message); }
     }
 
     void Check(Game game)

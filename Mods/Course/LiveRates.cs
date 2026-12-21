@@ -41,7 +41,7 @@ static class LiveRates
     public static int Count { get; private set; }
 
     /// <summary>The skills this covers, for the planner's note.</summary>
-    public const string Skills = "Smithing, Crafting, Fletching, Runecrafting, Beastcrafting, Cooking, Herblore, Firemaking, Woodcutting, Mining, Fishing, Thieving, Agility, Hunting and Astrology";
+    public const string Skills = "锻造、制造、弓匠、符文锻造、猎物加工、烹饪、草药学、生火、伐木、采矿、钓鱼、扒窃、灵巧、狩猎与占星";
 
     /// <summary>The queue's "Hunting steps pick the best trap": on, a hunt is rated with the best way in the bank
     /// (<see cref="Hunting.Best"/>); off, with the way you set it.</summary>
@@ -94,7 +94,7 @@ static class LiveRates
             }
             Count = n;
         }
-        catch (Exception ex) { Count = 0; log("Live rates: " + ex.Message); }
+        catch (Exception ex) { Count = 0; log("实时速率：" + ex.Message); }
     }
 
     /// <summary>Puts the plan's own rates back, all of them before a reading: an action it gives no live rate, or

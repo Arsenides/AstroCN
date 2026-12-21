@@ -29,7 +29,7 @@ static class Containers
     }
 
     public static ActionRef Ref(Item box) =>
-        new() { Entity = Starter.OpenEntity, Target = box.Id, Label = $"Open from bank: {box.DisplayName}" };
+        new() { Entity = Starter.OpenEntity, Target = box.Id, Label = $"从仓库打开：{box.DisplayName}" };
 
     static Dictionary<string, List<(Item Box, double Per)>> Build(Game game)
     {

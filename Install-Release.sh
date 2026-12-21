@@ -10,7 +10,7 @@
 
 # Everything runs from main, called on the last line, so a download cut short runs nothing.
 main() {
-  local releases="Astrolabe-Melvor/loader"
+  local releases="Arsenides/AstroCN"
   local api="${ASTROLABE_RELEASE_API:-https://api.github.com/repos/$releases/releases/latest}"
   GAME="${MI2_GAME_DIR:-$HOME/Library/Application Support/Steam/steamapps/common/Melvor Idle 2}"
   APP="$GAME/Melvor2.app"

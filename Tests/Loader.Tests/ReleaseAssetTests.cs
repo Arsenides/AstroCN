@@ -12,6 +12,8 @@ namespace MelvorModLoader.Tests
         [Theory]
         [InlineData("AstrolabeLoader-0.5.8.zip", "Loader", "0.5.8")]
         [InlineData("AstrolabeCourse-0.15.1.zip", "Course", "0.15.1")]
+        [InlineData("AstrolabeLoader-0.5.13.1.zip", "Loader", "0.5.13.1")]
+        [InlineData("AstrolabeCourse-0.16.4.1.zip", "Course", "0.16.4.1")]
         public void A_loader_or_mod_zip_gives_its_name_and_version(string asset, string name, string version)
         {
             Assert.Equal((name, version), ReleaseAsset.Parse(asset));

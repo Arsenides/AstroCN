@@ -80,7 +80,7 @@ static class Catalog
                         object? key = entry?.GetType().GetProperty("Key")?.GetValue(entry);
                         if (key is not IDescribedObject d) continue;
                         string name = d.DisplayName.Text;
-                        actions.Add(new ActionChoice(new ActionRef { Entity = entity.Id, Target = d.Id, Label = $"{skill}: {name}" }, name, IsLocked(key), d.Icon, key));
+                        actions.Add(new ActionChoice(new ActionRef { Entity = entity.Id, Target = d.Id, Label = $"{skill}：{name}" }, name, IsLocked(key), d.Icon, key));
                     }
                     if (actions.Count > 0) break;
                 }
@@ -127,11 +127,11 @@ static class Catalog
             var paths = course?.ActivePaths.Values.ToList() ?? new();
             if (paths.Count < 2) { list.Add(a); continue; }
             string name = course!.Course.DisplayName.ToString();
-            list.Add(new ActionChoice(new ActionRef { Entity = a.Ref.Entity, Target = a.Ref.Target, Label = $"{skill}: {name} (best path)" }, $"{name} (best path)", a.Locked, a.Icon, a.Key));
+            list.Add(new ActionChoice(new ActionRef { Entity = a.Ref.Entity, Target = a.Ref.Target, Label = $"{skill}：{name}（最佳路径）" }, $"{name}（最佳路径）", a.Locked, a.Icon, a.Key));
             foreach (ActiveAgilityCoursePath p in paths)
             {
                 string pn = p.Path.DisplayName.ToString();
-                list.Add(new ActionChoice(new ActionRef { Entity = a.Ref.Entity, Target = a.Ref.Target, Area = p.Path.Id, Label = $"{skill}: {name} ({pn})" }, $"{name}: {pn}", a.Locked, a.Icon, a.Key));
+                list.Add(new ActionChoice(new ActionRef { Entity = a.Ref.Entity, Target = a.Ref.Target, Area = p.Path.Id, Label = $"{skill}：{name}（{pn}）" }, $"{name}：{pn}", a.Locked, a.Icon, a.Key));
             }
         }
         return list;
@@ -146,12 +146,12 @@ static class Catalog
             bool locked = !(area.UnlockRequirements?.AreMet ?? true);
             string areaName = area.DisplayName.ToString();
             if (area is Dungeon)
-                actions.Add(new ActionChoice(new ActionRef { Entity = entity.Id, Target = area.Id, Area = area.Id, Label = $"{skill}: {areaName}" }, $"{areaName} (dungeon)", locked, area.Icon, area));
+                actions.Add(new ActionChoice(new ActionRef { Entity = entity.Id, Target = area.Id, Area = area.Id, Label = $"{skill}：{areaName}" }, $"{areaName}（地牢）", locked, area.Icon, area));
             else if (area is CombatArea ca)
                 foreach (Enemy e in ca.Enemies)
                 {
-                    string name = $"{e.DisplayName.Text} ({areaName})";
-                    actions.Add(new ActionChoice(new ActionRef { Entity = entity.Id, Target = e.Id, Area = area.Id, Label = $"{skill}: {name}" }, name, locked, ((IDescribedObject)e).Icon, area));
+                    string name = $"{e.DisplayName.Text}（{areaName}）";
+                    actions.Add(new ActionChoice(new ActionRef { Entity = entity.Id, Target = e.Id, Area = area.Id, Label = $"{skill}：{name}" }, name, locked, ((IDescribedObject)e).Icon, area));
                 }
         }
     }
@@ -225,9 +225,9 @@ static class Catalog
                     string d = Describe(c);
                     if (d.Length > 0 && !said.Contains(d)) said.Add(d);
                 }
-            return said.Count > 0 ? "needs " + string.Join(", ", said) : "not unlocked yet";
+            return said.Count > 0 ? "需要 " + string.Join("，", said) : "尚未解锁";
         }
-        catch (Exception e) { return "could not check its requirements (" + e.Message + ")"; }
+        catch (Exception e) { return "无法检查其要求（" + e.Message + "）"; }
     }
 
     /// <summary>A requirement as plain text: the game's own description without its icons and colours.</summary>
@@ -237,7 +237,7 @@ static class Catalog
         {
             // The game's own wording reads "Fire Wizard Hat is equipped to Thieving toolbelt" after "needs".
             if (c is GamesByMalcs.Melvor2.Components.Toolbelt.Conditions.ToolbeltItemEquippedCondition tb)
-                return $"{tb.Item.DisplayName} in the {tb.Component.Entity.DisplayName} toolbelt";
+                return $"{tb.Component.Entity.DisplayName}工具带中的{tb.Item.DisplayName}";
             string t = System.Text.RegularExpressions.Regex.Replace(c.GetDescription(false, false), @"\[img[^\]]*\].*?\[/img\]", "");
             t = System.Text.RegularExpressions.Regex.Replace(t, @"\[[^\]]*\]", "");
             return System.Text.RegularExpressions.Regex.Replace(t, @"\s+", " ").Trim();
@@ -443,9 +443,9 @@ static class Catalog
                 }
                 catch { }
             }
-            From<GamesByMalcs.Melvor2.Entities.Farming.FarmingRecipe>("Farming", r => new[] { r.Product?.Item });
-            From<GamesByMalcs.Melvor2.Entities.Farming.GrainMillRecipe>("the mill", r => new[] { r.Product?.Item });
-            From<GamesByMalcs.Melvor2.Entities.Ranching.RanchingAnimal>("Ranching", r => r.Products.Select(p => (Item?)p.Item));
+            From<GamesByMalcs.Melvor2.Entities.Farming.FarmingRecipe>("农务", r => new[] { r.Product?.Item });
+            From<GamesByMalcs.Melvor2.Entities.Farming.GrainMillRecipe>("磨坊", r => new[] { r.Product?.Item });
+            From<GamesByMalcs.Melvor2.Entities.Ranching.RanchingAnimal>("畜牧", r => r.Products.Select(p => (Item?)p.Item));
         }
         return s_passive.TryGetValue(Local(itemId), out string? src) ? src : null;   // short or full id
     }

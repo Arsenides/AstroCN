@@ -130,10 +130,13 @@ internal static class GameWatch
 /// <summary>
 /// Once a day, asks GitHub for the newest Astrolabe release and compares its zips (AstrolabeCourse-0.10.0.zip, ...)
 /// with what is installed. Only the release list is read; nothing is downloaded or changed.
+/// The Chinese fork (Arsenides/AstroCN) publishes its own releases; versions carry a 4th part for the fork's
+/// revision of the upstream version (0.5.13.1, 0.5.13.2, ...), so they compare greater than the plain 3-part
+/// upstream numbers with System.Version.
 /// </summary>
 internal static class Updates
 {
-    public const string Repo = "Astrolabe-Melvor/loader";
+    public const string Repo = "Arsenides/AstroCN";
     public static string ReleasePage => $"https://github.com/{Repo}/releases/latest";
 
     /// <summary>Newer versions than installed: (name, installed, latest).</summary>
@@ -166,7 +169,7 @@ internal static class Updates
     public static void CheckSoon()
     {
         LoaderState st = LoaderState.Get();
-        if (!st.CheckUpdates) { Status = "Update check is off."; return; }
+        if (!st.CheckUpdates) { Status = "更新检查已关闭。"; return; }
         if (st.LatestRelease.Length > 0) Apply(st.LatestRelease, announce: false);
         if (DateTime.UtcNow - st.LastUpdateCheck > TimeSpan.FromHours(20)) CheckNow(announce: true);
     }
@@ -175,7 +178,7 @@ internal static class Updates
     {
         if (s_running) return;
         s_running = true;
-        Status = "Checking for updates...";
+        Status = "正在检查更新…";
         Task.Run(async () =>
         {
             string json = "", error = "";
@@ -185,11 +188,11 @@ internal static class Updates
                 http.DefaultRequestHeaders.UserAgent.ParseAdd("AstrolabeLoader/" + Loader.Version);
                 http.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
                 using var res = await http.GetAsync($"https://api.github.com/repos/{Repo}/releases/latest");
-                if (res.StatusCode == System.Net.HttpStatusCode.NotFound) error = "No release published yet.";
-                else if (!res.IsSuccessStatusCode) error = $"GitHub answered {(int)res.StatusCode}.";
+                if (res.StatusCode == System.Net.HttpStatusCode.NotFound) error = "尚未发布任何版本。";
+                else if (!res.IsSuccessStatusCode) error = $"GitHub 返回状态码 {(int)res.StatusCode}。";
                 else json = await res.Content.ReadAsStringAsync();
             }
-            catch (Exception e) { error = "Couldn't reach GitHub: " + e.Message; }
+            catch (Exception e) { error = "无法连接 GitHub：" + e.Message; }
             // Handed to the game's thread: Loader's frame tick calls Poll.
             lock (s_gate) s_done = () =>
             {
@@ -204,7 +207,7 @@ internal static class Updates
                 {
                     s_retryAt = DateTime.UtcNow.AddHours(1);
                     s_retryAnnounce = announce;
-                    Status = error + " Trying again in an hour.";
+                    Status = error.TrimEnd('。') + "，一小时后再试。";
                     Log.Write("Update check: " + error);
                     Changed?.Invoke();
                     return;
@@ -250,11 +253,11 @@ internal static class Updates
                     if (IsNewer(latest, have)) newer.Add((name, have, latest));
                 }
         }
-        catch (Exception e) { Status = "Couldn't read the release list: " + e.Message; Changed?.Invoke(); return; }
+        catch (Exception e) { Status = "无法读取版本列表：" + e.Message; Changed?.Invoke(); return; }
         Newer = newer;
-        Status = newer.Count == 0 ? $"Up to date (latest release {tag})." : $"Updates in {tag}: " + string.Join(", ", newer.Select(n => $"{n.Item1} {n.Item2} to {n.Item3}"));
+        Status = newer.Count == 0 ? $"已是最新版本（最新发布 {tag}）。" : $"{tag} 有新版本：" + string.Join(", ", newer.Select(n => $"{n.Item1} {n.Item2} → {n.Item3}"));
         Changed?.Invoke();   // after Status: the Mods menu reads it
-        if (announce && newer.Count > 0) Toast.Show($"Astrolabe updates: {string.Join(", ", newer.Select(n => $"{n.Item1} {n.Item3}"))}. Mods menu ({Hotkeys.MenuKey}) has the link.", Kit.Link);
+        if (announce && newer.Count > 0) Toast.Show($"星盘有新版本：{string.Join(", ", newer.Select(n => $"{n.Item1} {n.Item3}"))}。打开模组菜单（{Hotkeys.MenuKey}）可查看链接。", Kit.Link);
     }
 }
 

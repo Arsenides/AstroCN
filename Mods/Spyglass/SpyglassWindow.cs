@@ -37,7 +37,7 @@ sealed class SpyglassWindow
     {
         _folder = folder;
         _log = log;
-        _win = new KitWindow("Spyglass", "where an item comes from and what it is for", new Vector2(1060, 0));
+        _win = new KitWindow("Spyglass", "物品从哪来、有什么用", new Vector2(1060, 0));
         _win.SetHelp(Help.Text);
 
         var cols = new HBoxContainer();
@@ -48,12 +48,12 @@ sealed class SpyglassWindow
         var left = new PanelContainer { ThemeTypeVariation = "Card" };
         var lbox = new VBoxContainer();
         left.AddChild(lbox);
-        _search = new LineEdit { PlaceholderText = "Search items", CustomMinimumSize = new Vector2(280, 0) };
+        _search = new LineEdit { PlaceholderText = "搜索物品", CustomMinimumSize = new Vector2(280, 0) };
         _search.TextChanged += _ => Fill();
         _search.TextSubmitted += _ => { if (_list!.ItemCount > 0) Pick(0); };
         lbox.AddChild(_search);
         _filter = new OptionButton { CustomMinimumSize = new Vector2(280, 0) };
-        foreach (string f in new[] { "All items", "In my bank", "Not in my bank" }) _filter.AddItem(f);
+        foreach (string f in new[] { "全部物品", "仓库中有", "仓库中没有" }) _filter.AddItem(f);
         _filter.ItemSelected += _ => Fill();
         lbox.AddChild(_filter);
         _list = new ItemList { CustomMinimumSize = new Vector2(280, 520), FixedIconSize = new Vector2I(20, 20) };
@@ -64,20 +64,20 @@ sealed class SpyglassWindow
         _status.CustomMinimumSize = new Vector2(280, 0);
         lbox.AddChild(_status);
         // Under the game's item tooltips: the first few ways to get the item. Always, only while Shift is held, or never.
-        var modes = new[] { ("always", "Always"), ("shift", "While holding Shift"), ("off", "Never") };
-        var tipPick = new OptionButton { TooltipText = "Adds the first few ways to get an item under the game's own item tooltip: what you can do now first, with about how many an hour (with Course), and the key that looks it up here." };
+        var modes = new[] { ("always", "总是显示"), ("shift", "按住 Shift 时"), ("off", "从不显示") };
+        var tipPick = new OptionButton { TooltipText = "在游戏自带的物品提示下方追加前几种获取途径：优先列出你现在就能做的，并附上每小时大约能得到多少（需安装航线），以及在这里查找该物品的快捷键。" };
         foreach (var (_, label) in modes) tipPick.AddItem(label);
         tipPick.Select(Math.Max(0, Array.FindIndex(modes, m => m.Item1 == tips)));
         tipPick.ItemSelected += i => setTips?.Invoke(modes[i].Item1);
-        lbox.AddChild(Kit.Row(Kit.Label("How to get it in tooltips", null, 13, "Dim"), tipPick));
+        lbox.AddChild(Kit.Row(Kit.Label("提示中的获取途径", null, 13, "Dim"), tipPick));
         // On the making skills' recipe cards: a rate in the corner (the best you can make in gold) and the whole hour
         // under the card's tooltips. Off at first.
-        var shows = new[] { ("off", "Off"), ("xp", "XP per hour"), ("gold", "Gold per hour"), ("profit", "Profit per hour") };
-        var ratePick = new OptionButton { TooltipText = "On every recipe card of Smithing, Crafting, Fletching, Runecrafting, Beastcrafting, Cooking, Herblore and Firemaking: its XP, gold or profit per hour in the corner, the best one you can make in gold. Hover the card's XP for the whole hour: what it makes and uses, what that sells for, how long one takes and how long your bank lasts." };
+        var shows = new[] { ("off", "关闭"), ("xp", "每小时经验"), ("gold", "每小时金币"), ("profit", "每小时利润") };
+        var ratePick = new OptionButton { TooltipText = "在锻造、制造、弓匠、符文锻造、猎物加工、烹饪、草药学和生火的每张配方卡片上：在右下角显示其每小时经验、金币或利润，你现在能做的最优项以金色显示。把鼠标悬停在卡片的经验上可查看整小时的详情：产出与消耗、产物能卖多少、单次耗时以及你的仓库能用多久。" };
         foreach (var (_, label) in shows) ratePick.AddItem(label);
         ratePick.Select(Math.Max(0, Array.FindIndex(shows, m => m.Item1 == rates)));
         ratePick.ItemSelected += i => setRates?.Invoke(shows[i].Item1);
-        lbox.AddChild(Kit.Row(Kit.Label("Recipe rates", null, 13, "Dim"), ratePick));
+        lbox.AddChild(Kit.Row(Kit.Label("配方收益", null, 13, "Dim"), ratePick));
         cols.AddChild(left);
 
         // Right: the item.
@@ -85,35 +85,34 @@ sealed class SpyglassWindow
         var rbox = new VBoxContainer();
         right.AddChild(rbox);
         _icon = new TextureRect { CustomMinimumSize = new Vector2(48, 48), StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered, ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize };
-        _title = Kit.Label("Pick an item", Kit.Parchment, 20, "Heading");
+        _title = Kit.Label("选择一个物品", Kit.Parchment, 20, "Heading");
         _facts = Kit.Label("", null, 13, "Dim");
         var head = new VBoxContainer();
         head.AddChild(_title);
         head.AddChild(_facts);
-        _back = Kit.Btn("Back", Back);
+        _back = Kit.Btn("返回", Back);
         rbox.AddChild(Kit.Row(_icon, head, Kit.Spacer(), _back));
 
-        _amount = Kit.Spin(new SpinBox { MinValue = 1, MaxValue = 10_000_000, Value = 100, Format = Kit.SpinText("get"), CustomMinimumSize = new Vector2(140, 0) });
-        _plan = Kit.Btn("Plan it in Course", Plan, action: true);
-        _wiki = Kit.Btn("Open in the wiki", () => { if (_item != null) OS.ShellOpen($"{WikiSite}#/r/Item:{_item}"); });
-        _empty = Kit.Hint("Search on the left, or pick an item, to see where it comes from, what it's used for and what it unlocks. "
-            + "Then plan it in Course, or open it in the wiki.", 600);
+        _amount = Kit.Spin(new SpinBox { MinValue = 1, MaxValue = 10_000_000, Value = 100, Format = Kit.SpinText(suffix: "个"), CustomMinimumSize = new Vector2(140, 0) });
+        _plan = Kit.Btn("在航线中规划", Plan, action: true);
+        _wiki = Kit.Btn("在 Wiki 中打开", () => { if (_item != null) OS.ShellOpen($"{WikiSite}#/r/Item:{_item}"); });
+        _empty = Kit.Hint("在左侧搜索或选择一个物品，即可查看它的获取途径、用途以及解锁内容。之后可以在航线中规划它，或在 Wiki 中打开。", 600);
         rbox.AddChild(_empty);
         var detail = new VBoxContainer();
         rbox.AddChild(detail);
         _detail = detail;
         detail.AddChild(Kit.Row(_amount, _plan, Kit.Spacer(), _wiki));
 
-        detail.AddChild(Kit.Label("How to get it", Kit.Parchment, 15, "Heading"));
-        _sources = Table(new[] { "From", "How", "Amount", "Chance" }, new[] { 280, 170, 80, 80 }, 200);
+        detail.AddChild(Kit.Label("获取途径", Kit.Parchment, 15, "Heading"));
+        _sources = Table(new[] { "来源", "方式", "数量", "概率" }, new[] { 280, 170, 80, 80 }, 200);
         detail.AddChild(_sources);
-        detail.AddChild(Kit.Label("Used for", Kit.Parchment, 15, "Heading"));
-        _uses = Table(new[] { "Makes or buys", "How", "Needs" }, new[] { 300, 170, 80 }, 170);
+        detail.AddChild(Kit.Label("用途", Kit.Parchment, 15, "Heading"));
+        _uses = Table(new[] { "产物或购买项", "方式", "需要" }, new[] { 300, 170, 80 }, 170);
         detail.AddChild(_uses);
-        detail.AddChild(Kit.Label("Needed to unlock or do", Kit.Parchment, 15, "Heading"));
-        _unlocks = Table(new[] { "What", "Where" }, new[] { 330, 250 }, 90);
+        detail.AddChild(Kit.Label("解锁或执行所需", Kit.Parchment, 15, "Heading"));
+        _unlocks = Table(new[] { "内容", "位置" }, new[] { 330, 250 }, 90);
         detail.AddChild(_unlocks);
-        var hint = Kit.Label("Double-click a line to look that item up, or to open it in the wiki when it is not an item.", null, 12, "Dim");
+        var hint = Kit.Label("双击某一行可查找对应物品；若它不是物品，则在 Wiki 中打开。", null, 12, "Dim");
         detail.AddChild(hint);
         cols.AddChild(right);
 
@@ -121,19 +120,19 @@ sealed class SpyglassWindow
         _win.Opened += () => { Fill(); Show(_item); _search.GrabFocus(); };
 
         _win.SetTour(
-            new TourStep("Find an item", "Type part of a name; Enter picks the first match. The list below can show only what's in your bank, or what isn't.", () => _search),
-            new TourStep("Results", "Click an item to look it up. Or hover an item anywhere in the game (the bank, a shop, a drop list) and press the Spyglass key: it opens on that item.", () => _list),
-            new TourStep("How to get it", "Every way to get the item: what a recipe takes, which monster or chest drops it, and the chance. Double-click an ingredient to look it up.", () => _sources),
-            new TourStep("Used for", "What the item makes or buys, and what it is needed to unlock. Double-click a line to jump to that item; [b]Back[/b] returns.", () => _uses),
-            new TourStep("Plan it", "Sends the item to Course's planner, which works out every step to get this many.", () => _plan),
-            new TourStep("The wiki", "Opens the item's page on the Astrolabe wiki.", () => _wiki));
+            new TourStep("查找物品", "输入名称的一部分；按回车选中第一项。下方列表可以只显示仓库里有的，或只显示仓库里没有的。", () => _search),
+            new TourStep("结果", "点击物品即可查询。或者在游戏任何地方（仓库、商店、掉落列表）把鼠标悬停在物品上并按望远镜快捷键：会在该物品上直接打开。", () => _list),
+            new TourStep("获取途径", "获得该物品的所有途径：配方需要什么、哪个怪物或宝箱会掉落，以及概率。双击材料可以查询它。", () => _sources),
+            new TourStep("用途", "该物品能制造或购买什么，以及解锁什么需要它。双击某一行可跳转到对应物品；[b]返回[/b] 可回到上一项。", () => _uses),
+            new TourStep("规划", "把该物品发送给航线的规划器，它会算出获得这么多个所需的全部步骤。", () => _plan),
+            new TourStep("Wiki", "在星盘 Wiki 上打开该物品的页面。", () => _wiki));
     }
 
     public void Toggle() => _win.Toggle();
     public bool Visible => _win.Visible;
     /// <summary>The item shown now (its id without the namespace), or null.</summary>
     public string? Current => _item;
-    public void SetKeyLabel(string key) => _win.CloseText = key.Length > 0 ? $"Close ({key})" : "Close";
+    public void SetKeyLabel(string key) => _win.CloseText = key.Length > 0 ? $"关闭 ({key})" : "关闭";
 
     static Tree Table(string[] titles, int[] widths, int height)
     {
@@ -199,20 +198,23 @@ sealed class SpyglassWindow
     {
         _list.Clear();
         Lookup? d = Data();
-        if (d == null) { _status.Text = $"Item data: {Lookup.State}."; return; }
+        if (d == null) { _status.Text = $"物品数据：{Lookup.State}。"; return; }
         Game? game = KitGame.Current;
         string q = _search.Text.Trim();
         HashSet<string>? inBank = _filter.Selected == 0 ? null : BankIds(game);
-        var hits = d.Items.Where(kv => q.Length == 0 || kv.Value.Name.Contains(q, StringComparison.OrdinalIgnoreCase))
-            .Where(kv => inBank == null || inBank.Contains(kv.Key) == (_filter.Selected == 1))
-            .OrderBy(kv => q.Length > 0 && !kv.Value.Name.StartsWith(q, StringComparison.OrdinalIgnoreCase)).ThenBy(kv => kv.Value.Name).Take(300).ToList();
-        foreach (var (id, e) in hits)
+        string NameOf(string id, string fallback) => GameItem(game, id)?.DisplayName.ToString() ?? fallback;
+        var hits = d.Items.Select(kv => (Key: kv.Key, Entry: kv.Value, Name: NameOf(kv.Key, kv.Value.Name)))
+            .Where(x => q.Length == 0 || x.Name.Contains(q, StringComparison.OrdinalIgnoreCase) || x.Entry.Name.Contains(q, StringComparison.OrdinalIgnoreCase))
+            .Where(x => inBank == null || inBank.Contains(x.Key) == (_filter.Selected == 1))
+            .OrderBy(x => q.Length > 0 && !x.Name.StartsWith(q, StringComparison.OrdinalIgnoreCase) && !x.Entry.Name.StartsWith(q, StringComparison.OrdinalIgnoreCase))
+            .ThenBy(x => x.Name).Take(300).ToList();
+        foreach (var (id, e, name) in hits)
         {
             Item? it = GameItem(game, id);
-            int i = it?.Icon != null ? _list.AddItem(e.Name, Kit.Icon(it.Icon, 20)) : _list.AddItem(e.Name);
+            int i = it?.Icon != null ? _list.AddItem(name, Kit.Icon(it.Icon, 20)) : _list.AddItem(name);
             _list.SetItemMetadata(i, id);
         }
-        _status.Text = $"{d.Items.Count:N0} items, game {d.GameVersion}. Source: {(Lookup.State.Contains("offline") ? "offline copy" : "Astrolabe")}.";
+        _status.Text = $"{d.Items.Count:N0} 个物品，游戏 {d.GameVersion}。来源：{(Lookup.State.Contains("离线") ? "离线副本" : "星盘")}。";
     }
 
     void Pick(int index)
@@ -241,9 +243,9 @@ sealed class SpyglassWindow
     internal static string Chance(double? c)
     {
         if (c == null) return "";
-        if (c >= 1) return "always";
+        if (c >= 1) return "必得";
         double pct = c.Value * 100;
-        return pct >= 1 ? $"{pct:0.#}%" : pct >= 0.01 ? $"{pct:0.##}%" : $"1 in {1 / c.Value:N0}";
+        return pct >= 1 ? $"{pct:0.#}%" : pct >= 0.01 ? $"{pct:0.##}%" : $"约 1/{1 / c.Value:N0}";
     }
 
     void Show(string? id)
@@ -254,31 +256,32 @@ sealed class SpyglassWindow
         Lookup? d = Data();
         bool on = id != null && d != null && d.Items.ContainsKey(id);
         _plan.Disabled = !on || !Messages.HasListener("course.plan");
-        _plan.TooltipText = Messages.HasListener("course.plan") ? "Open Course's planner with this item" : "Install Astrolabe Course to plan items";
+        _plan.TooltipText = Messages.HasListener("course.plan") ? "用该物品打开航线的规划器" : "安装星盘航线后才能规划物品";
         _wiki.Disabled = !on;
         _detail.Visible = on;
         _empty.Visible = !on;
-        if (!on) { _title.Text = "Pick an item"; _facts.Text = ""; _icon.Texture = null; return; }
+        if (!on) { _title.Text = "选择一个物品"; _facts.Text = ""; _icon.Texture = null; return; }
 
         Entry e = d!.Items[id!];
         Game? game = KitGame.Current;
         Item? it = GameItem(game, id!);
         _icon.Texture = it?.Icon;
-        _title.Text = e.Name;
+        _title.Text = it?.DisplayName.ToString() ?? e.Name;
+        string Nm(Ref r) => d.Items.ContainsKey(r.Id) ? GameItem(game, r.Id)?.DisplayName.ToString() ?? r.Name : r.Name;
         long have = Bank(game, it);
-        string price = it?.SellsFor != null && it.SellsFor.Quantity > 0 ? $"sells for {it.SellsFor.Quantity:N0} GP" : "cannot be sold";
-        _facts.Text = $"In the bank: {have:N0}, {price}.";
+        string price = it?.SellsFor != null && it.SellsFor.Quantity > 0 ? $"售价 {it.SellsFor.Quantity:N0} 金币" : "无法出售";
+        _facts.Text = $"仓库中：{have:N0}，{price}。";
 
         // A recipe line names what it takes ("1 Adamant Bar"), not the item again; double-click opens the first ingredient.
-        Fill(_sources, e.Sources, r => d!.Ingredients.TryGetValue($"{r.Type}:{r.Id}", out var ins) && Lookup.Kind(r).StartsWith("Made with")
-            ? new[] { string.Join(", ", ins.Select(x => $"{x.Qty:N0} {x.Name}")), Lookup.Kind(r), Amount(r.Min, r.Max), Chance(r.Chance) }
-            : new[] { r.Name, Lookup.Kind(r), Amount(r.Min, r.Max), Chance(r.Chance) },
-            r => d!.Ingredients.TryGetValue($"{r.Type}:{r.Id}", out var ins) && Lookup.Kind(r).StartsWith("Made with") && ins.Count > 0 ? ins[0].Item : null);
-        Fill(_uses, e.Uses, r => new[] { r.Name, Lookup.Kind(r), r.Min == null ? "" : $"{r.Min:N0}" });
-        Fill(_unlocks, e.Unlocks, r => new[] { r.Name, Lookup.Kind(r) });
-        if (e.Sources.Count == 0) Note(_sources, "Nothing in the game gives this item.");
-        if (e.Uses.Count == 0) Note(_uses, "Nothing uses this item.");
-        if (e.Unlocks.Count == 0) Note(_unlocks, "Not needed to unlock anything.");
+        Fill(_sources, e.Sources, r => d!.Ingredients.TryGetValue($"{r.Type}:{r.Id}", out var ins) && Lookup.IsMade(r)
+            ? new[] { string.Join("、", ins.Select(x => $"{x.Qty:N0} {(d.Items.ContainsKey(x.Item) ? GameItem(game, x.Item)?.DisplayName.ToString() ?? x.Name : x.Name)}")), Lookup.Kind(r), Amount(r.Min, r.Max), Chance(r.Chance) }
+            : new[] { Nm(r), Lookup.Kind(r), Amount(r.Min, r.Max), Chance(r.Chance) },
+            r => d!.Ingredients.TryGetValue($"{r.Type}:{r.Id}", out var ins) && Lookup.IsMade(r) && ins.Count > 0 ? ins[0].Item : null);
+        Fill(_uses, e.Uses, r => new[] { Nm(r), Lookup.Kind(r), r.Min == null ? "" : $"{r.Min:N0}" });
+        Fill(_unlocks, e.Unlocks, r => new[] { Nm(r), Lookup.Kind(r) });
+        if (e.Sources.Count == 0) Note(_sources, "游戏中没有任何途径可以获得此物品。");
+        if (e.Uses.Count == 0) Note(_uses, "没有任何东西使用此物品。");
+        if (e.Unlocks.Count == 0) Note(_unlocks, "解锁任何内容都不需要它。");
     }
 
     void Fill(Tree t, List<Ref> rows, Func<Ref, string[]> cells, Func<Ref, string?>? itemOf = null)
@@ -294,7 +297,7 @@ sealed class SpyglassWindow
             row.SetMetadata(0, item != null ? $"Item:{item}" : $"{r.Type}:{r.Id}");
             string[] c = cells(r);
             for (int i = 0; i < c.Length; i++) row.SetText(i, c[i]);
-            row.SetTooltipText(0, item != null ? $"{r.Name}: takes {c[0]}" : c[0]);
+            row.SetTooltipText(0, item != null ? $"{(d != null && d.Items.ContainsKey(r.Id) ? GameItem(game, r.Id)?.DisplayName.ToString() ?? r.Name : r.Name)}：需要 {c[0]}" : c[0]);
             if (GameItem(game, id)?.Icon is Texture2D icon) row.SetIcon(0, Kit.Icon(icon, 18));
             if (d != null && d.Items.ContainsKey(id)) row.SetCustomColor(0, Kit.Link);
             for (int i = 1; i < c.Length; i++) row.SetCustomColor(i, Kit.Dim);
@@ -336,7 +339,7 @@ sealed class SpyglassWindow
         // Its name in the search box, so the list shows it picked.
         if (Data() is Lookup d && d.Items.TryGetValue(local, out Entry? e))
         {
-            _search.Text = e.Name;
+            _search.Text = GameItem(KitGame.Current, local)?.DisplayName.ToString() ?? e.Name;
             Fill();
             for (int i = 0; i < _list.ItemCount; i++)
                 if (_list.GetItemMetadata(i).AsString() == local) { _list.Select(i); _list.EnsureCurrentIsVisible(); break; }

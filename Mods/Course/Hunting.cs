@@ -171,31 +171,31 @@ static class Hunting
             Setup? best = Best(game, a);
             if (best == null)
             {
-                string kind = a.CompatibleTraps.FirstOrDefault()?.DisplayName.ToString() ?? "trap";
-                return ("", $"no trap for {a.Animal.DisplayName} in the bank ({kind} and the like are made in Crafting)");
+                string kind = a.CompatibleTraps.FirstOrDefault()?.DisplayName.ToString() ?? "陷阱";
+                return ("", $"仓库里没有适合{a.Animal.DisplayName}的陷阱（{kind}之类在制造中制作）");
             }
             if (best.Trapless && !a.TraplessEnabled)
             {
                 Remember(state, a);
                 a.EnableTrapless();
-                if (a.TraplessEnabled) did.Add("trapless");
+                if (a.TraplessEnabled) did.Add("无陷阱");
             }
             else if (!best.Trapless && best.Trap != null && (a.TraplessEnabled || a.SelectedTrap != best.Trap))
             {
                 Remember(state, a);
                 if (a.TraplessEnabled) a.DisableTrapless();
                 a.SelectTrap(best.Trap);
-                if (a.SelectedTrap == best.Trap) did.Add($"trap {best.Trap.DisplayName}");
+                if (a.SelectedTrap == best.Trap) did.Add($"陷阱：{best.Trap.DisplayName}");
             }
             if (bait && !a.UseBait && a.Animal.PreferredBait is { } pb && Queue.BankCount(game, pb.Id) > 0)
             {
                 if (!state.HuntRestore.ContainsKey("bait|" + id)) state.HuntRestore["bait|" + id] = "0";
                 a.ToggleBaitUsage(true);
-                if (a.UseBait) did.Add($"bait {pb.DisplayName}");
+                if (a.UseBait) did.Add($"诱饵：{pb.DisplayName}");
             }
         }
         catch { }
-        return (string.Join(", ", did), "");
+        return (string.Join("，", did), "");
     }
 
     static void Remember(QueueState state, ActiveHuntingAnimal a)
@@ -221,25 +221,25 @@ static class Hunting
                     if (a == null) continue;
                     if (key.StartsWith("trap|", StringComparison.Ordinal))
                     {
-                        if (was == "*trapless") { if (!a.TraplessEnabled) { a.EnableTrapless(); said.Add($"{a.Animal.DisplayName}: trapless"); } }
+                        if (was == "*trapless") { if (!a.TraplessEnabled) { a.EnableTrapless(); said.Add($"{a.Animal.DisplayName}：无陷阱"); } }
                         else
                         {
                             bool changed = a.TraplessEnabled;
                             if (a.TraplessEnabled) a.DisableTrapless();
                             Item? trap = a.CompatibleTraps.FirstOrDefault(t => t.Id == was);
                             if (trap != null && a.SelectedTrap != trap) { a.SelectTrap(trap); changed = true; }
-                            if (changed) said.Add($"{a.Animal.DisplayName}: " + (trap != null ? trap.DisplayName.ToString() : "trapless off"));
+                            if (changed) said.Add($"{a.Animal.DisplayName}：" + (trap != null ? trap.DisplayName.ToString() : "已关闭无陷阱"));
                         }
                     }
                     else if (key.StartsWith("bait|", StringComparison.Ordinal) && was == "0" && a.UseBait)
                     {
                         a.ToggleBaitUsage(false);
-                        said.Add($"{a.Animal.DisplayName}: no bait");
+                        said.Add($"{a.Animal.DisplayName}：不使用诱饵");
                     }
                 }
         }
         catch { }
         state.HuntRestore.Clear();
-        return string.Join(", ", said);
+        return string.Join("，", said);
     }
 }

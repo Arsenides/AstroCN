@@ -30,31 +30,31 @@ sealed class DeckhandWindow
     public DeckhandWindow(Hand h)
     {
         _h = h;
-        _win = new KitWindow("Deckhand", "ranching, the mill and farming, looked after", new Vector2(820, 0));
+        _win = new KitWindow("Deckhand", "照料畜牧、磨坊与农务", new Vector2(820, 0));
         _win.SetHelp(Help.Text);
 
         // ---- ranching ----
-        var ranch = Card("Ranching");
+        var ranch = Card("畜牧");
         _ranchState = Kit.Label("", null, 13);
         _ranchState.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         _ranchState.CustomMinimumSize = new Vector2(760, 0);
         ranch.AddChild(_ranchState);
-        _pet = Check("Pet animals when they want it", c => c.Pet = _pet!.ButtonPressed);
-        _pet.TooltipText = "Petting raises an animal's happiness; Deckhand does it as soon as one asks.";
-        _petNow = Kit.Btn("Pet all now", () => { if (KitGame.Current is Game g) { var r = Hand.Ranch(g); r?.PetAllAnimals(); Refresh(); } });
+        _pet = Check("动物想被抚摸时自动抚摸", c => c.Pet = _pet!.ButtonPressed);
+        _pet.TooltipText = "抚摸能提升动物的幸福度；水手会在动物需要时立刻去做。";
+        _petNow = Kit.Btn("立即全部抚摸", () => { if (KitGame.Current is Game g) { var r = Hand.Ranch(g); r?.PetAllAnimals(); Refresh(); } });
         ranch.AddChild(Kit.Row(_pet, Kit.Spacer(), _petNow));
-        _repair = Check("Repair enclosures when maintenance drops below", c => c.Repair = _repair!.ButtonPressed);
+        _repair = Check("围栏维护度低于以下值时自动修复", c => c.Repair = _repair!.ButtonPressed);
         _below = Kit.Spin(new SpinBox { MinValue = 1, MaxValue = 99, Format = Kit.SpinText(suffix: "%"), CustomMinimumSize = new Vector2(100, 0) });
         _below.ValueChanged += v => Set(c => c.RepairBelow = (int)v);
-        _reserve = Kit.Spin(new SpinBox { MinValue = 0, MaxValue = 1e12, Format = Kit.SpinText("keep at least", "GP"), CustomMinimumSize = new Vector2(230, 0) });
+        _reserve = Kit.Spin(new SpinBox { MinValue = 0, MaxValue = 1e12, Format = Kit.SpinText("至少保留", "金币"), CustomMinimumSize = new Vector2(230, 0) });
         _reserve.ValueChanged += v => Set(c => c.GpReserve = (long)v);
-        _reserve.TooltipText = "Repairs by rule never take your GP below this.";
-        _repairNow = Kit.Btn("Repair all now", () => { if (KitGame.Current is Game g) { _h.DoRanch(g, true); Refresh(); } });
+        _reserve.TooltipText = "按规则修复时，金币不会低于这个数。";
+        _repairNow = Kit.Btn("立即全部修复", () => { if (KitGame.Current is Game g) { _h.DoRanch(g, true); Refresh(); } });
         ranch.AddChild(Kit.Row(_repair, _below, _reserve, Kit.Spacer(), _repairNow));
-        ranch.AddChild(Kit.Indent(Kit.Hint("Repairs pay from the bank and never take your GP below the amount you keep.", 600), 28));
+        ranch.AddChild(Kit.Indent(Kit.Hint("修复费用从仓库扣除，且金币永远不会低于你设定的保留值。", 600), 28));
 
         // ---- grain mill ----
-        var mill = Card("Grain mill");
+        var mill = Card("谷物磨坊");
         _millState = Kit.Label("", null, 13);
         mill.AddChild(_millState);
         // The mill's product: switching stops the mill, collects, picks, and starts it again (as the game asks).
@@ -66,23 +66,23 @@ sealed class DeckhandWindow
             if (why.Length > 0) _millState.Text = why;
             Refresh();
         };
-        _restart = Check("Start the mill again when it runs out", c => c.MillRestart = _restart!.ButtonPressed);
-        mill.AddChild(Kit.Row(Kit.Label("Make", null, 13, "Dim"), _product));
-        mill.AddChild(Kit.WithHint(_restart, "Once the grain is back (from the bank or the farm), the mill starts again by itself."));
-        _fill = Check("Keep the mill stocked from the bank", c => { c.MillFill = _fill!.ButtonPressed; MillDim(); });
-        mill.AddChild(Kit.WithHint(_fill, "Ticked grains go in as the mill has room; \"Leave in the bank\" keeps that many back."));
+        _restart = Check("原料耗尽停止后自动重启磨坊", c => c.MillRestart = _restart!.ButtonPressed);
+        mill.AddChild(Kit.Row(Kit.Label("生产", null, 13, "Dim"), _product));
+        mill.AddChild(Kit.WithHint(_restart, "谷物补上后（来自仓库或农场），磨坊会自动重启。"));
+        _fill = Check("从仓库自动补充磨坊原料", c => { c.MillFill = _fill!.ButtonPressed; MillDim(); });
+        mill.AddChild(Kit.WithHint(_fill, "勾选的谷物会在磨坊有空位时放入；「仓库保留」会留下指定数量不动。"));
         _millGrid = new GridContainer { Columns = 5 };
         _millGrid.AddThemeConstantOverride("h_separation", 14);
         _millRules = Kit.Indent(_millGrid, 28);
         mill.AddChild(_millRules);
 
         // ---- farming ----
-        var farm = Card("Farming");
-        _alerts = Check("Tell me when farming needs me", c => c.FarmAlerts = _alerts!.ButtonPressed);
-        farm.AddChild(Kit.WithHint(_alerts, "With Beacon: when automation or auto-plant can't be paid for, a harvest finds the bank full, or compost runs out."));
+        var farm = Card("农务");
+        _alerts = Check("农务需要我处理时提醒我", c => c.FarmAlerts = _alerts!.ButtonPressed);
+        farm.AddChild(Kit.WithHint(_alerts, "配合信标：自动化或自动种植付不起费用、收获时仓库已满，或堆肥耗尽时发出提醒。"));
 
         // ---- log ----
-        var logCard = Card("What Deckhand did");
+        var logCard = Card("水手做过的事");
         _log = new Tree { Columns = 2, HideRoot = true, SelectMode = Tree.SelectModeEnum.Row, CustomMinimumSize = new Vector2(0, 70) };
         _log.SetColumnExpand(0, false);
         _log.SetColumnCustomMinimumWidth(0, 70);
@@ -96,15 +96,15 @@ sealed class DeckhandWindow
         _win.Root.AddChild(timer);
 
         _win.SetTour(
-            new TourStep("What Deckhand does", "Deckhand does the small upkeep jobs so you don't have to keep checking: petting and repairing in Ranching, keeping the grain mill running, and warning you about farming problems."),
-            new TourStep("Ranching", "Pet animals when they want it, and repair enclosures before maintenance gets low. Repairs never take your GP below the amount you set.", () => ranch.GetParent() as Control),
-            new TourStep("Grain mill", "Pick what the mill makes; switching handles the stop and collect for you. Deckhand can restart it and refill it from the bank.", () => mill.GetParent() as Control),
-            new TourStep("Farming", "With Beacon installed, you get an alert when automation can't be paid for, a harvest finds the bank full, or compost runs out.", () => farm.GetParent() as Control),
-            new TourStep("What it did", "Every job Deckhand did this session, newest first, by day.", () => _log));
+            new TourStep("水手做什么", "水手会处理那些琐碎的日常维护，不用你一直盯着：在畜牧里抚摸和修复围栏、让谷物磨坊持续运转，并在农务出问题时提醒你。"),
+            new TourStep("畜牧", "动物想被抚摸时自动抚摸，围栏维护度过低前自动修复。修复永远不会让金币低于你设定的保留值。", () => ranch.GetParent() as Control),
+            new TourStep("谷物磨坊", "选择磨坊生产什么；切换时会自动帮你停下并收取产物。水手还可以自动重启磨坊并从仓库补充原料。", () => mill.GetParent() as Control),
+            new TourStep("农务", "安装信标后，自动化付不起费用、收获时仓库已满或堆肥耗尽时会收到提醒。", () => farm.GetParent() as Control),
+            new TourStep("做过的事", "本次会话中水手执行的每项操作，按天分组，最新的排在最前。", () => _log));
     }
 
     public void Toggle() => _win.Toggle();
-    public void SetKeyLabel(string key) => _win.CloseText = key.Length > 0 ? $"Close ({key})" : "Close";
+    public void SetKeyLabel(string key) => _win.CloseText = key.Length > 0 ? $"关闭 ({key})" : "关闭";
 
     VBoxContainer Card(string title)
     {
@@ -150,17 +150,17 @@ sealed class DeckhandWindow
 
             if (game == null)
             {
-                _ranchState.Text = _millState.Text = "Load a character.";
+                _ranchState.Text = _millState.Text = "请先载入角色。";
                 return;
             }
 
             var r = _h.Ranching(game);
             _ranchState.Text = r == null || r.Enclosures == 0
-                ? "No enclosures built yet."
-                : $"{r.Enclosures} enclosure{(r.Enclosures == 1 ? "" : "s")}, lowest maintenance {r.LowestMaintenance:P0}. "
-                  + (r.WantPets > 0 ? $"{r.WantPets} animal{(r.WantPets == 1 ? " wants" : "s want")} petting. " : "No animal wants petting. ")
-                  + (r.CanRepair ? $"Repairing everything now costs {r.RepairCost}." : "Nothing needs repair.")
-                  + (_h.Blocked.Count > 0 ? "\nCan't repair: " + string.Join("; ", _h.Blocked) + "." : "");
+                ? "尚未建造任何围栏。"
+                : $"{r.Enclosures} 个围栏，最低维护度 {r.LowestMaintenance:P0}。"
+                  + (r.WantPets > 0 ? $"{r.WantPets} 只动物等待抚摸。" : "没有动物需要抚摸。")
+                  + (r.CanRepair ? $"现在全部修复需要 {r.RepairCost} 金币。" : "没有需要修复的项目。")
+                  + (_h.Blocked.Count > 0 ? "\n无法修复：" + string.Join("；", _h.Blocked) + "。" : "");
             // Green when nothing needs you, yellow when something does.
             bool ranchNeeds = _h.Blocked.Count > 0 || (r != null && r.Enclosures > 0 && (r.LowestMaintenance * 100 < c.RepairBelow || (r.WantPets > 0 && !c.Pet)));
             _ranchState.Modulate = r == null || r.Enclosures == 0 ? Kit.Dim : ranchNeeds ? Kit.Gold : Kit.Good;
@@ -168,7 +168,7 @@ sealed class DeckhandWindow
             _repairNow.Disabled = r == null || !r.CanRepair;
 
             var m = _h.MillState(game);
-            if (m == null) { _millState.Text = "No grain mill yet."; _millState.Modulate = Kit.Dim; ClearGrid(); }
+            if (m == null) { _millState.Text = "尚未拥有谷物磨坊。"; _millState.Modulate = Kit.Dim; ClearGrid(); }
             else
             {
                 var (recipe, active, rows) = m.Value;
@@ -184,14 +184,14 @@ sealed class DeckhandWindow
                 for (int i = 0; i < _recipes.Count; i++)
                 {
                     var rec = _recipes[i];
-                    _product.AddItem(rec.Unlocked ? $"{rec.Name} (uses {rec.Uses})" : $"{rec.Name} (needs {rec.Needs})", i);
+                    _product.AddItem(rec.Unlocked ? $"{rec.Name}（消耗 {rec.Uses}）" : $"{rec.Name}（需要 {rec.Needs}）", i);
                     _product.SetItemDisabled(i, !rec.Unlocked);
                     if (rec.Name == recipe) sel = i;
                 }
                 _product.Select(sel);
-                if (sel < 0) _product.Text = "Pick a product";
+                if (sel < 0) _product.Text = "请选择产物";
                 }
-                _millState.Text = recipe.Length == 0 ? "No product picked: pick one to start the mill." : $"{recipe}: {(active ? "running" : "stopped")}. What it makes goes straight to the bank.";
+                _millState.Text = recipe.Length == 0 ? "未选择产物：选一个即可启动磨坊。" : $"{recipe}：{(active ? "运行中" : "已停止")}。产物直接进入仓库。";
                 _millState.Modulate = recipe.Length > 0 && active ? Kit.Good : Kit.Gold;
                 FillGrid(rows);
                 MillDim();
@@ -213,7 +213,7 @@ sealed class DeckhandWindow
         TreeItem root = _log.CreateItem();
         foreach (var day in _h.Log.GroupBy(d => d.Time.Date))
         {
-            TreeItem d = Kit.Day(_log, root, day.Key, $"{day.Count()} job{(day.Count() == 1 ? "" : "s")}", _logOpen, col: 1);
+            TreeItem d = Kit.Day(_log, root, day.Key, $"{day.Count()} 项操作", _logOpen, col: 1);
             foreach (Done x in day)
             {
                 TreeItem r = _log.CreateItem(d);
@@ -226,7 +226,7 @@ sealed class DeckhandWindow
         if (_h.Log.Count == 0)
         {
             TreeItem r = _log.CreateItem(root);
-            r.SetText(1, "Nothing yet this session.");
+            r.SetText(1, "本次会话尚无记录。");
             r.SetCustomColor(1, Kit.Dim);
         }
         Kit.FitRows(_log, 70, 320);
@@ -249,7 +249,7 @@ sealed class DeckhandWindow
             ClearGrid();
             _cells.Clear();
             _millKey = key;
-            foreach (string h in new[] { "Grain", "In the mill", "In the bank", "Fill", "Leave in the bank" })
+            foreach (string h in new[] { "谷物", "磨坊内", "仓库内", "补充", "仓库保留" })
                 _millGrid.AddChild(Kit.Label(h, Kit.Parchment, 13));
             foreach (var row in rows)
             {
@@ -276,7 +276,7 @@ sealed class DeckhandWindow
         {
             if (!_cells.TryGetValue(row.Item.Id, out var cell)) continue;
             MillItem rule = Rule(row.Item.Id);
-            cell.Mill.Text = row.Room > 0 ? $"{row.InMill:N0} (room for {row.Room:N0})" : $"{row.InMill:N0} (full)";
+            cell.Mill.Text = row.Room > 0 ? $"{row.InMill:N0}（可再放 {row.Room:N0}）" : $"{row.InMill:N0}（已满）";
             cell.Bank.Text = row.InBank.ToString("N0");
             cell.Fill.SetPressedNoSignal(rule.Fill);
             if (!cell.Leave.GetLineEdit().HasFocus()) cell.Leave.SetValueNoSignal(rule.LeaveInBank);

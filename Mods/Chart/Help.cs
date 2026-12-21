@@ -3,24 +3,24 @@ namespace Astrolabe.Chart;
 static class Help
 {
     public const string Text =
-        "[b]What Chart does[/b]\n" +
-        "Chart answers \"what does an hour of this fight give me, what does it cost, and will I die?\" without fighting. It takes a copy of your character, loads it into a hidden second game, and runs the game's own combat on it. Nothing is re-created from formulas, so everything the game does is in the numbers: levels, gear, bonuses, prayers, potions, auto-eat, special attacks and the enemy's passives. The copy is never saved and never touches your save file.\n\n" +
-        "[b]Fights[/b]\n" +
-        "Tick fights on the left (whole areas, single enemies, dungeons). The Tick buttons work on what the search box shows: All, Unlocked, Slayer (every enemy a slayer master gives) or Clear. Press Simulate ticked. Accuracy sets how long each fight runs: game time, not waiting time, so an hour of fighting usually takes well under a second. The bar under the tabs shows fights done and time left.\n" +
-        "Click a column title to sort by it; the best value of each column is gold. Hover a number for its 95% range: the fight is cut into ten equal parts, and how much they differ says how far the whole could be off. Click a fight for everything about it: XP per skill, loot, supplies used, dungeon runs, and how long each rare drop takes on average.\n" +
-        "Style XP is the XP of the skills your stance trains; Hitpoints, Prayer and Slayer come on top. Gold is gold picked up plus what the loot sells for; Profit takes off what the supplies used would sell for. Safe means no deaths and hitpoints never under 20%.\n" +
-        "\"Fight as if on a slayer task\" gives slayer coins and XP for every kill of an enemy a slayer master can give: tick Slayer, simulate, sort by Slayer/h, and you have your tasks ranked.\n\n" +
-        "[b]Compare[/b]\n" +
-        "Tick \"Compare with\" and the setups to compare (B and saved setups). Every fight then runs once as you are (A) and once with each, on the same dice. The table shows one of them (choose it on the right): its value and the difference from A, green or red when more than luck, grey when the range of the difference includes none.\n\n" +
-        "[b]Setups[/b]\n" +
-        "Setup B: any gear (owned or not), prayers, potions, stance, spell, food and levels. \"As you are\" keeps what you have. Levels start at yours; raise one for \"what if I had 70 Attack\". Gear you can't wear yet only goes on when B's levels are high enough, as in the game. Unlimited supplies keeps food, runes, ammo, potions and prayer points from running out while still counting what was used. Measure reads the game's own numbers for A and B against an enemy (hit chances, max hit, damage a second, evasion) without fighting.\n\n" +
-        "[b]Best setup[/b]\n" +
-        "Choose a fight and a goal: a number, or the fastest drop of an item. Every choice for each slot is first measured with the game's own numbers, without fighting, and choices another one beats on every number are dropped. The rest race on the same dice: short fights first, longer ones as the field shrinks. A slot only changes when the new choice is better by more than luck, and passes repeat until one changes nothing. The table fills in as it goes: the best so far in gold, and what each slot adds.\n" +
-        "\"Anything you can wear, and upgrades\" also tries gear you don't own and item upgrades of what you do (with their cost), and gives the best of what you own as well. Upgrade now does an upgrade from your bank, the same as the bank's Upgrade Item button. Equip the best you own puts it on, as the equipment screen would.\n\n" +
-        "[b]Speed[/b]\n" +
-        "The first fights of a run check that a copy put back after a fight fights exactly like a fresh one. When it does (fast mode), each core keeps one copy for all its fights; when not, every fight loads a fresh copy (about a second each). Speed sets how many cores are used; each needs a few hundred MB of memory.\n\n" +
-        "[b]With other Astrolabe mods[/b]\n" +
-        "Add to Course puts the fight in Course's queue. Course asks Chart whether an item from an equip task is an upgrade for the fight you're in, and keeps it on when it is. For a combat step set to Best prayers, Course asks Chart which prayers do the most for that fight (each one you have unlocked is tried on its own, with prayer points topped up) and uses those. For food, Course asks how much the fight eats an hour (to warn when your food won't last), and for a step set to Best for the fight, which food you have does best.\n\n" +
-        "[b]Dark areas[/b]\n" +
-        "In a dark area each point of light you're short takes 5% off your accuracy and evasion. Fights here count that, as in the game, and a fight's details say how much light it needs and how much you have. Best setup weighs light like any other bonus: lanterns are offhands, light toolbelt items are potions, the Radiance prayer is a prayer, and with Food ticked it also tries the glowing food you have.";
+        "[b]海图的作用[/b]\n" +
+        "海图会在不实际战斗的情况下回答「这场战斗打一小时能给我什么、要花多少、我会不会死？」。它会取一份你的角色副本，载入到一个隐藏的第二个游戏中，并用游戏自身的战斗系统运行它。数值不是用公式重算的，游戏里的一切都计入其中：等级、装备、加成、祝祭、药水、自动进食、特殊攻击以及敌人的被动效果。副本绝不会被保存，也绝不会碰你的存档文件。\n\n" +
+        "[b]战斗[/b]\n" +
+        "在左侧勾选要模拟的战斗（整个区域、单个敌人、地牢）。勾选按钮作用于搜索框当前显示的内容：全部、已解锁、屠杀者（屠杀者大师会派发的每个敌人）或清空。然后点「模拟已勾选」。命中模式决定每场战斗模拟多长时间：是游戏时间而非实际等待时间，所以模拟一小时战斗通常远不到一秒。标签页下方的进度条显示已完成的战斗和剩余时间。\n" +
+        "点击列标题可按该列排序；每列的最优值以金色显示。将鼠标悬停在数值上可查看其 95% 范围：战斗被分成十个相等的部分，它们之间的差异说明整体结果可能偏差多少。点击一场战斗可查看它的全部信息：各技能经验、战利品、消耗的补给、地牢通关次数，以及每种稀有掉落的平均等待时间。\n" +
+        "风格经验是你的姿态所训练技能的经验；生命值、祝祭和屠杀者经验另外计入。金币是拾取的金币加上战利品出售所得；利润会扣除所用补给按售价折算的成本。「不会死亡」表示无死亡且生命值从未低于 20%。\n" +
+        "「按屠杀者任务的方式战斗」会让屠杀者大师可以派发的敌人的每次击杀都给予屠杀者硬币和经验：勾选屠杀者、模拟、按「屠杀者/时」排序，就能得到你的任务收益排行。\n\n" +
+        "[b]对比[/b]\n" +
+        "勾选「对比」以及要对比的配装（B 和已保存的配装）。每场战斗会先用你当前的状态（A）打一次，再用每个勾选的配装各打一次，使用相同的随机种子。表格显示其中一项（在右侧选择）：它的数值以及与 A 的差值——差距超过运气波动时显示为绿色或红色，差值范围包含零时显示为灰色。\n\n" +
+        "[b]配装[/b]\n" +
+        "配装 B：任意装备（无论是否拥有）、祝祭、药水、姿态、法术、食物和等级。「保持现状」会保留你当前拥有的一切。等级初始为你的等级；调高某一项可模拟「如果我有 70 级攻击会怎样」。你暂时还不能穿戴的装备，只有在 B 的等级足够高时才会穿上，与游戏规则一致。「无限补给」让食物、符文、弹药、药水和祝祭点永不耗尽，但消耗仍会计入。点「测量」可以不进行战斗，直接读取游戏自身对 A 和 B 面对某敌人时的数值（命中率、最大伤害、每秒伤害、闪避）。\n\n" +
+        "[b]最佳配装[/b]\n" +
+        "选择一场战斗和一个目标：某项数值，或最快获得某件掉落物。每个栏位的所有选项都会先用游戏自身的数值测量（不进行战斗），在每项数值上都被其他选项压制的会被淘汰。剩下的选项用相同的随机种子竞争：先短时间对战，随着候选减少再延长时间。只有当新选项的提升超过运气波动时才会更换该栏位，并反复进行各轮直到某一轮没有任何变化。表格会逐步填充：目前的最优配装以金色显示，并列出每个栏位带来的提升。\n" +
+        "「任意可穿戴装备及升级」还会尝试你尚未拥有的装备以及已有装备的物品升级（附带其成本），同时也会给出你已拥有装备中的最优解。「立即升级」会用你的仓库完成一次升级，等同于仓库的「升级物品」按钮。「装备已有的最优配装」会像在装备界面那样把它穿上。\n\n" +
+        "[b]速度[/b]\n" +
+        "每次运行的最初几场战斗会检查「战斗后还原的副本」是否与全新副本打出完全相同的结果。如果相同（快速模式），每个线程会为其所有战斗保留一个副本；如果不同，每场战斗都会载入全新副本（每个约需一秒）。并行数设置使用的线程数；每个线程需要几百 MB 内存。\n\n" +
+        "[b]与其他星盘模组配合[/b]\n" +
+        "「加入航线」会把这场战斗放入航线的队列。航线会向海图询问装备任务中的某件物品是否是当前战斗的升级，如果是就会保留穿戴。对于设为「最佳祝祭」的战斗步骤，航线会向海图询问哪些祝祭对那场战斗帮助最大（每个已解锁的祝祭会单独尝试，并补满祝祭点）并采用它们。对于食物，航线会询问这场战斗每小时吃掉多少（以便在食物不够时提醒），而对于设为「对战斗最佳」的步骤，则询问你拥有的哪种食物效果最好。\n\n" +
+        "[b]黑暗区域[/b]\n" +
+        "在黑暗区域中，每缺少 1 点光照，你的命中和闪避就会降低 5%。这里的模拟会像游戏一样计入这一点，战斗详情会说明它需要多少光照以及你拥有多少。最佳配装会像对待其他加成一样权衡光照：提灯属于副手，光照类工具带物品属于药水，光辉祝祭属于祝祭，勾选食物后还会尝试你拥有的发光食物。";
 }

@@ -32,10 +32,10 @@ sealed class LogPanel
         var layer = new CanvasLayer { Layer = 55, Name = "LogbookPanel" };
         _panel = new PanelContainer { Theme = Kit.Theme, ThemeTypeVariation = "Card", MouseFilter = Control.MouseFilterEnum.Stop, Visible = false };
         _panel.MouseDefaultCursorShape = Control.CursorShape.PointingHand;
-        _panel.TooltipText = "Logbook: click to open, drag to move";
+        _panel.TooltipText = "航海日志：点击打开，拖动可移动";
         var box = new VBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
         box.AddThemeConstantOverride("separation", 2);
-        var title = Kit.Label("Logbook", Kit.Parchment, 14, "Heading");
+        var title = Kit.Label("航海日志", Kit.Parchment, 14, "Heading");
         title.MouseFilter = Control.MouseFilterEnum.Ignore;
         _time = Kit.Label("", Kit.Dim, 12);
         _time.MouseFilter = Control.MouseFilterEnum.Ignore;
@@ -108,7 +108,7 @@ sealed class LogPanel
 
         _time.Text = LogWindow.Span(s.Hours);
         _fold.Text = _t.Options.PanelMin ? "+" : "–";
-        _fold.TooltipText = _t.Options.PanelMin ? "Show the rates" : "Fold to one line";
+        _fold.TooltipText = _t.Options.PanelMin ? "展开显示速率" : "折叠为一行";
         // Take the old lines out now: QueueFree alone leaves them in place until the end of the frame, so the panel kept their size.
         foreach (Node n in _lines.GetChildren()) { _lines.RemoveChild(n); n.QueueFree(); }
         _lines.Visible = !_t.Options.PanelMin;
@@ -122,16 +122,16 @@ sealed class LogPanel
                 var row = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
                 if (game!.Entities.TryGetObjectById(id, out GameEntity? e) && e != null)
                     row.AddChild(new TextureRect { Texture = Kit.Icon(e.Icon, 18), StretchMode = TextureRect.StretchModeEnum.KeepCentered, CustomMinimumSize = new Vector2(20, 20), MouseFilter = Control.MouseFilterEnum.Ignore });
-                row.AddChild(Line($"{LogWindow.Num(rate)} XP/hr", Kit.Text));
+                row.AddChild(Line($"{LogWindow.Num(rate)} 经验/时", Kit.Text));
                 double? h = _t.HoursToLevel(game, id);
-                if (h != null) row.AddChild(Line($"level {line.Level + 1} in {LogWindow.Span(h.Value)}", Kit.Good, 12));
+                if (h != null) row.AddChild(Line($"升至 {line.Level + 1} 级还需 {LogWindow.Span(h.Value)}", Kit.Good, 12));
                 _lines.AddChild(row);
             }
             foreach (var (id, g) in s.CurrencyGained.OrderByDescending(kv => kv.Value).Take(2))
-                _lines.AddChild(Line($"{s.NameOf(id)}: {LogWindow.Num(g / s.Hours)} per hour", Kit.Gold));
+                _lines.AddChild(Line($"{s.NameOf(id)}：每小时 {LogWindow.Num(g / s.Hours)}", Kit.Gold));
             long worth = s.GainedValue;
-            if (worth > 0) _lines.AddChild(Line($"Loot worth: {LogWindow.Num(worth / s.Hours)} GP per hour", Kit.Gold, 12));
-            if (_lines.GetChildCount() == 0) _lines.AddChild(Line("Rates fill in as you train.", Kit.Dim, 12));
+            if (worth > 0) _lines.AddChild(Line($"战利品价值：每小时 {LogWindow.Num(worth / s.Hours)} 金币", Kit.Gold, 12));
+            if (_lines.GetChildCount() == 0) _lines.AddChild(Line("开始训练后速率会逐步显示。", Kit.Dim, 12));
         }
 
         if (_down) return;

@@ -11,7 +11,7 @@ namespace Astrolabe.Chart;
 /// </summary>
 public sealed class Setup
 {
-    public string Name { get; set; } = "As you are";
+    public string Name { get; set; } = "保持现状";
     /// <summary>Equipment slot id to item id. "" empties the slot. A slot not listed stays as worn.</summary>
     public Dictionary<string, string> Gear { get; set; } = new();
     /// <summary>Attack stance id for the weapon held; "" keeps the one the game remembers for that weapon type.</summary>

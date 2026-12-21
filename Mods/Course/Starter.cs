@@ -52,12 +52,12 @@ static class Starter
     public static string Sell(Game game, string itemId, int keep)
     {
         ItemSaleComponent? sale = game.Entities.GetAllObjects().SelectMany(e => e.Components.Values).OfType<ItemSaleComponent>().FirstOrDefault();
-        if (sale == null) return "the bank could not be found";
+        if (sale == null) return "找不到仓库";
         Item? item = Catalog.FindItem(game, itemId);
-        if (item == null) return "item not found";
+        if (item == null) return "找不到物品";
         IReadonlyItemStack? stack = sale.Inventory.Stacks.FirstOrDefault(st => st.Item == item && st.Quantity > 0);
         if (stack == null) return "";
-        if (stack.IsLocked) return "the bank stack is locked";
+        if (stack.IsLocked) return "该仓库堆叠已锁定";
         int sell = ((IInventory)sale.Inventory).GetQuantity(item) - Math.Max(0, keep);
         if (sell <= 0) return "";
         // The game's sale stats hook into its bonus tables until destroyed; the game destroys its own after a sale.
@@ -75,20 +75,20 @@ static class Starter
     {
         opened = 0;
         BankEntity? bank = game.Entities.GetAllObjects().OfType<BankEntity>().FirstOrDefault();
-        if (bank == null) return "the bank could not be found";
+        if (bank == null) return "找不到仓库";
         Item? item = Catalog.FindItem(game, itemId);
-        if (item == null) return "item not found";
-        if (!item.Capabilities.TryGet<OpenableCapability>(out OpenableCapability? cap) || cap == null) return "it can't be opened";
+        if (item == null) return "找不到物品";
+        if (!item.Capabilities.TryGet<OpenableCapability>(out OpenableCapability? cap) || cap == null) return "它无法被打开";
         IReadonlyItemStack? stack = bank.Inventory.Stacks.FirstOrDefault(st => st.Item == item && st.Quantity > 0);
         if (stack == null) return "";
-        if (stack.IsLocked) return "the bank stack is locked";
+        if (stack.IsLocked) return "该仓库堆叠已锁定";
         if (cap.Requirements != null && !cap.Requirements.AreMet)
-            return "needs " + string.Join(", ", cap.Requirements.Conditions.Where(c => !c.IsMet).Select(Catalog.Describe).Where(d => d.Length > 0));
+            return "需要 " + string.Join("，", cap.Requirements.Conditions.Where(c => !c.IsMet).Select(Catalog.Describe).Where(d => d.Length > 0));
         int n = ((IInventory)bank.Inventory).GetQuantity(item) - Math.Max(0, keep);
         if (n <= 0) return "";
         var res = bank.ItemOpening.OpenItem(item, n);
         opened = res.Count;
-        return res.WasStopped ? "the bank is full" : "";
+        return res.WasStopped ? "仓库已满" : "";
     }
 
     /// <summary>
@@ -112,7 +112,7 @@ static class Starter
         {
             Entity = comp.Entity.Id,
             Target = what.Id,
-            Label = $"{comp.Entity.DisplayName}: {what.DisplayName.Text}",
+            Label = $"{comp.Entity.DisplayName}：{what.DisplayName.Text}",
         };
         if (comp is CombatActionComponent)
         {
@@ -121,8 +121,8 @@ static class Starter
             if (area != null)
             {
                 r.Area = area.Id;
-                if (area is Dungeon) r.Label = $"{comp.Entity.DisplayName}: {area.DisplayName}";
-                else r.Label = $"{comp.Entity.DisplayName}: {what.DisplayName.Text} ({area.DisplayName})";
+                if (area is Dungeon) r.Label = $"{comp.Entity.DisplayName}：{area.DisplayName}";
+                else r.Label = $"{comp.Entity.DisplayName}：{what.DisplayName.Text}（{area.DisplayName}）";
             }
         }
         return r;
@@ -150,13 +150,13 @@ static class Starter
     public static string Start(Game game, ActionRef r)
     {
         ActionComponent? comp = Component(game, r);
-        if (comp == null) return "that skill is not in this game version";
+        if (comp == null) return "此游戏版本中没有该技能";
         // Never past a lock: the game's calls below don't check requirements (its buttons do), so Course must.
         string shut = Catalog.Shut(game, r);
         if (shut.Length > 0)
         {
             if (IsRunning(game, r)) try { comp.TryStop(true); } catch { }
-            return "locked: " + shut;
+            return "锁定：" + shut;
         }
         if (IsRunning(game, r)) return "";
 
@@ -167,35 +167,35 @@ static class Starter
                 case WoodcuttingActionComponent wc:
                     {
                         var tree = wc.Trees.FirstOrDefault(kv => kv.Key.Id == r.Target).Value;
-                        if (tree == null) return "tree not found";
+                        if (tree == null) return "找不到树木";
                         wc.SelectTree(tree);
                         break;
                     }
                 case MiningActionComponent mi:
                     {
                         var rock = mi.Rocks.FirstOrDefault(kv => kv.Key.Id == r.Target).Value;
-                        if (rock == null) return "rock not found";
+                        if (rock == null) return "找不到矿石";
                         mi.SelectRock(rock);
                         break;
                     }
                 case FishingActionComponent fi:
                     {
                         var fish = fi.Recipes.FirstOrDefault(kv => kv.Key.Id == r.Target).Value;
-                        if (fish == null) return "fishing spot not found";
+                        if (fish == null) return "找不到钓点";
                         fi.SelectRecipe(fish);
                         break;
                     }
                 case ThievingActionComponent th:
                     {
                         var target = th.ActiveRecipes.FirstOrDefault(kv => kv.Key.Id == r.Target).Value;
-                        if (target == null) return "thieving target not found";
+                        if (target == null) return "找不到扒窃目标";
                         th.TryStartActiveRecipe(target);
                         break;
                     }
                 case HuntingActionComponent hu:
                     {
                         var animal = hu.Animals.FirstOrDefault(kv => kv.Key.Id == r.Target).Value;
-                        if (animal == null) return "animal not found";
+                        if (animal == null) return "找不到动物";
                         hu.SelectAnimal(animal);
                         hu.StartTracking();
                         break;
@@ -203,7 +203,7 @@ static class Starter
                 case AgilityActionComponent ag:
                     {
                         var course = ag.Courses.FirstOrDefault(kv => kv.Key.Id == r.Target).Value;
-                        if (course == null) return "course not found";
+                        if (course == null) return "找不到课程";
                         Finesse.PickPath(game, r);
                         ag.SelectCourse(course);
                         break;
@@ -211,7 +211,7 @@ static class Starter
                 case AstrologyActionComponent ast:
                     {
                         var con = ast.ActiveConstellations.FirstOrDefault(kv => kv.Key.Id == r.Target).Value;
-                        if (con == null) return "constellation not found";
+                        if (con == null) return "找不到星座";
                         ast.StudyConstellation(con);
                         break;
                     }
@@ -229,9 +229,9 @@ static class Starter
                     }
             }
         }
-        catch (Exception e) { return "the game refused: " + e.Message; }
+        catch (Exception e) { return "游戏拒绝了：" + e.Message; }
 
-        return IsRunning(game, r) ? "" : "it would not start (level, unlock or materials missing?)";
+        return IsRunning(game, r) ? "" : "无法启动（缺少等级、解锁条件或材料？）";
     }
 
     /// <summary>
@@ -464,7 +464,7 @@ static class Starter
     static string StartCombat(GameEntity entity, ActionRef r)
     {
         CombatAreasComponent? areas = Areas(entity);
-        if (areas == null) return "combat areas not found";
+        if (areas == null) return "找不到战斗区域";
         BaseCombatArea? area = areas.ActiveAreas.Keys.FirstOrDefault(a => a.Id == r.Area);
         switch (area)
         {
@@ -473,11 +473,11 @@ static class Starter
                 return "";
             case CombatArea ca:
                 Enemy? enemy = ca.Enemies.FirstOrDefault(e => e.Id == r.Target);
-                if (enemy == null) return "monster not found in that area";
+                if (enemy == null) return "该区域中找不到此怪物";
                 areas.SelectEnemy(ca, enemy);
                 return "";
             default:
-                return "combat area not found";
+                return "找不到战斗区域";
         }
     }
 
@@ -490,12 +490,12 @@ static class Starter
         MethodInfo? select = t.GetMethod("SelectRecipe", BindingFlags.Public | BindingFlags.Instance);
         MethodInfo? start = t.GetMethod("StartCreating", BindingFlags.Public | BindingFlags.Instance, Type.EmptyTypes);
         if (recipesProp?.GetValue(comp) is not IDictionary recipes || select == null || start == null)
-            return "this skill is not supported yet";
+            return "尚不支持此技能";
 
         object? active = null;
         foreach (DictionaryEntry kv in recipes)
             if (kv.Key is INamespacedObject key && key.Id == r.Target) { active = kv.Value; break; }
-        if (active == null) return "recipe not found";
+        if (active == null) return "找不到配方";
 
         select.Invoke(comp, new[] { active });
         start.Invoke(comp, null);

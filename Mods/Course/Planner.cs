@@ -97,7 +97,7 @@ sealed class PlanData
     /// put over it (<see cref="LiveRates"/>).</summary>
     public static PlanData? Loaded => Live(s_data);
     static Task? s_loading;
-    public static string State { get; private set; } = "not loaded";
+    public static string State { get; private set; } = "未加载";
 
     /// <summary>Astrolabe Tools, when it runs on this PC, serves the same data with your own rates.</summary>
     public const string ToolsUrl = "http://127.0.0.1:5320/api/plan";
@@ -130,7 +130,7 @@ sealed class PlanData
 
         // Your own rates from Astrolabe Tools change as you play: look again every 5 minutes. The wiki copy is
         // refreshed once a day.
-        bool fromTools = Source.StartsWith("your");
+        bool fromTools = Source.Contains("星盘工具");
         // Not loaded yet: try again a minute after a failed attempt, not on every call.
         bool due = DateTime.UtcNow - s_loadedAt > (s_data == null ? TimeSpan.FromMinutes(1) : TimeSpan.FromMinutes(fromTools ? 5 : 30));
         if (!due) return s_data;
@@ -142,15 +142,15 @@ sealed class PlanData
             using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
             try
             {
-                State = "asking Astrolabe Tools";
+                State = "正在询问星盘工具";
                 using var cts = new System.Threading.CancellationTokenSource(TimeSpan.FromSeconds(2));
                 string json = await http.GetStringAsync(ToolsUrl, cts.Token);
                 PlanData? mine = Parse(json, log);
                 if (mine != null)
                 {
                     s_data = mine;
-                    Source = json.Contains("\"personal\":true") ? "your rates (gear, upgrades, mastery) from Astrolabe Tools" : "base game rates from Astrolabe Tools";
-                    State = "ready";
+                    Source = json.Contains("\"personal\":true") ? "个人速率（装备、升级、精通，来自星盘工具）" : "来自星盘工具的游戏基础速率";
+                    State = "就绪";
                     return;
                 }
             }
@@ -160,19 +160,19 @@ sealed class PlanData
             if (Source.Contains("Astrolabe Tools") && File.Exists(file) && Parse(File.ReadAllText(file), log) is { } copy)
             {
                 s_data = copy;
-                Source = "base game rates";
-                log("Astrolabe Tools isn't answering: the planner uses the base game rates again.");
+                Source = "游戏基础速率";
+                log("星盘工具没有响应：规划器已重新使用游戏基础速率。");
             }
-            if (!wikiStale && s_data != null && !Source.Contains("Astrolabe Tools")) { State = "ready"; return; }
+            if (!wikiStale && s_data != null && !Source.Contains("星盘工具")) { State = "就绪"; return; }
             try
             {
-                State = "downloading";
+                State = "正在下载";
                 string json = await http.GetStringAsync(Url);
                 PlanData? fresh = Parse(json, log);
                 if (fresh != null) { File.WriteAllText(file, json); s_data = fresh; Source = "base game rates"; }
                 State = s_data != null ? "ready" : "download failed";
             }
-            catch (Exception e) { State = s_data != null ? "ready (offline copy)" : "could not download: " + e.Message; log("plan.json: " + e.Message); }
+            catch (Exception e) { State = s_data != null ? "就绪（离线副本）" : "无法下载：" + e.Message; log("plan.json：" + e.Message); }
         });
         return s_data;
     }
@@ -206,7 +206,7 @@ sealed class PlanData
             }
             return d;
         }
-        catch (Exception e) { log("plan.json unreadable: " + e.Message); return null; }
+        catch (Exception e) { log("无法解析 plan.json：" + e.Message); return null; }
     }
 
     /// <summary>
@@ -276,7 +276,7 @@ sealed class Planner
     /// <summary>The "Avoid" choices of Plan an item: (key, label).</summary>
     public static readonly (string Key, string Label)[] AvoidKinds =
     {
-        ("Thieving", "Thieving"), ("Combat", "Combat drops"), ("Shops", "Shops"), ("Chests", "Chests and packs"),
+        ("Thieving", "扒窃"), ("Combat", "战斗掉落"), ("Shops", "商店"), ("Chests", "宝箱与卡包"),
     };
 
     bool Avoided(PlanData.Rate r) => _avoid.Contains(r.Skill) || _avoid.Contains(Local(r.Skill));
@@ -553,18 +553,18 @@ sealed class Planner
             line.Action ??= ShopSource.Ref(buy);
             s_fullIds[item] = full;
             string needs = ShopSource.Needs(buy);
-            if (needs.Length > 0) line.Problem = "the shop needs " + needs;
+            if (needs.Length > 0) line.Problem = "商店需要 " + needs;
             var costs = new List<string>();
             foreach (var c in buy.Costs.Currencies)
             {
                 long total = c.Quantity * packs;
                 if (c.Currency.Id == ShopSource.Gold)
                 {
-                    costs.Add($"{total:N0} GP");
+                    costs.Add($"{total:N0} 金币");
                     if (!lines.TryGetValue(GoldLine, out PlanLine? gold))
                     {
-                        lines[GoldLine] = gold = new PlanLine { Item = GoldLine, ItemName = "GP", Gold = true,
-                            Action = new ActionRef { Entity = Starter.AnyEntity, Target = Starter.GoldTarget, Label = "Most GP: any skill" } };
+                        lines[GoldLine] = gold = new PlanLine { Item = GoldLine, ItemName = "金币", Gold = true,
+                            Action = new ActionRef { Entity = Starter.AnyEntity, Target = Starter.GoldTarget, Label = "最多金币：任意技能" } };
                         order.Add(GoldLine);   // before every shop line, so the GP is there when they buy
                     }
                     gold.Need += total;
@@ -572,7 +572,7 @@ sealed class Planner
                 else
                 {
                     costs.Add($"{total:N0} {c.Currency.DisplayName}");
-                    line.Problem = (line.Problem.Length > 0 ? line.Problem + "; " : "") + $"earn {total:N0} {c.Currency.DisplayName} yourself";
+                    line.Problem = (line.Problem.Length > 0 ? line.Problem + "；" : "") + $"需要你自己赚取 {total:N0} {c.Currency.DisplayName}";
                 }
             }
             foreach (var i in buy.Costs.Items)
@@ -580,7 +580,7 @@ sealed class Planner
                 costs.Add($"{(long)i.Quantity * packs:N0} {i.Item.DisplayName}");
                 Expand(Catalog.Local(i.Item.Id), (double)i.Quantity * packs, lines, order, seen, depth + 1, root: false);
             }
-            line.Cost = string.Join(", ", costs);
+            line.Cost = string.Join("，", costs);
             order.Remove(item);
             order.Add(item);   // after what pays for it
             return;
@@ -606,7 +606,7 @@ sealed class Planner
             // No skill makes it, but a monster drops it: fight that monster until the bank holds enough.
             line.Drop = true;
             line.Action ??= monster.Ref;
-            if (monster.LockedNow) line.Problem = "that monster is locked for you now";
+            if (monster.LockedNow) line.Problem = "该怪物目前对你锁定";
             if (!order.Contains(item)) order.Add(item);
             return;
         }
@@ -614,7 +614,7 @@ sealed class Planner
         {
             // Name what keeps it shut ("needs 300 Herblore Potion P1-A gained"), so the line says what to do.
             string why = ChoiceOf(shut) is { } shutChoice ? Catalog.Shut(_game, shutChoice.Ref) : "";
-            line.Problem = $"only {shut.Name} makes this, and it isn't open for you yet" + (why.StartsWith("needs ") ? $": it {why}" : "");
+            line.Problem = $"只有「{shut.Name}」能制作它，但你尚未解锁" + (why.StartsWith("需要 ") ? $"：它{why}" : "");
             if (!order.Contains(item)) order.Add(item);
             return;
         }
@@ -625,14 +625,14 @@ sealed class Planner
             bool dropOnly = skipped == null && _avoid.Contains("Combat") && Catalog.MonsterFor(_game, item) != null;
             if (skipped != null || dropOnly)
             {
-                line.Problem = skipped != null ? $"only {skipped.Skill} gets this, and the plan avoids it" : "only a monster drops this, and the plan avoids combat";
+                line.Problem = skipped != null ? $"只有{skipped.Skill}能获得它，但规划已避免该途径" : "只有怪物掉落它，但规划已避免战斗";
                 if (!order.Contains(item)) order.Add(item);
                 return;
             }
         }
         if (best == null)
         {
-            line.Problem = "no action makes this: bring it yourself";
+            line.Problem = "没有任何动作能制作它：请自备";
             if (!order.Contains(item)) order.Add(item);
             return;
         }
@@ -640,8 +640,8 @@ sealed class Planner
         if (unlock != null) line.Unlock = unlock;
         line.Hours += need / bestOut;
         line.Action ??= ToAction(best);
-        if (best.Level > Level(best.Skill)) { line.LevelNeeded = best.Level; line.Problem = $"needs {best.Skill} level {best.Level}"; }
-        if (line.Action == null && line.Problem.Length == 0) line.Problem = "action not found in this game version";
+        if (best.Level > Level(best.Skill)) { line.LevelNeeded = best.Level; line.Problem = $"需要 {best.Skill} {best.Level} 级"; }
+        if (line.Action == null && line.Problem.Length == 0) line.Problem = "此游戏版本中找不到该动作";
 
         foreach (var (input, _) in best.In)
             Expand(input, best.Needs(input, need, bestOut), lines, order, seen, depth + 1, root: false);

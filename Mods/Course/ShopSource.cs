@@ -43,7 +43,7 @@ static class ShopSource
             {
                 try { parts.Add(s_space.Replace(s_tags.Replace(s_images.Replace(c.GetDescription(false, false), ""), ""), " ").Trim()); } catch { }
             }
-        return string.Join("; ", parts.Where(s => s.Length > 0).Take(3));
+        return string.Join("；", parts.Where(s => s.Length > 0).Take(3));
     }
 
     /// <summary>A purchase that gives the item (short id): unlocked before locked, then the most per pack.
@@ -92,42 +92,42 @@ static class ShopSource
         p.Provides.Items.FirstOrDefault(i => i.Item.Id == itemId || Catalog.Local(i.Item.Id) == Catalog.Local(itemId))?.Quantity ?? 0;
 
     public static ActionRef Ref(ShopPurchase p) =>
-        new() { Entity = Entity, Target = p.Id, Label = $"Buy from shop: {p.DisplayName}" };
+        new() { Entity = Entity, Target = p.Id, Label = $"从商店购买：{p.DisplayName}" };
 
     /// <summary>Buys packs until the bank holds the step's amount. Returns "" when done, otherwise why it waits.</summary>
     public static string Buy(Game game, Step s)
     {
         ShopComponent? shop = Shop(game);
         ShopPurchase? p = ById(game, s.Action.Target);
-        if (shop == null || p == null) return "that purchase is not in this game version";
+        if (shop == null || p == null) return "此游戏版本中没有该购买项";
         int have = Queue.BankCount(game, s.Item);
         if (have >= s.Amount) return "";
-        if (!Visible(p) || !Unlocked(p)) return "needs " + Needs(p);
+        if (!Visible(p) || !Unlocked(p)) return "需要 " + Needs(p);
         int per = Math.Max(1, PerPack(p, s.Item));
         int want = shop.CapPurchaseQuantity(p, (s.Amount - have + per - 1) / per);
-        if (want <= 0) return "already bought (it has a buy limit)";
+        if (want <= 0) return "已购买（有购买上限）";
 
         long can = want;
         var short_ = new List<string>();
         foreach (CurrencyQuantity c in p.Costs.Currencies)
         {
             long n = shop.Wallet.GetQuantity(c.Currency) / Math.Max(1, c.Quantity);
-            if (n < want) short_.Add($"{c.Quantity * (want - n):N0} more {(c.Currency.Id == Gold ? "GP" : c.Currency.DisplayName.ToString())}");
+            if (n < want) short_.Add($"还需 {c.Quantity * (want - n):N0} {(c.Currency.Id == Gold ? "金币" : c.Currency.DisplayName.ToString())}");
             can = Math.Min(can, n);
         }
         foreach (ItemQuantity i in p.Costs.Items)
         {
             long n = shop.Inventory.GetQuantity(i.Item) / Math.Max(1, i.Quantity);
-            if (n < want) short_.Add($"{(long)i.Quantity * (want - n):N0} more {i.Item.DisplayName}");
+            if (n < want) short_.Add($"还需 {(long)i.Quantity * (want - n):N0} 个 {i.Item.DisplayName}");
             can = Math.Min(can, n);
         }
         if (can > 0)
         {
             var r = shop.ProcessPurchase(p, (int)can);
-            if (r == InventoryWalletTransactionResult.NotEnoughInventorySpace) return "no room in the bank";
-            if (r != InventoryWalletTransactionResult.Success) return "the game refused the purchase";
+            if (r == InventoryWalletTransactionResult.NotEnoughInventorySpace) return "仓库没有空位";
+            if (r != InventoryWalletTransactionResult.Success) return "游戏拒绝了此次购买";
             if (Queue.BankCount(game, s.Item) >= s.Amount) return "";
         }
-        return "needs " + string.Join(", ", short_);
+        return "需要 " + string.Join("，", short_);
     }
 }

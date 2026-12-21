@@ -3,16 +3,16 @@ namespace Astrolabe.Anchor;
 static class Help
 {
     public const string Text = """
-[b]Anchor[/b] keeps backups of your saves, so a mistake (or a bad mod) can be undone.
+[b]锚点[/b] 会为你的存档保留备份，让误操作（或问题模组）可以撤销。
 
-[b]Automatic[/b]: every character when the game starts, and the open character on a timer (30 minutes unless you change it). A save that has not changed is not backed up again. Anchor keeps the newest automatic backups and one a day for the last few days (marked "kept for the day"); older automatic ones are deleted.
-[b]Before big changes[/b]: the first time the game starts after an update, each character's last save from the old version is kept ("before a game update"; never deleted for you). Hold asks for a backup just before it sells by hand (a whole stack, ticked Cleanup items, or Sell by my rules now), once a minute at most; the last 10 are kept ("before a sale", with what was sold in the note).
-[b]Back up now[/b]: a backup you make yourself, with an optional note ("before spending marks"). These are never deleted for you.
-[b]The list[/b]: newest first, by day (days fold). [i]Since last[/i] shows the change in total level and GP since the backup before it, to find the backup you want. The newest starts picked; click a picked backup's note to change it.
-[b]Restore[/b]: from the title screen only (an open character would save over it). Pick a backup, click [i]Restore this backup[/i], read what it says you would lose (levels and GP since then), and click again within 10 seconds. The current save is backed up first, so a restore can be undone. It goes through the game's own save code, so Steam Cloud gets the restored save too.
-[b]Copy as export string[/b]: the same text as the game's own Export; its Import on the title screen accepts it.
-A character deleted from the game still shows its backups here; restoring one brings it back.
+[b]自动[/b]：游戏启动时备份每个角色，之后按定时器备份当前打开的角色（默认 30 分钟，可修改）。没有变化的存档不会重复备份。锚点保留最新的若干份自动备份，以及最近几天每天一份（标注为「按天保留」）；更早的自动备份会被删除。
+[b]重大操作前[/b]：游戏更新后第一次启动时，会为每个角色保留更新前旧版本的最后一 份存档（「游戏更新前」，永不被自动删除）。货舱（Hold）在手动出售前会请求备份（整组堆叠、勾选的清理物品，或按规则立即出售），每分钟最多一次；保留最近 10 份（「出售之前」，备注中注明出售了什么）。
+[b]立即备份[/b]：由你手动创建的备份，可附带备注（如「花灵巧印记前」）。这类备份永远不会被自动删除。
+[b]备份列表[/b]：按天分组（可折叠），最新的排在最前。[i]较上次[/i] 显示相比上一份备份的总等级与金币变化，帮你找到想要的那份。默认选中最新的一份；点击选中备份的备注即可修改。
+[b]恢复[/b]：只能在主菜单操作（角色打开时会覆盖恢复结果）。选择一份备份，点击 [i]恢复此备份[/i]，看清将失去的内容（之后的等级和金币），并在 10 秒内再次点击确认。当前存档会先自动备份，因此恢复也能撤销。恢复走游戏自带的存档代码，Steam 云同步也会拿到恢复后的存档。
+[b]复制为导出字符串[/b]：与游戏自带的「导出」输出相同文本，主菜单的导入功能可直接接受。
+从游戏中删除的角色，其备份仍会显示在这里；恢复其中一份即可找回该角色。
 
-Backups are in mods\Anchor\backups, one folder per character.
+备份存放于 mods\Anchor\backups，每个角色一个文件夹。
 """;
 }

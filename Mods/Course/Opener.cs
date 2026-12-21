@@ -48,7 +48,7 @@ static class Opener
         GameEntity? leveled = game.LeveledEntities.OfType<GameEntity>().FirstOrDefault(e => e.Id == skill.Id);
         return new Step
         {
-            Action = new ActionRef { Entity = skill.Id, Target = Starter.BestTarget, Label = $"Train {skill.Name}" },
+            Action = new ActionRef { Entity = skill.Id, Target = Starter.BestTarget, Label = $"训练 {skill.Name}" },
             Goal = Goal.Level, Amount = level, Skill = leveled?.Id ?? skill.Id, SkillName = skill.Name,
         };
     }
@@ -240,7 +240,7 @@ static class Opener
                 if (l.Length == 0) return "";
                 if (first.Length == 0) first = l;
             }
-            return first.Length == 0 ? "" : $"nothing in {skill.Name} opens yet ({first})";
+            return first.Length == 0 ? "" : $"「{skill.Name}」中尚无可用动作（{first}）";
         }
         var left = new List<string>();
         try
@@ -249,12 +249,12 @@ static class Opener
                 foreach (List<Condition> run in Runs(g))
                 {
                     if (run.Any(c => c.IsMet || Covered(game, c, earlier))) continue;
-                    string d = string.Join(" or ", run.Select(Catalog.Describe).Where(x => x.Length > 0));
+                    string d = string.Join(" 或 ", run.Select(Catalog.Describe).Where(x => x.Length > 0));
                     if (d.Length > 0 && !left.Contains(d)) left.Add(d);
                 }
         }
-        catch (Exception e) { return "could not check its requirements (" + e.Message + ")"; }
-        return string.Join(", ", left);
+        catch (Exception e) { return "无法检查其要求（" + e.Message + "）"; }
+        return string.Join("，", left);
     }
 
     // A step that was skipped or passed over didn't do what it says: it opens nothing. Nor can one be counted on that
