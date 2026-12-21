@@ -96,6 +96,7 @@ static class LiveRates
             Xp = a.XpPerHour,
             Out = a.Made.Where(x => x.Item != null).Select(x => (Local(x.Item!.Id), x.PerAction * perHour)).ToList(),
             In = a.Used.Where(x => x.Item != null && !x.Supply).Select(x => (Local(x.Item!.Id), x.PerAction * perHour)).ToList(),
+            Done = a.Done,
         };
         return 1;
     }

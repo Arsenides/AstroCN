@@ -22,7 +22,13 @@ sealed class PlanData
     public const string Url = "https://astrolabe-melvor.github.io/plan.json";
 
     public sealed record Rate(string Id, string Skill, string Name, int Level, double Sec, double Xp,
-        List<(string Item, double PerHour)> Out, List<(string Item, double PerHour)> In);
+        List<(string Item, double PerHour)> Out, List<(string Item, double PerHour)> In)
+    {
+        /// <summary>How much of one action the game counts as done, as a Times goal counts it: a felled tree or a broken
+        /// rock per hit, a thieving target got through its last stage per attempt (your live rates); 1 for plan.json's
+        /// rates.</summary>
+        public double Done { get; init; } = 1;
+    }
 
     public string GameVersion { get; private set; } = "";
     public Dictionary<string, string> Items { get; } = new();

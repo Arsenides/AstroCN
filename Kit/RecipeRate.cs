@@ -48,6 +48,9 @@ sealed class RecipeRate
     public double Xp { get; private init; }
     /// <summary>The chance an action succeeds (Cooking, Thieving); 1 elsewhere.</summary>
     public double Success { get; private init; } = 1;
+    /// <summary>How much of one action the game counts as one done: a felled tree (Woodcutting) or a broken rock
+    /// (Mining) per hit, a target got through its last stage (Thieving) per attempt; 1 elsewhere.</summary>
+    public double Done { get; private init; } = 1;
     /// <summary>What one action is called when it isn't an item made ("hit", "cast", "attempt", "lap"); empty otherwise.</summary>
     public string Each { get; private init; } = "";
     /// <summary>Average hit points lost per action (Thieving, Agility).</summary>
@@ -190,7 +193,7 @@ sealed class RecipeRate
             hits[h] = 1 + (1 - instant) * rest;
         }
         double cut = 1 / hits[max], doubling = 1 + Chance(st.DoublingChance);
-        var r = new RecipeRate { Seconds = st.Interval.Value / 1000.0, Xp = cut * st.Experience.XpToAdd.Value, Each = "hit" };
+        var r = new RecipeRate { Seconds = st.Interval.Value / 1000.0, Xp = cut * st.Experience.XpToAdd.Value, Done = cut, Each = "hit" };
         r.Made.Add(new Part(t.Recipe.Product.Item, null, cut * st.ProductQuantity.Value * doubling, 0));
         r.AddChances(st.OnHitItemChances.Values.Select(v => v.Value), doubling);
         r.AddChances(st.OnCutItemChances.Values.Select(v => v.Value), cut * doubling);
@@ -212,7 +215,7 @@ sealed class RecipeRate
         double hitsPerBreak = b >= 1 ? 1 : (1 - Math.Pow(1 - b, n)) / b;
         double brk = 1 / hitsPerBreak, doubling = 1 + Chance(st.DoublingChance), shatter = Chance(st.ShatterChance);
         double ore = (st.ProductQuantity.Value + Chance(st.AdditionalProductQuantityChance)) * doubling * (1 + 2 * shatter);
-        var r = new RecipeRate { Seconds = st.Interval.Value / 1000.0, Xp = brk * (1 + shatter) * st.Experience.XpToAdd.Value, Each = "hit" };
+        var r = new RecipeRate { Seconds = st.Interval.Value / 1000.0, Xp = brk * (1 + shatter) * st.Experience.XpToAdd.Value, Done = brk, Each = "hit" };
         r.Made.Add(new Part(m.Recipe.Product.Item, null, brk * ore, 0));
         if (m.Recipe.BarItem is { } bar) r.Made.Add(new Part(bar, null, brk * Chance(st.BarItemChance) * doubling, 0));
         r.AddChances(st.OnHitItemChances.Values.Select(v => v.Value), doubling);
@@ -288,7 +291,7 @@ sealed class RecipeRate
         double done = p / ExpectedActions(Math.Max(1, st.MaxStages.Value), Chance(st.SkipStageChance));
         double hp = (1 - p) * (1 - Chance(st.DamageAvoidanceChance)) * (1 + Math.Max(1, t.Recipe.Damage)) / 2.0;
         double fortune = 1 + st.Fortune.Value / 100, doubling = 1 + Chance(st.DoublingChance);
-        var r = new RecipeRate { Seconds = ms / 1000.0, Xp = done * st.Experience.XpToAdd.Value, Success = p, Each = "attempt", HpPerAction = hp };
+        var r = new RecipeRate { Seconds = ms / 1000.0, Xp = done * st.Experience.XpToAdd.Value, Success = p, Done = done, Each = "attempt", HpPerAction = hp };
         if (st.CurrencyReward.Value is { } gold)
             r.Made.Add(new Part(null, gold.Currency, p * Clamp01(st.CurrencyLootChance.Value) * (gold.MinQuantity + gold.MaxQuantity) / 2.0, 0));
         r.AddTable(t.Recipe.CommonDropTable, p * Clamp01(st.CommonLootChance.Value), fortune, doubling);
