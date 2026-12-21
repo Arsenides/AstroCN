@@ -435,13 +435,13 @@ sealed class RecipeRate
 
     /// <summary>
     /// What a catch uses: <paramref name="trap"/> on each of its <paramref name="tries"/> unless preserved (one in the
-    /// bank to start), and <paramref name="bait"/> on each try.
+    /// bank to start), and <paramref name="bait"/> on each try, a supply as Fishing's bait is: the hunt runs without it.
     /// </summary>
     internal static List<Part> HuntUses(Item? trap, Item? bait, double tries, double preserve)
     {
         var used = new List<Part>();
         if (trap != null) used.Add(new Part(trap, null, tries * (1 - Clamp01(preserve)), 1));
-        if (bait != null) used.Add(new Part(bait, null, tries, 0));
+        if (bait != null) used.Add(new Part(bait, null, tries, 0, Supply: true));
         return used;
     }
 

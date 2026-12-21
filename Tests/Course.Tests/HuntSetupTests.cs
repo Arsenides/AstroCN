@@ -1,3 +1,4 @@
+using System.Linq;
 using System.Runtime.CompilerServices;
 using Astrolabe.UI;
 using GamesByMalcs.Melvor2.Data.Items;
@@ -8,7 +9,8 @@ namespace Astrolabe.Course.Tests
     /// <summary>
     /// Tests how a hunt is rated for a plan: with the setup its step will use (<see cref="Hunting.Used"/>), from the
     /// way it is set up now (<see cref="Hunting.Current"/>), and with what a catch uses up
-    /// (<see cref="RecipeRate.HuntUses"/>). The traps are the game's items, made empty, as only which one counts.
+    /// (<see cref="RecipeRate.HuntUses"/>), of which a plan asks for the trap but not the bait
+    /// (<see cref="LiveRates.Inputs"/>). The traps and bait are the game's items, made empty, as only which one counts.
     /// </summary>
     public sealed class HuntSetupTests
     {
@@ -58,6 +60,21 @@ namespace Astrolabe.Course.Tests
             var trapless = new Hunting.Setup(null, true, 0.65, 1);
 
             Assert.Same(trapless, Hunting.Used(pickTraps: false, best: () => throw new System.Exception("not asked"), current: trapless));
+        }
+
+        [Fact]
+        public void A_plan_asks_for_the_trap_but_not_the_bait()
+        {
+            // A hunt runs without bait, which only helps it, as Fishing's bait does. Planning it in would gather it.
+            Item snare = NewItem(), bait = NewItem();
+
+            var uses = RecipeRate.HuntUses(snare, bait, tries: 2, preserve: 0.25);
+
+            var planned = LiveRates.Inputs(uses).ToList();
+            Assert.Single(planned);
+            Assert.Same(snare, planned[0].Item);
+            Assert.Equal(2 * 0.75, planned[0].PerAction, 6);
+            Assert.Equal(1, planned[0].ToStart);
         }
 
         [Fact]
