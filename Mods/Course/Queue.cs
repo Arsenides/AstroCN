@@ -1353,7 +1353,7 @@ sealed class Queue
     /// <summary>Hours for <paramref name="left"/> more times done at <paramref name="rate"/>: its seconds are for one
     /// action (a hit, an attempt), and only its <see cref="PlanData.Rate.Done"/> share of one counts. Null without a
     /// rate to go by.</summary>
-    internal static double? TimesHours(PlanData.Rate? rate, long left) =>
+    internal static double? TimesHours(PlanData.Rate? rate, double left) =>
         rate is { Sec: > 0, Done: > 0 } ? left * rate.Sec / rate.Done / 3600 : null;
 
     void Hook(Game game)
