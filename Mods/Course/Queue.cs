@@ -1332,8 +1332,9 @@ sealed class Queue
     /// Whether one of the game's "action performed" reports from a <paramref name="component"/> is a time done for a
     /// Times goal: a success only. Not a sub-step (hunting's tracking, one agility obstacle, cleared or not) or a hit on
     /// a rock that breaks nothing. A swing at a tree, one strike of a smithed item, a hunting trap (caught or not) or a
-    /// steal (one stage of a heist) is not one either: trees, artisan recipes, hunting and thieving count on their own
-    /// events, when the tree falls, the item is made, the animal is trapped or the target's last stage is done.
+    /// steal (one stage of a heist) is not one either: trees, artisan recipes, hunting, thieving and agility count on
+    /// their own events, when the tree falls, the item is made, the animal is trapped, the target's last stage is done
+    /// or the course (or arena) is finished.
     /// </summary>
     internal static bool CountsAsDone(Type component, ActionPerformedEventArgs e)
     {
@@ -1387,7 +1388,11 @@ sealed class Queue
                         thv.ThievingActionComplete += (_, _) => Counted(id);
                         thv.Died += (_, e) => Died(e.LostItem);
                     }
-                    else if (comp is GamesByMalcs.Melvor2.Entities.Agility.AgilityActionComponent agl) agl.Died += (_, e) => Died(e.LostItem);
+                    else if (comp is GamesByMalcs.Melvor2.Entities.Agility.AgilityActionComponent agl)
+                    {
+                        agl.CourseCompleted += (_, _) => Counted(id);
+                        agl.Died += (_, e) => Died(e.LostItem);
+                    }
                 }
             // Combat does not report "action performed"; a kill is its action.
             var combat = game.Entities.GetAllObjects().OfType<GamesByMalcs.Melvor2.Entities.Combat.CombatEntity>().FirstOrDefault();
