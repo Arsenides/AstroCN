@@ -37,7 +37,7 @@ static class LiveRates
     public static int Count { get; private set; }
 
     /// <summary>The skills this covers, for the planner's note.</summary>
-    public const string Skills = "Smithing, Crafting, Fletching, Runecrafting, Beastcrafting, Cooking, Herblore, Firemaking, Woodcutting, Mining, Fishing, Thieving, Agility, Hunting and Astrology";
+    public const string Skills = "锻造、制造、弓匠、符文锻造、猎物加工、烹饪、草药学、生火、伐木、采矿、钓鱼、扒窃、灵巧、狩猎与占星";
 
     /// <summary>Puts your live rates over <paramref name="data"/>. Cheap to call often: it runs at most once a minute per
     /// data set, and straight away for newly loaded data. Main thread only (it reads game objects).</summary>
@@ -81,7 +81,7 @@ static class LiveRates
             }
             Count = n;
         }
-        catch (Exception ex) { Count = 0; log("Live rates: " + ex.Message); }
+        catch (Exception ex) { Count = 0; log("实时速率：" + ex.Message); }
     }
 
     // Herblore: RecipeRate counts one bottle, while the plan's Sec is a whole batch of bottles, so there only the

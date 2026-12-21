@@ -42,7 +42,7 @@ sealed class Toasts
         {
             var card = new PanelContainer { Theme = Kit.Theme, ThemeTypeVariation = "Card", MouseFilter = Control.MouseFilterEnum.Stop };
             card.MouseDefaultCursorShape = Control.CursorShape.PointingHand;
-            card.TooltipText = "Click to dismiss";
+            card.TooltipText = "点击关闭";
             Color c = a.Kind is Kind.LevelUp or Kind.MasteryRank or Kind.Pet or Kind.NewItem or Kind.Away ? Kit.Good : Kit.Gold;
             var label = Kit.Label(a.Text, c, 15);
             label.MouseFilter = Control.MouseFilterEnum.Ignore;
@@ -105,35 +105,35 @@ sealed class BeaconWindow
     readonly Label _discordOff;
     readonly Button[] _nav = new Button[4];
     readonly VBoxContainer[] _pages = new VBoxContainer[4];
-    static readonly string[] s_pages = { "Alerts", "Sound", "Discord", "Recent" };
+    static readonly string[] s_pages = { "提醒", "声音", "Discord", "最近" };
     int _page;
 
     /// <summary>Alerts in groups, so the list reads in parts.</summary>
     static readonly (string Name, Kind[] Kinds)[] s_groups =
     {
-        ("Skills and drops", new[] { Kind.LevelUp, Kind.MasteryRank, Kind.Pet, Kind.NewItem, Kind.RareDrop, Kind.Away }),
-        ("Combat and food", new[] { Kind.LowFood, Kind.NoFood }),
-        ("Bank and shop", new[] { Kind.BankFull, Kind.ShopBought, Kind.ShopUnlocked }),
-        ("Your character and the other mods", new[] { Kind.Idle, Kind.Farming, Kind.Queue }),
+        ("技能与掉落", new[] { Kind.LevelUp, Kind.MasteryRank, Kind.Pet, Kind.NewItem, Kind.RareDrop, Kind.Away }),
+        ("战斗与食物", new[] { Kind.LowFood, Kind.NoFood }),
+        ("仓库与商店", new[] { Kind.BankFull, Kind.ShopBought, Kind.ShopUnlocked }),
+        ("角色与其他模组", new[] { Kind.Idle, Kind.Farming, Kind.Queue }),
     };
 
     /// <summary>Short names for the rows; the long ones (Watcher.Names) are the tooltips and the test notes.</summary>
     static readonly Dictionary<Kind, string> s_short = new()
     {
-        [Kind.LevelUp] = "A skill levels up",
-        [Kind.MasteryRank] = "A Mastery Guild ranks up",
-        [Kind.Pet] = "You find a pet",
-        [Kind.NewItem] = "A new item enters your bank",
-        [Kind.RareDrop] = "A rare drop comes in",
-        [Kind.Away] = "Summary after time away",
-        [Kind.LowFood] = "Combat food is running low",
-        [Kind.NoFood] = "Combat food runs out",
-        [Kind.BankFull] = "The bank is nearly full",
-        [Kind.ShopBought] = "Hold buys by your shop rules",
-        [Kind.ShopUnlocked] = "A purchase with a rule unlocks",
-        [Kind.Idle] = "Nothing is running",
-        [Kind.Farming] = "Farming or ranching needs you",
-        [Kind.Queue] = "Course finishes, skips or pauses",
+        [Kind.LevelUp] = "技能升级",
+        [Kind.MasteryRank] = "精通等级提升",
+        [Kind.Pet] = "发现宠物",
+        [Kind.NewItem] = "新物品进入仓库",
+        [Kind.RareDrop] = "获得稀有掉落",
+        [Kind.Away] = "离线归来摘要",
+        [Kind.LowFood] = "战斗食物即将耗尽",
+        [Kind.NoFood] = "战斗食物耗尽",
+        [Kind.BankFull] = "仓库即将装满",
+        [Kind.ShopBought] = "货舱按商店规则购买",
+        [Kind.ShopUnlocked] = "有规则的商店购买已解锁",
+        [Kind.Idle] = "没有任何进行中的活动",
+        [Kind.Farming] = "农务或畜牧需要你",
+        [Kind.Queue] = "航线完成、跳过或暂停",
     };
 
     const int NameWidth = 330;
@@ -142,7 +142,7 @@ sealed class BeaconWindow
     {
         _w = w;
         _toasts = toasts;
-        _win = new KitWindow("Beacon", "tells you when something needs you", new Vector2(980, 0));
+        _win = new KitWindow("Beacon", "在需要你时提醒你", new Vector2(980, 0));
         _win.SetPage("section0");   // each tab has its own size
         _win.SetHelp(Help.Text);
 
@@ -171,7 +171,7 @@ sealed class BeaconWindow
 
         // ---- alerts: where each one shows ----
         VBoxContainer alerts = _pages[0];
-        _discordOff = Kit.Label("Discord is off until you add a webhook (Discord section).", Kit.Gold, 12);
+        _discordOff = Kit.Label("未添加 Webhook 前 Discord 处于关闭状态（见「Discord」页）。", Kit.Gold, 12);
         alerts.AddChild(_discordOff);
         Control? firstGrid = null, threshold = null;
         foreach (var (name, kinds) in s_groups)
@@ -181,8 +181,8 @@ sealed class BeaconWindow
             grid.AddThemeConstantOverride("h_separation", 14);
             if (firstGrid == null)
             {
-                foreach (var (h, tip) in new[] { ("", ""), ("On screen", "A note at the top of the screen"), ("Taskbar", "Flash the game's taskbar button while you're in another window"),
-                             ("Discord", "Post it to your Discord channel"), ("At", "When it fires"), ("", "") })
+                foreach (var (h, tip) in new[] { ("", ""), ("屏幕提示", "在屏幕顶部显示一条提示"), ("任务栏", "当你在其他窗口时，闪烁游戏的任务栏按钮"),
+                             ("Discord", "发布到你的 Discord 频道"), ("触发于", "何时触发"), ("", "") })
                 {
                     var l = Kit.Label(h, Kit.Dim, 12);
                     l.TooltipText = tip;
@@ -207,15 +207,15 @@ sealed class BeaconWindow
                 grid.AddChild(Cell(dc, 70));
                 Control at = k switch
                 {
-                    Kind.LowFood => Spin(w.Options.LowFood, 1, 10000, "left", v => w.Options.LowFood = v),
-                    Kind.BankFull => Spin(w.Options.BankSlots, 0, 100, "slots left", v => w.Options.BankSlots = v),
-                    Kind.Idle => Spin(w.Options.IdleSeconds, 10, 3600, "s", v => w.Options.IdleSeconds = v),
+                    Kind.LowFood => Spin(w.Options.LowFood, 1, 10000, "个剩余", v => w.Options.LowFood = v),
+                    Kind.BankFull => Spin(w.Options.BankSlots, 0, 100, "格剩余", v => w.Options.BankSlots = v),
+                    Kind.Idle => Spin(w.Options.IdleSeconds, 10, 3600, "秒", v => w.Options.IdleSeconds = v),
                     _ => new Control(),
                 };
                 at.CustomMinimumSize = new Vector2(140, at.CustomMinimumSize.Y);
                 if (k == Kind.LowFood) threshold = at;
                 grid.AddChild(at);
-                grid.AddChild(WithTip(Kit.Btn("Send a test", () => _w.Test(kind)), "Show, play, flash and post this alert as if it happened"));
+                grid.AddChild(WithTip(Kit.Btn("发送测试", () => _w.Test(kind)), "像真的发生一样显示、播放、闪烁并发布此提醒"));
             }
             alerts.AddChild(grid);
         }
@@ -226,11 +226,11 @@ sealed class BeaconWindow
         var volText = Kit.Label($"{w.Options.Volume * 100:0}%", null, 13);
         vol.ValueChanged += v => { _w.Options.Volume = v / 100; volText.Text = $"{v:0}%"; _w.SaveOptions(); };
         vol.DragEnded += _ => Preview(Kind.Pet);
-        var volRow = Kit.Row(Kit.Label("Beacon volume", null, 13), vol, volText);
-        sound.AddChild(Kit.WithHint(volRow, "Beacon's own, apart from the game's sound settings. Each alert's slider below is a share of it."));
-        sound.AddChild(Kit.WithHint(Kit.Check("Play alert sounds even while the game is muted in the background", w.Options.EvenWhenMuted, v => { _w.Options.EvenWhenMuted = v; _w.SaveOptions(); }),
-            "Only Beacon's sounds; the game stays muted."));
-        sound.AddChild(Kit.Label("Each alert", Kit.Parchment, 15, "Heading"));
+        var volRow = Kit.Row(Kit.Label("信标音量", null, 13), vol, volText);
+        sound.AddChild(Kit.WithHint(volRow, "信标自己的音量，独立于游戏的声音设置。下方每条提醒的滑块是它的占比。"));
+        sound.AddChild(Kit.WithHint(Kit.Check("游戏在后台静音时仍播放提醒音效", w.Options.EvenWhenMuted, v => { _w.Options.EvenWhenMuted = v; _w.SaveOptions(); }),
+            "只播放信标的声音；游戏仍保持静音。"));
+        sound.AddChild(Kit.Label("每条提醒", Kit.Parchment, 15, "Heading"));
         var sgrid = new GridContainer { Columns = 4 };
         sgrid.AddThemeConstantOverride("h_separation", 12);
         foreach (var (_, kinds) in s_groups)
@@ -251,23 +251,23 @@ sealed class BeaconWindow
                 };
                 _picks.Add((k, pick));
                 sgrid.AddChild(pick);
-                sgrid.AddChild(WithTip(Kit.Btn("Play", () => Preview(kind)), "Play this alert's sound at its volume"));
+                sgrid.AddChild(WithTip(Kit.Btn("播放", () => Preview(kind)), "以该提醒的音量播放它的音效"));
                 var rv = new HSlider { MinValue = 0, MaxValue = 100, Step = 5, Value = r.Volume * 100, CustomMinimumSize = new Vector2(120, 0), SizeFlagsVertical = Control.SizeFlags.ShrinkCenter };
-                rv.TooltipText = $"{r.Volume * 100:0}% of the Beacon volume";
-                rv.ValueChanged += v => { r.Volume = v / 100; rv.TooltipText = $"{v:0}% of the Beacon volume"; _w.SaveOptions(); };
+                rv.TooltipText = $"信标音量的 {r.Volume * 100:0}%";
+                rv.ValueChanged += v => { r.Volume = v / 100; rv.TooltipText = $"信标音量的 {v:0}%"; _w.SaveOptions(); };
                 rv.DragEnded += _ => Preview(kind);
                 sgrid.AddChild(rv);
             }
         sound.AddChild(sgrid);
-        var find = Kit.Btn("Find new sounds", () => { _toasts.Sounds.Rescan(); FillPicks(); });
-        sound.AddChild(Kit.WithHint(Kit.Row(find), "Add your own: put .ogg, .wav or .mp3 files in mods\\Beacon\\sounds, then press Find new sounds. Hover a sound in a list to hear it."));
+        var find = Kit.Btn("查找新音效", () => { _toasts.Sounds.Rescan(); FillPicks(); });
+        sound.AddChild(Kit.WithHint(Kit.Row(find), "添加自己的音效：把 .ogg、.wav 或 .mp3 文件放进 mods\\Beacon\\sounds，然后点「查找新音效」。在列表里悬停某个音效即可试听。"));
 
         // ---- discord ----
         VBoxContainer discord = _pages[2];
-        var hook = new LineEdit { Text = w.Options.Webhook, PlaceholderText = "Webhook URL (Server settings > Integrations > Webhooks > Copy URL)", SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, Secret = true };
+        var hook = new LineEdit { Text = w.Options.Webhook, PlaceholderText = "Webhook URL（服务器设置 > 整合 > Webhook > 复制 URL）", SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, Secret = true };
         hook.TextChanged += t => { _w.Options.Webhook = t.Trim(); _w.SaveOptions(); RefreshDiscord(); };
-        discord.AddChild(Kit.Row(hook, Kit.Btn("Send a test message", () => _w.Post("Test from Astrolabe Beacon"))));
-        discord.AddChild(Kit.Hint("Alerts with Discord ticked (Alerts section) are posted to that channel. The URL is kept on this computer only, in mods\\Beacon\\options.json.", 700));
+        discord.AddChild(Kit.Row(hook, Kit.Btn("发送测试消息", () => _w.Post("来自星盘信标的测试"))));
+        discord.AddChild(Kit.Hint("在「提醒」页勾选了 Discord 的提醒会发布到该频道。URL 仅保存在本机 mods\\Beacon\\options.json 中。", 700));
 
         // ---- recent ----
         VBoxContainer recent = _pages[3];
@@ -275,19 +275,19 @@ sealed class BeaconWindow
         _recent.SetColumnExpand(0, false);
         _recent.SetColumnCustomMinimumWidth(0, 90);
         Kit.FoldDays(_recent, _recentOpen);
-        recent.AddChild(Kit.Hint("What Beacon told you lately, newest first. Each day folds: click it.", 700));
+        recent.AddChild(Kit.Hint("信标最近告诉你的内容，最新的在前。每天可折叠：点击即可展开。", 700));
         recent.AddChild(_recent);
 
         _win.Opened += () => { FillPicks(); Refresh(); RefreshDiscord(); };
         _w.Raised += (_, _) => { if (_win.Visible) Refresh(); };
         _win.SetTour(
-            new TourStep("What Beacon does", "Beacon tells you when the game needs you: a level up, a pet, food running low, the bank filling up, your character standing idle, Course finishing its queue, a rare drop."),
-            new TourStep("Sections", "Four sections: [b]Alerts[/b] (which alerts and where they show), [b]Sound[/b], [b]Discord[/b] and [b]Recent[/b].", () => nav, () => ShowPage(0)),
-            new TourStep("Each alert", "Tick [b]On screen[/b] for a note at the top, [b]Taskbar[/b] to flash the game's button while you're in another window, [b]Discord[/b] to post it. Hover an alert's name for exactly when it fires.", () => firstGrid, () => ShowPage(0)),
-            new TourStep("Thresholds and tests", "[b]At[/b] sets when some alerts fire: how much food is left, how many bank slots, how long idle. [b]Send a test[/b] fires the alert so you can see and hear it.", () => threshold, () => ShowPage(0)),
-            new TourStep("Sounds", "Beacon's own volume, then each alert's sound and its share of the volume. Hover a sound in a list to hear it; [b]Play[/b] plays the one picked.", () => sgrid, () => ShowPage(1)),
-            new TourStep("Discord", "Paste a channel webhook URL to get alerts on your phone. It stays on this computer.", () => hook, () => ShowPage(2)),
-            new TourStep("Recent alerts", "What Beacon told you lately, by day.", () => _recent, () => ShowPage(3)));
+            new TourStep("信标的作用", "信标会在游戏需要你时提醒你：升级、发现宠物、食物快没了、仓库快满了、角色闲着什么都没做、航线跑完队列、获得稀有掉落。"),
+            new TourStep("分页", "左侧分四页：[b]提醒[/b]（有哪些提醒、各自在哪里显示）、[b]声音[/b]、[b]Discord[/b] 和 [b]最近[/b]。", () => nav, () => ShowPage(0)),
+            new TourStep("每条提醒", "勾选 [b]屏幕提示[/b] 会在顶部显示一条提示，勾选 [b]任务栏[/b] 会在你切到其他窗口时闪烁游戏按钮，勾选 [b]Discord[/b] 会发布出去。把鼠标悬停在提醒名称上可查看具体的触发条件。", () => firstGrid, () => ShowPage(0)),
+            new TourStep("阈值与测试", "[b]触发于[/b] 设置部分提醒何时触发：剩余多少食物、剩多少仓库空位、空闲多久。[b]发送测试[/b] 会立刻触发一次，让你看到并听到效果。", () => threshold, () => ShowPage(0)),
+            new TourStep("声音", "先是信标自己的音量，然后是每条提醒的音效及其音量占比。在列表里悬停音效即可试听；[b]播放[/b] 播放在下拉框中选中的那个。", () => sgrid, () => ShowPage(1)),
+            new TourStep("Discord", "粘贴频道 Webhook URL，就能在手机上收到提醒。它只保存在本机。", () => hook, () => ShowPage(2)),
+            new TourStep("最近提醒", "信标最近告诉你的内容，按天分组。", () => _recent, () => ShowPage(3)));
     }
 
     void ShowPage(int at)
@@ -333,7 +333,7 @@ sealed class BeaconWindow
         foreach (CheckBox c in _discordChecks)
         {
             c.Disabled = !on;
-            c.TooltipText = on ? "Post this alert to your Discord channel" : "Add a webhook in the Discord section first";
+            c.TooltipText = on ? "将此提醒发布到你的 Discord 频道" : "请先在「Discord」页添加 Webhook";
         }
     }
 
@@ -359,8 +359,8 @@ sealed class BeaconWindow
             string current = r.Chime ?? Toasts.DefaultChime(k, _toasts.Sounds);
             pick.Clear();
             void Add(string text, string id) { pick.AddItem(text); pick.SetItemMetadata(pick.ItemCount - 1, id); if (id == current) pick.Select(pick.ItemCount - 1); }
-            Add("No sound", Sounds.None);
-            if (k == Kind.LevelUp) Add("The skill's own level-up sound", Sounds.SkillOwn);
+            Add("无声音", Sounds.None);
+            if (k == Kind.LevelUp) Add("技能自带的升级音效", Sounds.SkillOwn);
             string group = "";
             foreach (Sounds.Choice c in all)
             {
@@ -377,7 +377,7 @@ sealed class BeaconWindow
         TreeItem root = _recent.CreateItem();
         foreach (var day in _w.Recent.GroupBy(a => a.Time.Date))
         {
-            TreeItem d = Kit.Day(_recent, root, day.Key, $"{day.Count()} alert{(day.Count() == 1 ? "" : "s")}", _recentOpen, col: 1);
+            TreeItem d = Kit.Day(_recent, root, day.Key, $"{day.Count()} 条提醒", _recentOpen, col: 1);
             foreach (Alert a in day)
             {
                 TreeItem t = _recent.CreateItem(d);
@@ -390,12 +390,12 @@ sealed class BeaconWindow
         if (_w.Recent.Count == 0)
         {
             TreeItem t = _recent.CreateItem(root);
-            t.SetText(1, "Nothing yet. Alerts show up here as they happen; Send a test (Alerts section) adds one.");
+            t.SetText(1, "暂无内容。提醒会在发生时显示在这里；在「提醒」页点「发送测试」可添加一条。");
             t.SetCustomColor(1, Kit.Dim);
         }
         Kit.FitRows(_recent, 120, 460);
     }
 
     public void Toggle() => _win.Toggle();
-    public void SetKeyLabel(string key) => _win.CloseText = key.Length > 0 ? $"Close ({key})" : "Close";
+    public void SetKeyLabel(string key) => _win.CloseText = key.Length > 0 ? $"关闭 ({key})" : "关闭";
 }

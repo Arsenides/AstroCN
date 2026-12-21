@@ -32,7 +32,7 @@ static class CombatSetup
     public sealed record Weapon(Item Item, EquipmentCapability Eq, WeaponCapability W, bool Usable, string Why)
     {
         public CombatStyle Style => W.Type.Stances[0].CombatStyle;
-        public string Stances => string.Join(", ", W.Type.Stances.Select(s => s.DisplayName.ToString()));
+        public string Stances => string.Join("、", W.Type.Stances.Select(s => s.DisplayName.ToString()));
     }
 
     public sealed record Pick(Weapon? Weapon, AttackStance Stance, double Dps, Item? Offhand = null);
@@ -105,10 +105,10 @@ static class CombatSetup
         {
             var vals = group.Select(s => (s.DisplayName.ToString(), enemies.Average(e => e.Stats.GetCombatStatTotal(s.EvasionStat)))).ToList();
             double low = vals.Min(v => v.Item2);
-            parts.Add(group.Key.DisplayName.ToString() + ": " + string.Join(", ", vals.Select(v => $"{v.Item1} {v.Item2:0}{(v.Item2 == low && vals.Count > 1 ? " (weakest)" : "")}")));
+            parts.Add(group.Key.DisplayName.ToString() + "：" + string.Join("，", vals.Select(v => $"{v.Item1} {v.Item2:0}{(v.Item2 == low && vals.Count > 1 ? "（最弱）" : "")}")));
         }
-        string who = enemies.Count == 1 ? enemies[0].DisplayName.ToString() : $"{enemies.Count} dungeon monsters (average)";
-        return $"{who}: defence by stance, lower is easier to hit\n" + string.Join("\n", parts);
+        string who = enemies.Count == 1 ? enemies[0].DisplayName.ToString() : $"{enemies.Count} 只地牢怪物（平均）";
+        return $"{who}：各姿态对应的防御，越低越容易命中\n" + string.Join("\n", parts);
     }
 
     /// <summary>One short line: each style's weakest stance against these monsters ("Crush 92 (Melee)").</summary>
@@ -119,10 +119,10 @@ static class CombatSetup
         foreach (var group in AllStances(game).GroupBy(s => s.CombatStyle))
         {
             var low = group.Select(s => (Name: s.DisplayName.ToString(), Def: enemies.Average(e => e.Stats.GetCombatStatTotal(s.EvasionStat)))).OrderBy(v => v.Def).First();
-            parts.Add($"{low.Name} {low.Def:0} ({group.Key.DisplayName})");
+            parts.Add($"{low.Name} {low.Def:0}（{group.Key.DisplayName}）");
         }
-        string who = enemies.Count == 1 ? enemies[0].DisplayName.ToString() : $"{enemies.Count} dungeon monsters, averaged";
-        return $"{who}. Weakest defence: {string.Join(", ", parts)}. Lower is easier to hit; hover for every stance.";
+        string who = enemies.Count == 1 ? enemies[0].DisplayName.ToString() : $"{enemies.Count} 只地牢怪物（平均）";
+        return $"{who}。防御最弱：{string.Join("，", parts)}。数值越低越容易命中；悬停可查看所有姿态。";
     }
 
     // ---- weapons ----
@@ -137,8 +137,8 @@ static class CombatSetup
         void Consider(Item item)
         {
             if (!item.Capabilities.TryGet<WeaponCapability>(out WeaponCapability w) || !item.Capabilities.TryGet<EquipmentCapability>(out EquipmentCapability e)) return;
-            string why = !e.Requirements.AreMet ? "level too low"
-                : w.RequiredAmmoType != null && !eq.IsAmmoEquipped(w.RequiredAmmoType) ? "needs ammo equipped"
+            string why = !e.Requirements.AreMet ? "等级不足"
+                : w.RequiredAmmoType != null && !eq.IsAmmoEquipped(w.RequiredAmmoType) ? "需要装备弹药"
                 : "";
             list.Add(new Weapon(item, e, w, why.Length == 0, why));
         }
@@ -151,7 +151,7 @@ static class CombatSetup
     /// <summary>The weapon a loadout holds (the current gear for the loadout being worn). Null: unarmed or unknown.</summary>
     public static WeaponCapability? LoadoutWeapon(Game game, string? loadoutId, out string name)
     {
-        name = "unarmed";
+        name = "徒手";
         CombatEntity? ce = Combat(game);
         if (ce == null) return null;
         EquipmentComponent eq = ce.Equipment;
@@ -286,7 +286,7 @@ static class CombatSetup
         Item? food = NextFood(game);
         if (ce == null || food == null) return "";
         ce.Food.SelectFood(food);
-        return ce.Food.SelectedFood?.Item == food ? $"now eating {food.DisplayName} ({Queue.BankCount(game, food.Id):N0} in the bank)" : "";
+        return ce.Food.SelectedFood?.Item == food ? $"现在吃 {food.DisplayName}（仓库中有 {Queue.BankCount(game, food.Id):N0}）" : "";
     }
 
     /// <summary>The weapon held needs arrows or bolts and none are on (they ran out), so it can't attack.</summary>
@@ -327,7 +327,7 @@ static class CombatSetup
         if (at == null) return "";
         int have = Queue.BankCount(game, pick.Id);
         ce.ItemEquipping.EquipItem(pick, Math.Max(1, have), at.Slot.Slot);
-        return eq.IsAmmoEquipped(type) ? $"put on {have:N0} {pick.DisplayName}" : "";
+        return eq.IsAmmoEquipped(type) ? $"已装上 {have:N0} 个 {pick.DisplayName}" : "";
     }
 
     // ---- applying at step start ----
@@ -341,7 +341,7 @@ static class CombatSetup
         {
             // Nothing to change but the slayer gauntlet: give back any swapped weapon or offhand, then check the task.
             var parts = new[] { RestoreWeapon(game, state), RestoreOffhand(game, state), Slayer(game, state, Enemies(game, s.Effective)) };
-            return string.Join(", ", parts.Where(x => x.Length > 0));
+            return string.Join("，", parts.Where(x => x.Length > 0));
         }
         EquipmentComponent eq = ce.Equipment;
         List<Enemy> enemies = Enemies(game, s.Effective);
@@ -352,7 +352,7 @@ static class CombatSetup
         {
             CombatStyle style = eq.CurrentWeapon.Weapon.Type.Stances[0].CombatStyle;
             best = BestWeapon(game, enemies, style);
-            if (best?.Weapon == null) said.Add($"no usable {style.DisplayName} weapon to pick from");
+            if (best?.Weapon == null) said.Add($"没有可选的可用{style.DisplayName}武器");
             else
             {
                 said.Add(Equip(game, state, best.Weapon));
@@ -362,8 +362,8 @@ static class CombatSetup
         else if (s.Weapon.Length > 0)
         {
             Weapon? w = Owned(game).FirstOrDefault(x => x.Item.Id == s.Weapon);
-            if (w == null) said.Add("that weapon is not in the bank");
-            else if (!w.Usable) said.Add($"{w.Item.DisplayName}: {w.Why}");
+            if (w == null) said.Add("该武器不在仓库中");
+            else if (!w.Usable) said.Add($"{w.Item.DisplayName}：{w.Why}");
             else
             {
                 said.Add(Equip(game, state, w));
@@ -381,14 +381,14 @@ static class CombatSetup
         else if (s.Stance.Length > 0)
         {
             stance = type.Stances.FirstOrDefault(x => x.Id == s.Stance);
-            if (stance == null) said.Add($"{eq.CurrentWeapon.Item.DisplayName} has no {Name(game, s.Stance)} stance");
+            if (stance == null) said.Add($"{eq.CurrentWeapon.Item.DisplayName} 没有「{Name(game, s.Stance)}」姿态");
         }
         if (stance != null && type.Stances.Contains(stance))
         {
             ce.Player.SetSelectedStance(type, stance);
-            said.Add($"{stance.DisplayName} stance");
+            said.Add($"{stance.DisplayName}姿态");
         }
-        return string.Join(", ", said.Where(x => x.Length > 0));
+        return string.Join("，", said.Where(x => x.Length > 0));
     }
 
     static string Name(Game game, string stanceId) => AllStances(game).FirstOrDefault(x => x.Id == stanceId)?.DisplayName.ToString() ?? stanceId;
@@ -397,7 +397,7 @@ static class CombatSetup
     {
         CombatEntity ce = Combat(game)!;
         EquipmentComponent eq = ce.Equipment;
-        if (eq.IsItemEquipped(w.Item)) return $"holding {w.Item.DisplayName}";
+        if (eq.IsItemEquipped(w.Item)) return $"已持有 {w.Item.DisplayName}";
         string loadout = Gear.CurrentId(game) ?? "";
         // Remember the loadout's own weapon and offhand: the game saves whatever is worn back into the loadout when it
         // swaps away, and a two-handed weapon pushes the offhand into the bank.
@@ -406,9 +406,9 @@ static class CombatSetup
         if (!state.OffhandRestore.ContainsKey(loadout))
             state.OffhandRestore[loadout] = CurrentOffhand(eq)?.Id ?? "";
         AvailableEquipmentSlot? at = eq.GetAvailableSlotsForItem(w.Item).FirstOrDefault();
-        if (at == null) return $"no slot for {w.Item.DisplayName}";
+        if (at == null) return $"没有栏位可装备 {w.Item.DisplayName}";
         ce.ItemEquipping.EquipItem(w.Item, 1, at.Slot.Slot);
-        return eq.IsItemEquipped(w.Item) ? $"holding {w.Item.DisplayName}" : $"could not equip {w.Item.DisplayName} (bank full?)";
+        return eq.IsItemEquipped(w.Item) ? $"已持有 {w.Item.DisplayName}" : $"无法装备 {w.Item.DisplayName}（仓库已满？）";
     }
 
     /// <summary>Puts an offhand on next to a one-handed weapon. <paramref name="replace"/>: swap out one already on.</summary>
@@ -422,7 +422,7 @@ static class CombatSetup
         string loadout = Gear.CurrentId(game) ?? "";
         if (!state.OffhandRestore.ContainsKey(loadout)) state.OffhandRestore[loadout] = CurrentOffhand(eq)?.Id ?? "";
         ce.ItemEquipping.EquipItem(offhand, 1, off);
-        return eq.IsItemEquipped(offhand) ? $"offhand {offhand.DisplayName}" : $"could not equip {offhand.DisplayName}";
+        return eq.IsItemEquipped(offhand) ? $"副手：{offhand.DisplayName}" : $"无法装备 {offhand.DisplayName}";
     }
 
     /// <summary>Gives the worn loadout its own weapon, offhand and gloves back if a step swapped them.</summary>
@@ -432,7 +432,7 @@ static class CombatSetup
         string offhand = RestoreOffhand(game, state);
         string slots = RestoreSlots(game, state);
         string light = LightOff(game, state);
-        return string.Join(", ", new[] { weapon, offhand, slots, light }.Where(x => x.Length > 0));
+        return string.Join("，", new[] { weapon, offhand, slots, light }.Where(x => x.Length > 0));
     }
 
     // ---- slayer gauntlet ----
@@ -476,7 +476,7 @@ static class CombatSetup
         string key = $"{Gear.CurrentId(game) ?? ""}|{at.Slot.Slot.Id}";
         if (!state.SlotRestore.ContainsKey(key)) state.SlotRestore[key] = at.Slot.Equipped?.Item.Id ?? "";
         ce.ItemEquipping.EquipItem(g, 1, at.Slot.Slot);
-        return eq.IsItemEquipped(g) ? $"slayer task: wearing {g.DisplayName}" : "";
+        return eq.IsItemEquipped(g) ? $"屠杀者任务：戴上 {g.DisplayName}" : "";
     }
 
     /// <summary>Puts back what a step took out of a slot (for the loadout being worn).</summary>
@@ -498,16 +498,16 @@ static class CombatSetup
                 if (ce.Equipment.TryGetActiveSlot(slot, out IActiveEquipmentSlot? a) && !a.IsEmpty && !a.IsOccupied)
                 {
                     ce.ItemEquipping.UnequipSlot(slot);
-                    said.Add($"{slot.DisplayName} back to empty");
+                    said.Add($"{slot.DisplayName}已恢复为空");
                 }
                 continue;
             }
             Item? own = Catalog.FindItem(game, id);
             if (own == null || ce.Equipment.IsItemEquipped(own) || Queue.BankCount(game, id) <= 0) continue;
             ce.ItemEquipping.EquipItem(own, 1, slot);
-            said.Add($"back to {own.DisplayName}");
+            said.Add($"已换回 {own.DisplayName}");
         }
-        return string.Join(", ", said);
+        return string.Join("，", said);
     }
 
     static string RestoreOffhand(Game game, QueueState state)
@@ -523,13 +523,13 @@ static class CombatSetup
         {
             if (on == null) return "";
             ce.ItemEquipping.UnequipSlot(off);
-            return "offhand back in the bank";
+            return "副手已放回仓库";
         }
         Item? own = Catalog.FindItem(game, id);
         if (own == null || on == own) return "";
-        if (Queue.BankCount(game, id) <= 0) return $"{own.DisplayName} is no longer in the bank";
+        if (Queue.BankCount(game, id) <= 0) return $"{own.DisplayName} 已不在仓库中";
         ce.ItemEquipping.EquipItem(own, 1, off);
-        return $"offhand back to {own.DisplayName}";
+        return $"副手已换回 {own.DisplayName}";
     }
 
     static string RestoreWeapon(Game game, QueueState state)
@@ -545,14 +545,14 @@ static class CombatSetup
             Item held = eq.CurrentWeapon.Item;
             foreach (IActiveEquipmentSlot slot in eq.GetSlotsForType(eq.DefaultWeapon.Equipment.Type))
                 if (slot.Equipped?.Item == held) { ce.ItemEquipping.UnequipSlot(slot.Slot); break; }
-            return "put the weapon back in the bank";
+            return "武器已放回仓库";
         }
         Item? own = Catalog.FindItem(game, id);
         if (own == null || eq.IsItemEquipped(own)) return "";
         AvailableEquipmentSlot? at = eq.GetAvailableSlotsForItem(own).FirstOrDefault();
-        if (at == null || Queue.BankCount(game, id) <= 0) return $"{own.DisplayName} is no longer in the bank";
+        if (at == null || Queue.BankCount(game, id) <= 0) return $"{own.DisplayName} 已不在仓库中";
         ce.ItemEquipping.EquipItem(own, 1, at.Slot.Slot);
-        return $"back to {own.DisplayName}";
+        return $"已换回 {own.DisplayName}";
     }
 
     // ---- light in dark areas ----
@@ -802,18 +802,18 @@ static class CombatSetup
         CombatEntity? ce = Combat(game);
         if (need <= 0 || ce == null) return "";
         int now = LightNow(game);
-        if (now >= need) return $"Dark area: needs {need} light, you have {now}.";
-        if (setting == NoLight) return $"Dark area: needs {need} light, you have {now}, and this step adds none: accuracy and evasion {Math.Min(20, need - now) * 5}% lower.";
+        if (now >= need) return $"黑暗区域：需要 {need} 点光照，你有 {now} 点。";
+        if (setting == NoLight) return $"黑暗区域：需要 {need} 点光照，你有 {now} 点，而此步骤不添加任何光照：命中和闪避降低 {Math.Min(20, need - now) * 5}%。";
         var picks = LightPicks(game, ce);
         var (ids, only) = LightSetting(setting);
         var taken = new HashSet<object>();
         var plan = Ticked(picks, ids, taken);
         if (!only) plan.AddRange(Choose(picks, need - now - plan.Sum(p => p.Gain), taken));
         double reach = now + plan.Sum(p => p.Gain);
-        string what = plan.Count > 0 ? " with " + string.Join(", ", plan.Select(p => p.Name)) : "";
+        string what = plan.Count > 0 ? "，使用 " + string.Join("、", plan.Select(p => p.Name)) : "";
         return reach >= need
-            ? $"Dark area: needs {need} light, you have {now}; the step reaches it{what}."
-            : $"Dark area: needs {need} light, and what you own reaches only {reach:0}{what}: accuracy and evasion {Math.Min(20, need - (int)reach) * 5}% lower. Lanterns, glowing food, light toolbelt items, Dawnsteel gear and the Radiance prayer give light.";
+            ? $"黑暗区域：需要 {need} 点光照，你有 {now} 点；该步骤可补足{what}。"
+            : $"黑暗区域：需要 {need} 点光照，而你拥有的最多只能达到 {reach:0}{what}：命中和闪避降低 {Math.Min(20, need - (int)reach) * 5}%。提灯、发光食物、光照类工具带物品、黎明钢装备和光辉祝祭都能提供光照。";
     }
 
     /// <summary>The light items you own, for the step form's choice: (name with its light, item id).</summary>
@@ -823,9 +823,9 @@ static class CombatSetup
         if (Combat(game) is not { } ce || Catalog.AnyAction(game) is not { } any) return list;
         foreach (Item i in any.Inventory.Stacks.Where(s => s.Quantity > 0).Select(s => s.Item).Distinct())
             if (LightOf(i) is > 0 and var v && !(i.Capabilities.TryGet<WeaponCapability>(out WeaponCapability? w) && w != null))
-                list.Add(($"{i.DisplayName} (+{v:0})", i.Id));
+                list.Add(($"{i.DisplayName}（+{v:0}）", i.Id));
         foreach (var (prayer, _) in ce.Prayer.ActivePrayers)
-            if (LightOf(prayer.Bonuses) is > 0 and var v) list.Add(($"{prayer.DisplayName} prayer (+{v:0})", "prayer:" + prayer.Id));
+            if (LightOf(prayer.Bonuses) is > 0 and var v) list.Add(($"{prayer.DisplayName} 祝祭（+{v:0}）", "prayer:" + prayer.Id));
         return list.OrderBy(x => x.Item1).ToList();
     }
 
@@ -861,7 +861,7 @@ static class CombatSetup
             {
                 if (!ce.Prayer.TogglePrayer(p.Prayer) || !ce.Prayer.IsPrayerSelected(p.Prayer)) continue;
                 state.LightPrayers.Add(p.Prayer.Id);
-                said.Add($"{p.Name} prayer");
+                said.Add($"{p.Name} 祝祭");
                 have += p.Gain;
                 continue;
             }
@@ -873,13 +873,13 @@ static class CombatSetup
                 int qty = Belts.Stacks(item) ? (int)Math.Min(int.MaxValue, count) : 1;
                 ce.ToolbeltEquipping.EquipItem(item, qty, p.Belt);
                 if (!ce.Toolbelt.IsItemEquipped(item)) continue;
-                said.Add($"{p.Name} in the toolbelt");
+                said.Add($"{p.Name}（工具带）");
             }
             else if (p.Key is "food")
             {
                 ce.Food.SelectFood(item);
                 if (ce.Food.SelectedFood?.Item != item) continue;
-                said.Add($"eating {p.Name}");
+                said.Add($"吃 {p.Name}");
             }
             else if (p.Slot != null)
             {
@@ -895,24 +895,24 @@ static class CombatSetup
                 bool stack = item.Capabilities.TryGet<EquipmentCapability>(out EquipmentCapability? e) && e != null && e.CanEquipQuantity;
                 ce.ItemEquipping.EquipItem(item, stack ? (int)Math.Min(int.MaxValue, count) : 1, p.Slot);
                 if (!ce.Equipment.IsItemEquipped(item)) continue;
-                said.Add(p.Replaces != null ? $"{p.Name} in place of {p.Replaces.DisplayName}" : $"wearing {p.Name}");
+                said.Add(p.Replaces != null ? $"{p.Name}（替换 {p.Replaces.DisplayName}）" : $"穿戴 {p.Name}");
             }
             have += p.Gain;
             // Running out soon: fewer than about 30 fights' worth.
             if (p.UsesPerFight > 0 && count / p.UsesPerFight < 30)
-                low.Add($"{p.Name} ({count:N0} left, about {count / p.UsesPerFight:0} fights)");
+                low.Add($"{p.Name}（还剩 {count:N0} 个，约 {count / p.UsesPerFight:0} 场战斗）");
         }
         int now = Math.Max(LightNow(game), (int)have);
-        string lit = said.Count > 0 ? $"for light: {string.Join(", ", said)} ({now} of {need})" : "";
+        string lit = said.Count > 0 ? $"光照：{string.Join("，", said)}（{now}/{need}）" : "";
         var warn = new List<string>();
         if (now < need)
         {
             int pct = Math.Min(20, need - now) * 5;
-            warn.Add($"needs {need} light and has {now}: accuracy and evasion {pct}% lower" + (pct >= 100 ? ", so it can't hit at all" : "")
-                + ". Get a lantern, glowing food or a light toolbelt item");
+            warn.Add($"需要 {need} 点光照，当前只有 {now} 点：命中和闪避降低 {pct}%" + (pct >= 100 ? "，完全无法命中" : "")
+                + "。请准备提灯、发光食物或光照类工具带物品");
         }
-        if (low.Count > 0) warn.Add($"light running low: {string.Join(", ", low)}");
-        if (warn.Count > 0) warning = string.Join("; ", warn) + ".";
+        if (low.Count > 0) warn.Add($"光照即将耗尽：{string.Join("，", low)}");
+        if (warn.Count > 0) warning = string.Join("；", warn) + "。";
         return lit;
     }
 
@@ -927,12 +927,12 @@ static class CombatSetup
                 if (state.LightPrayers.Contains(prayer.Id) && ce.Prayer.IsPrayerSelected(prayer))
                 {
                     ce.Prayer.TogglePrayer(prayer);
-                    said.Add($"{prayer.DisplayName} prayer off");
+                    said.Add($"{prayer.DisplayName} 祝祭关闭");
                 }
             state.LightPrayers.Clear();
         }
         if (Combat(game) is { } c2 && CurrentOffhand(c2.Equipment) is Item on && LightOf(on) > 0 && state.OffhandRestore.ContainsKey(Gear.CurrentId(game) ?? ""))
             said.Add(RestoreOffhand(game, state));
-        return string.Join(", ", said.Where(x => x.Length > 0));
+        return string.Join("，", said.Where(x => x.Length > 0));
     }
 }

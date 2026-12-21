@@ -92,8 +92,8 @@ public sealed class Vault
             bool updated = version.Length > 0 && was.Length > 0 && version != was;
             int n = 0;
             foreach (Guid id in SaveManager.StoredSaves.Keys.ToList())
-                if (TakeBackup(id, updated ? "update" : "launch", updated ? $"before game {version} (from {was})" : "", out _) == null) n++;
-            if (n > 0) { _log($"Backed up {n} save{(n == 1 ? "" : "s")} at launch" + (updated ? $", before game update {was} to {version}" : "")); Changed?.Invoke(); }
+                if (TakeBackup(id, updated ? "update" : "launch", updated ? $"游戏 {version} 更新前（来自 {was}）" : "", out _) == null) n++;
+            if (n > 0) { _log($"启动时已备份 {n} 个存档" + (updated ? $"，恰在游戏从 {was} 更新到 {version} 之前" : "")); Changed?.Invoke(); }
             if (version.Length > 0 && version != was) { Options.GameVersion = version; SaveOptions(); }
         }
 
@@ -121,7 +121,7 @@ public sealed class Vault
         if (KitGame.Current == null || GameAccess.IsComputingOffline || ActiveId() is not Guid id) return;
         if (DateTime.Now - _lastBefore < TimeSpan.FromMinutes(1)) return;
         string? why = TakeBackup(id, "before", what, out _);
-        if (why != null) { _log($"Could not back up before \"{what}\": {why}"); return; }
+        if (why != null) { _log($"在「{what}」之前备份失败：{why}"); return; }
         _lastBefore = DateTime.Now;
         Changed?.Invoke();
     }
@@ -195,9 +195,9 @@ public sealed class Vault
         {
             // Keep the unreadable index for a look, and write a good one.
             try { System.IO.File.Copy(index, index + ".bad", true); } catch { }
-            _log($"The backup list for {id.ToString()[..8]} could not be read; rebuilt it from the {l.Count} backup files.");
+            _log($"{id.ToString()[..8]} 的备份列表无法读取，已根据 {l.Count} 个备份文件重建。");
         }
-        else if (found > 0) _log($"Found {found} backup file{(found == 1 ? "" : "s")} for {id.ToString()[..8]} that the list was missing.");
+        else if (found > 0) _log($"找到 {found} 个属于 {id.ToString()[..8]} 但列表里缺失的备份文件。");
         if (broken || found > 0) SaveList(id);
         return l;
     }
@@ -247,7 +247,7 @@ public sealed class Vault
     public string? TakeBackup(Guid id, string kind, string note, out Backup? made)
     {
         made = null;
-        if (!SaveManager.StoredSaves.TryGetValue(id, out StoredSaves? saves) || !saves.HasSave) return "the game has no save for this character";
+        if (!SaveManager.StoredSaves.TryGetValue(id, out StoredSaves? saves) || !saves.HasSave) return "游戏里没有该角色的存档";
         string text;
         SaveHeader header;
         try
@@ -256,13 +256,13 @@ public sealed class Vault
             text = source.GetSaveStringForId(id);
             header = save.Header;
         }
-        catch (Exception e) { return "could not read the save: " + e.Message; }
-        if (string.IsNullOrEmpty(text)) return "the save is empty";
+        catch (Exception e) { return "无法读取存档：" + e.Message; }
+        if (string.IsNullOrEmpty(text)) return "存档为空";
         if (SaveManager.TryGetHeaderFromSaveString(text, out SaveHeader? fresh)) header = fresh;
 
         string hash = Convert.ToHexString(SHA1.HashData(Encoding.UTF8.GetBytes(text)))[..16];
         var list = Backups(id);
-        if (kind is "timer" or "launch" && list.Count > 0 && list[0].Hash == hash) return "unchanged since the last backup";
+        if (kind is "timer" or "launch" && list.Count > 0 && list[0].Hash == hash) return "与上一份备份相比没有变化";
 
         DateTime now = DateTime.Now;
         string file = now.ToString("yyyyMMdd-HHmmss") + ".txt";
@@ -273,7 +273,7 @@ public sealed class Vault
             if (System.IO.File.Exists(path)) { file = now.ToString("yyyyMMdd-HHmmss-fff") + ".txt"; path = Path.Combine(Dir(id), file); }
             System.IO.File.WriteAllText(path, text);
         }
-        catch (Exception e) { return "could not write the backup: " + e.Message; }
+        catch (Exception e) { return "无法写入备份：" + e.Message; }
 
         made = new Backup
         {
@@ -329,25 +329,25 @@ public sealed class Vault
     /// over it within seconds. The current save is backed up first, so a restore can be undone.</summary>
     public async Task<string> Restore(Guid id, Backup b)
     {
-        if (KitGame.Current != null) return "Return to the title screen first: the open character would save over it.";
+        if (KitGame.Current != null) return "请先返回主菜单：当前打开的角色会覆盖恢复结果。";
         string? text = Text(id, b);
-        if (text == null) return "The backup file is missing.";
-        if (!SaveManager.TryGetHeaderFromSaveString(text, out SaveHeader? h) || h.IsCorrupt) return "The backup can't be read as a save.";
-        if (h.UUID != id) return "That backup belongs to a different character.";
-        if (!SaveManager.StoredSaves.ContainsKey(id) && SaveManager.IsAtMaxSaves) return "The game already has the most characters it allows. Delete one first.";
+        if (text == null) return "备份文件不存在。";
+        if (!SaveManager.TryGetHeaderFromSaveString(text, out SaveHeader? h) || h.IsCorrupt) return "该备份无法作为存档读取。";
+        if (h.UUID != id) return "该备份属于另一个角色。";
+        if (!SaveManager.StoredSaves.ContainsKey(id) && SaveManager.IsAtMaxSaves) return "游戏的角色数量已达上限，请先删除一个角色。";
 
         if (SaveManager.StoredSaves.ContainsKey(id))
         {
-            string? why = TakeBackup(id, "restore", $"before restoring {b.Time:MMM d HH:mm}", out _);
-            if (why != null) return "Not restored: could not back up the current save first (" + why + ").";
+            string? why = TakeBackup(id, "restore", $"恢复 {Kit.ShortDate(b.Time)} 之前的存档", out _);
+            if (why != null) return "未恢复：无法先备份当前存档（" + why + "）。";
         }
         try
         {
             var errors = await SaveManager.WriteSaveStringToAllSourcesAsync(id, text, backup: true);
-            if (errors.Count > 0) return "The game reported: " + string.Join("; ", errors.Select(e => e.Message));
+            if (errors.Count > 0) return "游戏报告：" + string.Join("；", errors.Select(e => e.Message));
         }
-        catch (Exception e) { return "Restore failed: " + e.Message; }
-        _log($"Restored {b.Character} from {b.Time:yyyy-MM-dd HH:mm}");
+        catch (Exception e) { return "恢复失败：" + e.Message; }
+        _log($"已恢复 {b.Character}（备份于 {b.Time:yyyy-MM-dd HH:mm}）");
         // The character went back in time: Logbook ends its session so it doesn't count the difference.
         Messages.Publish("anchor.restored", (h.CharacterName, b.Time));
         Changed?.Invoke();
@@ -364,7 +364,7 @@ public sealed class Vault
             System.IO.File.WriteAllText(temp, JsonSerializer.Serialize(value, new JsonSerializerOptions { WriteIndented = true }));
             System.IO.File.Move(temp, file, overwrite: true);
         }
-        catch (Exception e) { _log("Could not save: " + e.Message); }
+        catch (Exception e) { _log("无法保存：" + e.Message); }
     }
 
     static T? Read<T>(string file) where T : class

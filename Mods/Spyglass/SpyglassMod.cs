@@ -44,7 +44,7 @@ public sealed class SpyglassMod : IMod
         // The game updated: items may have changed, so fetch fresh data instead of waiting a day.
         Messages.Subscribe("loader.gameupdated", _ => Lookup.Refresh(_folder, _log));
         ctx.Frame += () => { _window?.Tick(); PlanKey(); _rates?.Tick(); };
-        ctx.Log("Ready. F10 opens Spyglass, or looks up the item under the mouse; Shift+F10 plans it in Course.");
+        ctx.Log("已就绪。F10 打开望远镜，或在鼠标指向物品时查找它；Shift+F10 在航线中规划它。");
     }
 
     void SetTips(string mode)

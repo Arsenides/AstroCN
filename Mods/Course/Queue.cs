@@ -169,34 +169,34 @@ public sealed class Step
 
     public string GoalText() => Goal switch
     {
-        _ when IsSell => $"keep {Amount:N0}, sell the rest",
-        _ when IsOpen => Amount > 0 ? $"keep {Amount:N0}, open the rest" : "open them all",
-        _ when IsBury => $"until {Amount:N0} prayer points",
-        Goal.UntilStops when IsDungeon => "until the run is done",
-        Goal.UntilStops => "until it stops by itself",
-        Goal.Level => $"until {SkillName} level {Amount}",
-        Goal.BankCount => $"until {Amount:N0} {ItemName} in the bank",
-        Goal.MoreItems => $"until {Amount:N0} more {ItemName}",
-        Goal.Minutes => $"for {Queue.Minutes(Amount)}",
-        Goal.Times when IsSlayer => $"{Amount:N0} task{(Amount == 1 ? "" : "s")} done",
-        Goal.Times when IsDungeon => $"{Amount:N0} run{(Amount == 1 ? "" : "s")}",
-        Goal.Times => $"{Amount:N0} time{(Amount == 1 ? "" : "s")}",
-        Goal.Gold => $"until you have {Amount:N0} GP",
-        Goal.Technique => $"until {ItemName} reaches level {Amount}",
-        Goal.JournalLevel => $"until its journal level {Amount}",
-        Goal.Observed => $"until you observe {ItemName}" + (Opens != null ? $" (opens {Opens.Label})" : ""),
-        Goal.Knowledge => $"until {ItemName} has {Amount:N0} knowledge",
-        Goal.MinorNodes => $"until {ItemName} can unlock minor node {Amount}",
-        Goal.MasteryRank => $"until {ItemName}",
+        _ when IsSell => $"保留 {Amount:N0}，其余出售",
+        _ when IsOpen => Amount > 0 ? $"保留 {Amount:N0}，其余打开" : "全部打开",
+        _ when IsBury => $"直到 {Amount:N0} 祝祭点",
+        Goal.UntilStops when IsDungeon => "直到本轮结束",
+        Goal.UntilStops => "直到它自行停止",
+        Goal.Level => $"直到{SkillName}达到 {Amount} 级",
+        Goal.BankCount => $"直到仓库有 {Amount:N0} 个{ItemName}",
+        Goal.MoreItems => $"直到再获得 {Amount:N0} 个{ItemName}",
+        Goal.Minutes => $"持续 {Queue.Minutes(Amount)}",
+        Goal.Times when IsSlayer => $"完成 {Amount:N0} 个任务",
+        Goal.Times when IsDungeon => $"完成 {Amount:N0} 轮",
+        Goal.Times => $"完成 {Amount:N0} 次",
+        Goal.Gold => $"直到拥有 {Amount:N0} 金币",
+        Goal.Technique => $"直到{ItemName}达到 {Amount} 级",
+        Goal.JournalLevel => $"直到其日志达到 {Amount} 级",
+        Goal.Observed => $"直到观测到{ItemName}" + (Opens != null ? $"（解锁{Opens.Label}）" : ""),
+        Goal.Knowledge => $"直到{ItemName}的知识达到 {Amount:N0}",
+        Goal.MinorNodes => $"直到{ItemName}可解锁次级节点 {Amount}",
+        Goal.MasteryRank => $"直到{ItemName}",
         _ => "",
     };
 
     /// <summary>A Times goal in the goal list: what it counts for a dungeon, a monster, or anything else.</summary>
     public static string TimesGoalLabel(bool dungeon, bool combat) =>
-        dungeon ? "this many runs are done" : combat ? "this many kills are done" : "it is done";
+        dungeon ? "完成这么多次地牢" : combat ? "完成这么多次击杀" : "完成这么多次";
 
     /// <summary>The unit after a Times goal's amount: slayer tasks, dungeon runs, or times.</summary>
-    public static string TimesUnit(bool slayer, bool dungeon) => slayer ? "tasks" : dungeon ? "runs" : "times";
+    public static string TimesUnit(bool slayer, bool dungeon) => slayer ? "个任务" : dungeon ? "轮" : "次";
 
     public Step Copy() => new()
     {
@@ -382,7 +382,7 @@ sealed class Queue
     }
 
     public QueueState State { get; private set; } = new();
-    public string Status { get; private set; } = "Not running";
+    public string Status { get; private set; } = "未运行";
     public event Action? Changed;
     /// <summary>Something worth a sound: finished, a step skipped, the bank full.</summary>
     public event Action<string>? Alert;
@@ -414,20 +414,20 @@ sealed class Queue
     /// <summary>What History can highlight, how it spots each one, and whether it's on unless you change it.</summary>
     public static readonly (string Id, string Name, bool On)[] HistoryKinds =
     {
-        ("skipped", "Skipped steps", true),
-        ("paused", "The queue pausing (a full bank, say)", true),
-        ("failed", "Something that didn't work (can't, couldn't, gear not changed, no way to make)", true),
-        ("ranout", "Running out of food or a refill (Course makes more and carries on)", false),
-        ("finished", "The queue finishing", false),
+        ("skipped", "被跳过的步骤", true),
+        ("paused", "队列暂停（例如仓库已满）", true),
+        ("failed", "未成功的事情（无法执行、未能购买、装备未更换、无法制作等）", true),
+        ("ranout", "食物或补充耗尽（航线会补充后继续）", false),
+        ("finished", "队列完成", false),
     };
 
     /// <summary>Which kind of line this is, by its wording; null for ordinary lines.</summary>
     public static string? KindOf(string text) =>
-        text.StartsWith("Skipped") ? "skipped"
-        : text.StartsWith("Paused") || text.StartsWith("Queue paused") ? "paused"
-        : text.Contains("can't") || text.Contains("couldn't") || text.Contains("Could not") || text.Contains("not changed") || text.Contains("no way to make") ? "failed"
-        : text.Contains(": out of ") ? "ranout"
-        : text.StartsWith("Queue finished") || text.Contains("the queue finished") ? "finished"
+        text.StartsWith("已跳过") ? "skipped"
+        : text.StartsWith("已暂停") || text.StartsWith("队列已暂停") ? "paused"
+        : text.Contains("无法") || text.Contains("未能") || text.Contains("未更换") ? "failed"
+        : text.Contains("耗尽") ? "ranout"
+        : text.Contains("队列已完成") ? "finished"
         : null;
 
     static string SeenKey(HistoryEntry e) => $"{e.Time:yyyy-MM-dd HH:mm:ss}|{e.Text}";
@@ -540,7 +540,7 @@ sealed class Queue
         Starter.SelfBuys = State.SelfBuys;
         Mastery.Tune = State.MasteryTune;
         LoadHistory();
-        Status = State.Running ? "Resuming" : CanResume ? "Paused" : "Not running";
+        Status = State.Running ? "正在继续" : CanResume ? "已暂停" : "未运行";
         Notify();
     }
 
@@ -552,7 +552,7 @@ sealed class Queue
             // Kept beside it, since the next save writes over the file: the steps can still be read out by hand.
             string bad = file + ".bad";
             try { File.Copy(file, bad, true); } catch { }
-            _log($"Could not read {Path.GetFileName(file)}: {e.Message}. A copy is kept as {Path.GetFileName(bad)}.");
+            _log($"无法读取 {Path.GetFileName(file)}：{e.Message}。已另存一份为 {Path.GetFileName(bad)}。");
             return null;
         }
     }
@@ -564,7 +564,7 @@ sealed class Queue
             Directory.CreateDirectory(Path.GetDirectoryName(file)!);
             WriteFile(file, JsonSerializer.Serialize(state, s_json));
         }
-        catch (Exception e) { _log($"Could not save {Path.GetFileName(file)}: {e.Message}"); }
+        catch (Exception e) { _log($"无法保存 {Path.GetFileName(file)}：{e.Message}"); }
     }
 
     /// <summary>Writes to a temp file and swaps it in, so a crash mid-write leaves the old file whole.</summary>
@@ -644,14 +644,14 @@ sealed class Queue
         QueueState? q = ReadSaved(name);
         if (q == null || q.Steps.Count == 0) return;
         var copies = FreshGroups(q.Steps.Select(s => s.Copy()));
-        Change($"add \"{q.Name}\"", () => State.Steps.AddRange(copies));
+        Change($"添加「{q.Name}」", () => State.Steps.AddRange(copies));
     }
 
     /// <summary>Replaces the steps with these (a pasted share code); the queue is then unsaved.</summary>
     public void ReplaceSteps(IEnumerable<Step> steps)
     {
         var list = steps.Select(s => s.Copy()).ToList();
-        Change("replace the queue", () => { State.Steps = list; State.Name = ""; State.Running = false; });
+        Change("替换队列", () => { State.Steps = list; State.Name = ""; State.Running = false; });
     }
 
     // What a queue looks like for "changed since you saved it": steps (without their progress), loop and idle action.
@@ -681,7 +681,7 @@ sealed class Queue
     {
         QueueState? q = Read(SavedFile(name));
         if (q == null) return;
-        Snapshot($"load \"{q.Name}\"");
+        Snapshot($"载入「{q.Name}」");
         Edit(() =>
         {
             // Options and gear sets belong to the character, not the saved queue: every one of them is kept (a copy of
@@ -691,7 +691,7 @@ sealed class Queue
             n.Steps = q.Steps.Select(s => s.Copy()).ToList();
             n.Running = false; n.PausedUtc = null;
             State = n;
-            Status = $"Loaded \"{q.Name}\"";
+            Status = $"已载入「{q.Name}」";
         });
     }
 
@@ -750,7 +750,7 @@ sealed class Queue
             if (steps.Count == 0) State.Running = false;
             foreach (Step st in steps.Where(x => x.Begun && !x.Done)) { st.Waiting = true; st.RetryAt = 0; }
             Settle();
-            Note($"Undid: {what}");
+            Note($"已撤销：{what}");
         });
     }
 
@@ -762,18 +762,18 @@ sealed class Queue
         foreach (Step st in State.Steps)
         {
             if (st.Done || current.Contains(st)) continue;
-            if (st.Begun) { st.Waiting = true; st.RetryAt = 0; st.State = "paused: a step above runs first"; }
+            if (st.Begun) { st.Waiting = true; st.RetryAt = 0; st.State = "已暂停：上方有步骤先行运行"; }
             else st.State = "";
         }
     }
 
     // ---- editing ----
 
-    public void Add(Step s) => Change("add a step", () => State.Steps.Add(s));
+    public void Add(Step s) => Change("添加步骤", () => State.Steps.Add(s));
     public void AddRange(IEnumerable<Step> steps)
     {
         var list = FreshGroups(steps);
-        Change("add steps", () => State.Steps.AddRange(list));
+        Change("添加多个步骤", () => State.Steps.AddRange(list));
     }
 
     /// <summary>Steps coming in from a saved queue or a code get group ids of their own, so adding the same ones twice
@@ -791,14 +791,14 @@ sealed class Queue
     public void Insert(int at, IEnumerable<Step> steps)
     {
         var list = steps.ToList();
-        Change(list.Count == 1 ? "add a step" : $"add {list.Count} steps", () => State.Steps.InsertRange(Snap(State.Steps, Math.Clamp(at, 0, State.Steps.Count), up: false), list));
+        Change(list.Count == 1 ? "添加步骤" : $"添加 {list.Count} 个步骤", () => State.Steps.InsertRange(Snap(State.Steps, Math.Clamp(at, 0, State.Steps.Count), up: false), list));
     }
 
     /// <summary>Puts steps that join a group (they carry its id) inside it, right where they are wanted.</summary>
     public void InsertInGroup(int at, IEnumerable<Step> steps)
     {
         var list = steps.ToList();
-        Change(list.Count == 1 ? "add a step" : $"add {list.Count} steps", () => State.Steps.InsertRange(Math.Clamp(at, 0, State.Steps.Count), list));
+        Change(list.Count == 1 ? "添加步骤" : $"添加 {list.Count} 个步骤", () => State.Steps.InsertRange(Math.Clamp(at, 0, State.Steps.Count), list));
     }
 
     /// <summary>Where a step can go: never between two steps of one group (it goes after the group, or before it).</summary>
@@ -825,7 +825,7 @@ sealed class Queue
         group.Length == 0 ? new() : Enumerable.Range(0, State.Steps.Count).Where(i => State.Steps[i].Group == group).ToList();
 
     /// <summary>Takes steps out of their groups: they move and run on their own again.</summary>
-    public void Ungroup(IReadOnlyCollection<int> rows) => Change("ungroup steps", () =>
+    public void Ungroup(IReadOnlyCollection<int> rows) => Change("取消分组", () =>
     {
         foreach (string g in rows.Where(i => i >= 0 && i < State.Steps.Count).Select(i => State.Steps[i].Group).Where(g => g.Length > 0).Distinct().ToList())
             foreach (Step st in State.Steps.Where(x => x.Group == g)) { st.Group = ""; st.GroupName = ""; }
@@ -841,7 +841,7 @@ sealed class Queue
         var picked = rows.Where(i => i >= 0 && i < State.Steps.Count).Distinct().OrderBy(i => i).ToList();
         var result = new List<int>();
         if (picked.Count < 2) return result;
-        Change($"group {picked.Count} steps", () =>
+        Change($"将 {picked.Count} 个步骤成组", () =>
         {
             var steps = picked.Select(i => State.Steps[i]).ToList();
             foreach (int i in Enumerable.Reverse(picked)) State.Steps.RemoveAt(i);
@@ -854,14 +854,14 @@ sealed class Queue
     }
 
     /// <summary>What a group is called until you name it: what its last step reaches.</summary>
-    public static string DefaultGroupName(IReadOnlyList<Step> steps) => steps.Count == 0 ? "" : $"{Label(steps[^1])}, {steps[^1].GoalText()}";
+    public static string DefaultGroupName(IReadOnlyList<Step> steps) => steps.Count == 0 ? "" : $"{Label(steps[^1])}，{steps[^1].GoalText()}";
 
     /// <summary>Gives a group a new name.</summary>
     public void RenameGroup(string group, string name)
     {
         name = name.Trim();
         if (group.Length == 0 || name.Length == 0 || State.Steps.Where(x => x.Group == group).All(x => x.GroupName == name)) return;
-        Change("rename a group", () => { foreach (Step st in State.Steps.Where(x => x.Group == group)) st.GroupName = name; });
+        Change("重命名分组", () => { foreach (Step st in State.Steps.Where(x => x.Group == group)) st.GroupName = name; });
     }
 
     /// <summary>
@@ -875,8 +875,8 @@ sealed class Queue
         if (group.Length > 0 && !State.Steps.Any(x => x.Group == group)) return row;
         if (s.Group == group && (to == row || to == row + 1)) return row;
         string name = group.Length == 0 ? "" : State.Steps.First(x => x.Group == group).GroupName;
-        string what = group.Length == 0 ? (s.Group.Length > 0 ? "take a step out of its group" : "move a step")
-            : s.Group == group ? "move a step in its group" : "put a step in a group";
+        string what = group.Length == 0 ? (s.Group.Length > 0 ? "将步骤移出分组" : "移动步骤")
+            : s.Group == group ? "在分组内移动步骤" : "将步骤放入分组";
         int result = row;
         Change(what, () =>
         {
@@ -908,7 +908,7 @@ sealed class Queue
         int at = Math.Clamp(to, rows[0], rows[^1] + 1);
         if (at == row || at == row + 1) return row;
         int result = at > row ? at - 1 : at;
-        Change("move a step in its group", () =>
+        Change("在分组内移动步骤", () =>
         {
             Step s = State.Steps[row];
             State.Steps.RemoveAt(row);
@@ -925,7 +925,7 @@ sealed class Queue
     {
         int result = row;
         if (row < 0 || row >= State.Steps.Count || State.Steps[row].Group.Length == 0) return result;
-        Change("take a step out of its group", () =>
+        Change("将步骤移出分组", () =>
         {
             Step s = State.Steps[row];
             string g = s.Group;
@@ -953,14 +953,14 @@ sealed class Queue
         return list;
     }
 
-    public void Remove(int i) => Change("remove a step", () =>
+    public void Remove(int i) => Change("移除步骤", () =>
     {
         if (i < 0 || i >= State.Steps.Count) return;
         State.Steps.RemoveAt(i);
         if (State.Steps.Count == 0) State.Running = false;
     });
 
-    public void Move(int i, int by) => Change("move a step", () =>
+    public void Move(int i, int by) => Change("移动步骤", () =>
     {
         int j = i + by;
         if (i < 0 || j < 0 || i >= State.Steps.Count || j >= State.Steps.Count) return;
@@ -968,7 +968,7 @@ sealed class Queue
     });
 
     /// <summary>Several steps at once, by index.</summary>
-    public void RemoveMany(IReadOnlyCollection<int> rows) => Change(rows.Count == 1 ? "remove a step" : $"remove {rows.Count} steps", () =>
+    public void RemoveMany(IReadOnlyCollection<int> rows) => Change(rows.Count == 1 ? "移除步骤" : $"移除 {rows.Count} 个步骤", () =>
     {
         foreach (int i in rows.Where(i => i >= 0 && i < State.Steps.Count).OrderByDescending(i => i)) State.Steps.RemoveAt(i);
         if (State.Steps.Count == 0) State.Running = false;
@@ -980,7 +980,7 @@ sealed class Queue
         var picked = WithGroups(rows);
         var result = new List<int>();
         if (picked.Count == 0) return result;
-        Change(picked.Count == 1 ? "duplicate a step" : $"duplicate {picked.Count} steps", () =>
+        Change(picked.Count == 1 ? "复制步骤" : $"复制 {picked.Count} 个步骤", () =>
         {
             int at = picked[^1] + 1;
             var copies = picked.Select(i => State.Steps[i].Copy()).ToList();
@@ -996,7 +996,7 @@ sealed class Queue
         return result;
     }
 
-    public void RemoveDone() => Change("remove finished steps", () => State.Steps.RemoveAll(x => x.Done && !x.PassedOver));
+    public void RemoveDone() => Change("移除已完成步骤", () => State.Steps.RemoveAll(x => x.Done && !x.PassedOver));
 
     /// <summary>Moves the steps (kept in their order) so the first lands at <paramref name="to"/> in the list without them.
     /// Returns where they ended up.</summary>
@@ -1005,7 +1005,7 @@ sealed class Queue
         var picked = WithGroups(rows);
         var result = new List<int>();
         if (picked.Count == 0) return result;
-        Change(picked.Count == 1 ? "move a step" : $"move {picked.Count} steps", () =>
+        Change(picked.Count == 1 ? "移动步骤" : $"移动 {picked.Count} 个步骤", () =>
         {
             var steps = picked.Select(i => State.Steps[i]).ToList();
             foreach (int i in Enumerable.Reverse(picked)) State.Steps.RemoveAt(i);
@@ -1027,7 +1027,7 @@ sealed class Queue
         return MoveManyTo(picked, to, up: by < 0);
     }
 
-    public void MoveTo(int from, int to) => Change("move a step", () =>
+    public void MoveTo(int from, int to) => Change("移动步骤", () =>
     {
         if (from < 0 || from >= State.Steps.Count) return;
         Step s = State.Steps[from];
@@ -1035,7 +1035,7 @@ sealed class Queue
         State.Steps.Insert(Math.Clamp(to, 0, State.Steps.Count), s);
     });
 
-    public void Replace(int i, Step s) => Change("edit a step", () =>
+    public void Replace(int i, Step s) => Change("编辑步骤", () =>
     {
         if (i < 0 || i >= State.Steps.Count) return;
         KeepProgress(State.Steps[i], s);
@@ -1073,7 +1073,7 @@ sealed class Queue
     public void FoodChanged() => _buffAt = 0;
 
 
-    public void Clear() => Change("remove all steps", () => { State.Steps.Clear(); State.Running = false; State.Name = ""; Status = "Not running"; });
+    public void Clear() => Change("移除全部步骤", () => { State.Steps.Clear(); State.Running = false; State.Name = ""; Status = "未运行"; });
     public void SetLoop(bool on) => Edit(() => State.Loop = on);
     public void SetIdle(ActionRef? a) => Edit(() => State.Idle = a);
 
@@ -1094,11 +1094,11 @@ sealed class Queue
         }
         State.Running = true;
         State.PausedUtc = null;
-        Status = "Starting";
-        Note(from > 0 ? $"Queue started from step {from + 1}" : "Queue started");
+        Status = "正在启动";
+        Note(from > 0 ? $"队列已从第 {from + 1} 步开始" : "队列已开始");
     });
 
-    public void Pause() => Edit(() => { PauseNow("Paused"); Note("Queue paused"); _pausedByFight = PauseFight(true); });
+    public void Pause() => Edit(() => { PauseNow("已暂停"); Note("队列已暂停"); _pausedByFight = PauseFight(true); });
 
     // ---- the fight's own pause, kept in step with the queue's ----
 
@@ -1134,7 +1134,7 @@ sealed class Queue
         if (_ownFightPause || GameAccess.IsComputingOffline || _game is not Game game) return;
         if (paused && State.Running && OnCombatStep(game))
         {
-            Edit(() => { PauseNow("Paused with the fight"); Note("Queue paused: the fight was paused"); });
+            Edit(() => { PauseNow("随战斗暂停"); Note("队列已暂停：战斗已暂停"); });
             _pausedByFight = true;
         }
         else if (!paused && _pausedByFight)
@@ -1162,7 +1162,7 @@ sealed class Queue
             s.Waiting = false;
             if (!s.Begun || s.Done) continue;
             if (s.Goal == Goal.MoreItems && _game != null) s.Held ??= BankCount(_game, s.Item) - s.StartCount;
-            if (s == cur) s.State = "paused";
+            if (s == cur) s.State = "已暂停";
         }
     }
 
@@ -1181,12 +1181,12 @@ sealed class Queue
             s.StartedUtc += away;
             s.Waiting = true;
             s.RetryAt = 0;
-            if (s.State == "paused") s.State = "";
+            if (s.State == "已暂停") s.State = "";
         }
         State.PausedUtc = null;
         State.Running = true;
-        Status = "Resuming";
-        Note("Queue resumed");
+        Status = "正在继续";
+        Note("队列已继续");
         _pausedByFight = false;
         PauseFight(false);
         Settle();
@@ -1248,15 +1248,15 @@ sealed class Queue
         planner.ResolveIds(lines);
         List<Step> steps = planner.ToSteps(lines);
         if (steps.Count == 0) return 0;
-        Change("plan what a step needs", () =>
+        Change("规划步骤所需材料", () =>
         {
             int i = State.Steps.IndexOf(s);
             if (i < 0) return;
-            if (s.Group.Length == 0) AsGroup(steps.Append(s), $"{Label(s)}, {s.GoalText()}");
+            if (s.Group.Length == 0) AsGroup(steps.Append(s), $"{Label(s)}，{s.GoalText()}");
             else foreach (Step n in steps) { n.Group = s.Group; n.GroupName = s.GroupName; }
             State.Steps.InsertRange(i, steps);
         });
-        Note($"{Label(s)}: planned what it needs first ({string.Join(", ", shortfall.Select(x => $"{x.Need - x.Have:N0} {x.Name}"))}), {steps.Count} step{(steps.Count == 1 ? "" : "s")}");
+        Note($"{Label(s)}：已先规划所需材料（{string.Join("、", shortfall.Select(x => $"{x.Name} {x.Need - x.Have:N0} 个"))}），共 {steps.Count} 个步骤");
         return steps.Count;
     }
 
@@ -1265,7 +1265,7 @@ sealed class Queue
 
     /// <summary>"45 min", "12 h", "12 h 5 min".</summary>
     public static string Minutes(int minutes) =>
-        minutes < 60 ? $"{minutes} min" : minutes % 60 == 0 ? $"{minutes / 60} h" : $"{minutes / 60} h {minutes % 60} min";
+        minutes < 60 ? $"{minutes} 分钟" : minutes % 60 == 0 ? $"{minutes / 60} 小时" : $"{minutes / 60} 小时 {minutes % 60} 分钟";
 
     public static int BankCount(Game game, string itemId)
     {
@@ -1311,7 +1311,7 @@ sealed class Queue
             Step? s = State.Steps.FirstOrDefault(x => !x.Done);
             if (s is not { Begun: true }) return;
             s.Deaths++;
-            s.LastLoss = lost?.Item is { } li ? $", lost {lost.Quantity:N0} {li.DisplayName.GetPluralText(lost.Quantity)}" : "";
+            s.LastLoss = lost?.Item is { } li ? $"，损失 {lost.Quantity:N0} {li.DisplayName.GetPluralText(lost.Quantity)}" : "";
             _countDirty = true;
         }
     }
@@ -1376,7 +1376,7 @@ sealed class Queue
             if (tasks != null)
                 tasks.TaskCompleted += (_, _) => Counted(Slayer.DoneKey);
         }
-        catch (Exception ex) { _log("Times goal unavailable: " + ex.Message); }
+        catch (Exception ex) { _log("「次数」目标不可用：" + ex.Message); }
     }
 
     static int Count(Game game, Step s) =>
@@ -1413,11 +1413,11 @@ sealed class Queue
     public string Progress(Game? game, Step s)
     {
         if (game == null || s.IsSell) return "";
-        if (s.IsOpen) return $"{BankCount(game, s.Item):N0} in the bank";
-        if (s.IsBury) return $"{PrayerCare.Points(game):N0} prayer points";
+        if (s.IsOpen) return $"仓库中有 {BankCount(game, s.Item):N0} 个";
+        if (s.IsBury) return $"{PrayerCare.Points(game):N0} 祝祭点";
         switch (s.Goal)
         {
-            case Goal.Level: return $"level {Level(game, s.Skill)} / {s.Amount}";
+            case Goal.Level: return $"等级 {Level(game, s.Skill)} / {s.Amount}";
             case Goal.BankCount:
                 {
                     int n = BankCount(game, s.Item);
@@ -1431,26 +1431,26 @@ sealed class Queue
             case Goal.Knowledge:
                 {
                     double k = Knowledge(game, s);
-                    return $"{k:N0} / {s.Amount:N0} knowledge{Eta(s, (int)k - s.StartCount, (int)Math.Ceiling(s.Amount - k))}";
+                    return $"{k:N0} / {s.Amount:N0} 知识{Eta(s, (int)k - s.StartCount, (int)Math.Ceiling(s.Amount - k))}";
                 }
             case Goal.MinorNodes:
                 {
                     var c = Constellation(game, s);
                     if (c == null) return "";
                     double k = c.Knowledge, need = NodeKnowledge(c.Constellation, s.Amount);
-                    if (need < 0) return $"it has {c.Constellation.MinorNodeUnlockKnowledge.Count} minor nodes";
-                    return $"{Math.Min(c.AvailableMinorNodeCount, s.Amount)} / {s.Amount} open, {k:N0} / {need:N0} knowledge{Eta(s, (int)k - s.StartCount, (int)Math.Ceiling(need - k))}";
+                    if (need < 0) return $"它有 {c.Constellation.MinorNodeUnlockKnowledge.Count} 个次级节点";
+                    return $"{Math.Min(c.AvailableMinorNodeCount, s.Amount)} / {s.Amount} 已解锁，{k:N0} / {need:N0} 知识{Eta(s, (int)k - s.StartCount, (int)Math.Ceiling(need - k))}";
                 }
             case Goal.Technique:
-                return $"level {Finesse.Technique(game, s.Item)?.Experience.Level ?? 0} / {s.Amount}";
+                return $"等级 {Finesse.Technique(game, s.Item)?.Experience.Level ?? 0} / {s.Amount}";
             case Goal.JournalLevel:
-                return $"journal level {JournalLevel(game, s)} / {s.Amount}";
+                return $"日志等级 {JournalLevel(game, s)} / {s.Amount}";
             case Goal.Observed:
-                return Observed(game, s) ? "observed" : "watching for it (random)";
+                return Observed(game, s) ? "已观测到" : "正在观察（随机）";
             case Goal.Gold:
                 {
                     long gp = ShopSource.Gp(game);
-                    return $"{gp:N0} / {s.Amount:N0} GP";
+                    return $"{gp:N0} / {s.Amount:N0} 金币";
                 }
             case Goal.Times:
                 {
@@ -1461,7 +1461,7 @@ sealed class Queue
             case Goal.Minutes:
                 if (!s.Begun) return Minutes(s.Amount);
                 double left = s.Amount - Elapsed(s).TotalMinutes;
-                return left > 0 ? $"{Minutes((int)Math.Ceiling(left))} left" : "done";
+                return left > 0 ? $"还剩 {Minutes((int)Math.Ceiling(left))}" : "已完成";
             default: return "";
         }
     }
@@ -1473,8 +1473,8 @@ sealed class Queue
         double minutes = Elapsed(s).TotalMinutes;
         if (minutes < 1) return "";
         double eta = left / (gained / minutes);
-        return eta < 1 ? "  ~1 min left" : eta < 120 ? $"  ~{Math.Ceiling(eta)} min left"
-            : eta < 48 * 60 ? $"  ~{eta / 60:0.#} h left" : $"  ~{eta / 1440:0.#} days left";
+        return eta < 1 ? "  约还剩 1 分钟" : eta < 120 ? $"  约还剩 {Math.Ceiling(eta)} 分钟"
+            : eta < 48 * 60 ? $"  约还剩 {eta / 60:0.#} 小时" : $"  约还剩 {eta / 1440:0.#} 天";
     }
 
     /// <summary>
@@ -1656,14 +1656,14 @@ sealed class Queue
         }
         string did = Finesse.Feed(game, cur, _buff, State.FinesseFloor, State.FoodRules);
         // During time away every heal would be its own history line; count them and say it once when the game is back.
-        if (_offline && System.Text.RegularExpressions.Regex.Match(did, @"^ate (\d+) (.+?) \(") is { Success: true } m)
+        if (_offline && System.Text.RegularExpressions.Regex.Match(did, @"^吃了 (\d+) 个(.+?)（") is { Success: true } m)
         {
             _offlineAte.TryGetValue(m.Groups[2].Value, out int n);
             _offlineAte[m.Groups[2].Value] = n + int.Parse(m.Groups[1].Value);
             return;
         }
-        if (did.Length > 0 && did != _foodNote) Note($"{cur.Label}: {did}");
-        _foodNote = did.StartsWith("ate") ? "" : did;   // repeat "ate" notes, not "no healing food" ones
+        if (did.Length > 0 && did != _foodNote) Note($"{cur.Label}：{did}");
+        _foodNote = did.StartsWith("吃了") ? "" : did;   // repeat "ate" notes, not "no healing food" ones
     }
 
     /// <summary>
@@ -1710,7 +1710,7 @@ sealed class Queue
                 _offline = true;
                 _virtualUtc = _virtualBase.AddSeconds(_simSeconds);
                 try { Feed(game, _lastNow + _simSeconds); }
-                catch (Exception e) { _log("Food while the game was closed: " + e.Message); _nextOfflineFeed = double.MaxValue; }
+                catch (Exception e) { _log("游戏关闭期间处理食物：" + e.Message); _nextOfflineFeed = double.MaxValue; }
                 finally { _offline = false; }
             }
         }
@@ -1721,7 +1721,7 @@ sealed class Queue
             _offline = true;
             _virtualUtc = _virtualBase.AddSeconds(_simSeconds);
             try { RunQueue(game, _lastNow + _simSeconds); }
-            catch (Exception e) { _log("While the game was closed: " + e.Message); _nextOfflineRun = double.MaxValue; }
+            catch (Exception e) { _log("游戏关闭期间：" + e.Message); _nextOfflineRun = double.MaxValue; }
             finally { _offline = false; }
         }
     }
@@ -1743,7 +1743,7 @@ sealed class Queue
             {
                 if (r.ActiveBonuses is not { IsActivated: false } waiting || waiting.ChargesLeft <= 0) continue;
                 waiting.Activate();
-                Note($"{Label(s)}: turned on the {waiting.Event.DisplayName.Singular} rare event in {e.DisplayName.Text} ({waiting.ChargesLeft:N0} min left)");
+                Note($"{Label(s)}：已开启{e.DisplayName.Text}的{waiting.Event.DisplayName.Singular}稀有事件（还剩 {waiting.ChargesLeft:N0} 分钟）");
             }
         }
     }
@@ -1758,10 +1758,10 @@ sealed class Queue
             _nextCheck = _nextSlayer = _nextFeed = _buffAt = _nextFightFeed = 0;
             foreach (Step x in State.Steps) { x.RetryAt = x.BestCheckAt = x.BeltCheckAt = x.LastRestart = 0; x.FailedUntil.Clear(); }
             int moved = State.Steps.Count(x => x.Done) - _offlineSteps;
-            if (moved > 0) Note($"While the game was closed, the queue finished {moved} step{(moved == 1 ? "" : "s")}.");
+            if (moved > 0) Note($"游戏关闭期间，队列已完成 {moved} 个步骤。");
             if (_offlineAte.Count > 0)
             {
-                Note("While the game was closed, healed with " + string.Join(", ", _offlineAte.Select(kv => $"{kv.Value:N0} {kv.Key}")) + " to keep the buff food for its bonus.");
+                Note("游戏关闭期间，为保留加成食物，改用以下食物治疗：" + string.Join("、", _offlineAte.Select(kv => $"{kv.Key} {kv.Value:N0} 个")) + "。");
                 _offlineAte.Clear();
             }
             foreach (string a in _pendingAlerts)
@@ -1804,7 +1804,7 @@ sealed class Queue
         {
             _nextSlayer = now + 5;
             long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
-            try { string did = Slayer.ApplyRules(game, State); if (did.Length > 0) Note("Slayer: " + did); } catch { }
+            try { string did = Slayer.ApplyRules(game, State); if (did.Length > 0) Note("屠杀者：" + did); } catch { }
             Took("slayer rules", t0);
         }
 
@@ -1813,7 +1813,7 @@ sealed class Queue
         {
             _nextFeed = now + 0.5;
             long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
-            try { Feed(game, now); } catch (Exception e) { Log("Food: " + e.Message); }
+            try { Feed(game, now); } catch (Exception e) { Log("食物：" + e.Message); }
             Took("thieving/agility food", t0);
         }
 
@@ -1829,10 +1829,10 @@ sealed class Queue
                 if (ate.Length > 0)
                 {
                     Step? fighting = State.Running ? CurrentSteps().FirstOrDefault(x => !x.Done && Gear.IsCombat(game, x.Effective.Entity)) : null;
-                    Note($"{(fighting != null ? Label(fighting) : "Combat")}: {ate}");
+                    Note($"{(fighting != null ? Label(fighting) : "战斗")}：{ate}");
                 }
             }
-            catch (Exception e) { Log("Fight food: " + e.Message); }
+            catch (Exception e) { Log("战斗食物：" + e.Message); }
             Took("fight food", t0);
         }
 
@@ -1850,8 +1850,8 @@ sealed class Queue
             if (!_bankFullNoted)
             {
                 _bankFullNoted = true;
-                PauseNow("Paused: the bank is full");
-                Raise("Paused: the bank is full. Make room (or add a Sell step) and press Resume.");
+                PauseNow("已暂停：仓库已满");
+                Raise("已暂停：仓库已满。请腾出空位（或添加一个出售步骤），然后按「继续」。");
                 Save();
                 Notify();
             }
@@ -1877,20 +1877,20 @@ sealed class Queue
             t0 = System.Diagnostics.Stopwatch.GetTimestamp();
             string worn = Mastery.WearTasks(game, null, State.KeepUpgrades ? Note : null);
             Took("Mastery equip tasks", t0);
-            if (worn.Length > 0) { Note("Mastery Guild: " + worn); changed = true; }
+            if (worn.Length > 0) { Note("精通等级：" + worn); changed = true; }
         }
         // Traps, trapless and bait the queue changed go back once no step is hunting.
         if (State.HuntRestore.Count > 0 && !CurrentSteps().Any(x => !x.Done && Hunting.Animal(game, x.Effective) != null))
         {
             string huntBack = Hunting.Restore(game, State);
-            if (huntBack.Length > 0) Note("Put back " + huntBack);
+            if (huntBack.Length > 0) Note("已恢复 " + huntBack);
             changed = true;
         }
         // The priority fish and bait a Mastery step picked go back once no Mastery step is fishing.
         if (State.FishRestore.Count > 0 && !CurrentSteps().Any(x => !x.Done && x.IsMastery && x.Resolved != null && Mastery.FishSpot(game, x.Resolved) != null))
         {
             string back = Mastery.RestoreFishing(game, State);
-            if (back.Length > 0) Note("Put back " + back);
+            if (back.Length > 0) Note("已恢复 " + back);
             changed = true;
         }
         if (State.RemovesFinished && !State.Loop && State.Steps.RemoveAll(x => x.Finished) > 0) changed = true;
@@ -1907,7 +1907,7 @@ sealed class Queue
         if (after.Count > 0 && after.All(s => s.Waiting) && State.Idle != null && !Starter.IsRunning(game, State.Idle))
             { WearIdle(game); Starter.Start(game, State.Idle); }
 
-        Status = string.Join("  +  ", after.Select(s => $"{Label(s)}: {(s.State.Length > 0 ? s.State : "starting")}"));
+        Status = string.Join("  +  ", after.Select(s => $"{Label(s)}：{(s.State.Length > 0 ? s.State : "启动中")}"));
         t0 = System.Diagnostics.Stopwatch.GetTimestamp();
         if (changed) { Save(); Notify(); }
         // A Times goal's count changes without anything else changing: save it now and then, so closing the game keeps it.
@@ -1921,22 +1921,22 @@ sealed class Queue
         Mastery.Pick? was = s.MasteryTask, next = Mastery.On(game, s.Action.Entity, top);
         if (next != null && (next.Task.IsComplete || next.Task == was?.Task)) next = null;
         s.MasteryTask = next;
-        string done = was != null && was.Task.IsComplete ? $"finished {Mastery.Describe(was.Task)} (+{was.Points} point{(was.Points == 1 ? "" : "s")}); " : "";
-        if (next != null) Note($"{s.Action.Label}: {done}next, {Mastery.Describe(next.Task)}");
-        else if (done.Length > 0) Note($"{s.Action.Label}: {done.TrimEnd(' ', ';')}");
+        string done = was != null && was.Task.IsComplete ? $"已完成{Mastery.Describe(was.Task)}（+{was.Points} 分）；" : "";
+        if (next != null) Note($"{s.Action.Label}：{done}下一个，{Mastery.Describe(next.Task)}");
+        else if (done.Length > 0) Note($"{s.Action.Label}：{done.TrimEnd(' ', '；')}");
     }
 
     /// <summary>"Woodcutting: Mahogany Tree", or for a train-a-skill step "Train Woodcutting (Mahogany Tree)".</summary>
     public static string Label(Step s) =>
-        (s.IsBest || s.IsSlayer ? s.Resolved != null ? $"{s.Action.Label} ({Short(s.Resolved.Label)})" : s.Action.Label : s.Action.Label)
-        + (!s.IsBest ? "" : s.Funding == Funding.None ? ", nothing from the bank" : s.Funding == Funding.Self ? ", self-funded" : "");
+        (s.IsBest || s.IsSlayer ? s.Resolved != null ? $"{s.Action.Label}（{Short(s.Resolved.Label)}）" : s.Action.Label : s.Action.Label)
+        + (!s.IsBest ? "" : s.Funding == Funding.None ? "，不使用仓库物品" : s.Funding == Funding.Self ? "，自行采集材料" : "");
 
     // "Agility: Jump 3 (best path) (Simple Path)" -> "Jump 3: Simple Path"
     static string Short(string label)
     {
-        string t = label[(label.IndexOf(':') + 1)..].Replace(" (best path)", "").Trim();
-        int p = t.LastIndexOf(" (", StringComparison.Ordinal);
-        return p > 0 && t.EndsWith(')') ? t[..p] + ": " + t[(p + 2)..^1] : t;
+        string t = label[(label.IndexOf('：') + 1)..].Replace("（最佳路径）", "").Trim();
+        int p = t.LastIndexOf("（", StringComparison.Ordinal);
+        return p > 0 && t.EndsWith('）') ? t[..p] + "：" + t[(p + 1)..^1] : t;
     }
 
     void WearIdle(Game game)
@@ -1961,7 +1961,7 @@ sealed class Queue
             if (State.HuntTune && Hunting.Animal(game, r) is { } hAnimal)
             {
                 var (hDid, hProblem) = Hunting.Prepare(game, State, hAnimal, s.IsMastery && Mastery.NeedsBait(s.MasteryTask ?? Mastery.On(game, s.Action.Entity, r)));
-                if (hDid.Length > 0) Note($"{Label(s)}: {hDid}");
+                if (hDid.Length > 0) Note($"{Label(s)}：{hDid}");
                 if (hProblem.Length > 0) return hProblem;
             }
             string started = Starter.Start(game, r);
@@ -1972,29 +1972,29 @@ sealed class Queue
         if (s.IsSell)
         {
             string sold = Starter.Sell(game, s.Item, s.Amount);
-            if (sold.Length == 0) return Done(s, $"Sold {s.ItemName} down to {s.Amount:N0}", "done");
-            return Skip(s, $"Sell {s.ItemName}: {sold}");
+            if (sold.Length == 0) return Done(s, $"已将{s.ItemName}出售至保留 {s.Amount:N0} 个", "已完成");
+            return Skip(s, $"出售 {s.ItemName}：{sold}");
         }
 
         if (s.IsBury)
         {
             long had = PrayerCare.Points(game);
-            if (had >= s.Amount) return Done(s, $"{s.Action.Label}: {had:N0} prayer points already", "done");
+            if (had >= s.Amount) return Done(s, $"{s.Action.Label}：已有 {had:N0} 祝祭点", "done");
             string buried = PrayerCare.Bury(game, s.Amount - had, PrayerCare.Needed(game, CurrentSteps()), out _,
                 s.Item == PrayerCare.AnyBones ? "" : s.Item);
-            if (buried.Length > 0) Note($"{Label(s)}: {buried}");
+            if (buried.Length > 0) Note($"{Label(s)}：{buried}");
             long have = PrayerCare.Points(game);
-            if (have >= s.Amount) return Done(s, $"{s.Action.Label}: {have:N0} prayer points", "done");
-            return Skip(s, $"{Label(s)}: not enough bones in the bank, {have:N0} of {s.Amount:N0} prayer points");
+            if (have >= s.Amount) return Done(s, $"{s.Action.Label}：{have:N0} 祝祭点", "done");
+            return Skip(s, $"{Label(s)}：仓库中的骨头不足，只有 {have:N0}/{s.Amount:N0} 祝祭点");
         }
 
         if (s.IsOpen)
         {
             if (now < s.RetryAt) return false;
             string why = Starter.Open(game, s.Item, s.Amount, out int opened);
-            if (why.Length == 0) return Done(s, opened > 0 ? $"Opened {opened:N0} {s.ItemName}" : $"{s.Action.Label}: nothing to open", "done");
+            if (why.Length == 0) return Done(s, opened > 0 ? $"已打开 {opened:N0} 个{s.ItemName}" : $"{s.Action.Label}：没有可打开的物品", "已完成");
             s.RetryAt = now + 10;
-            string state = "waiting: " + why;
+            string state = "等待中：" + why;
             if (s.State == state) return false;
             s.State = state;
             s.Waiting = true;
@@ -2005,10 +2005,10 @@ sealed class Queue
         {
             if (now < s.RetryAt) return false;
             string why = ShopSource.Buy(game, s);
-            if (why.Length == 0) return Done(s, $"{s.Action.Label}: {s.Amount:N0} {s.ItemName} in the bank", "done");
+            if (why.Length == 0) return Done(s, $"{s.Action.Label}：仓库中已有 {s.Amount:N0} 个{s.ItemName}", "已完成");
             if (ShopSource.Locked(game, s.Action.Target) && MakeInstead(game, s, why)) return true;
             s.RetryAt = now + 10;
-            string state = "waiting: " + why;
+            string state = "等待中：" + why;
             if (s.State == state) return false;
             s.State = state;
             s.Waiting = true;
@@ -2016,7 +2016,7 @@ sealed class Queue
         }
 
         if (!s.Begun && s.Goal is Goal.Level or Goal.BankCount or Goal.Gold or Goal.Technique or Goal.JournalLevel or Goal.Observed or Goal.Knowledge or Goal.MinorNodes or Goal.MasteryRank && Reached(game, s))
-            return Done(s, $"{s.Action.Label}: goal already met", "already met");
+            return Done(s, $"{s.Action.Label}：目标已达成", "目标已达成");
 
         bool switched = false;
         // Slayer tasks: every few seconds apply the reroll/extend rules and fight the top task (a finished task moves on).
@@ -2024,11 +2024,11 @@ sealed class Queue
         {
             s.BestCheckAt = now + 3;
             string did = Slayer.ApplyRules(game, State);
-            if (did.Length > 0) Note("Slayer: " + did);
+            if (did.Length > 0) Note("屠杀者：" + did);
             ActionRef? top = Slayer.Pick(game, State, s.FailedUntil, now);
             if (top != null && (s.Resolved == null || s.Resolved.Target != top.Target || s.Resolved.Area != top.Area))
             {
-                if (s.Resolved != null) Note($"Slayer tasks: next, {top.Label}");
+                if (s.Resolved != null) Note($"屠杀者任务：下一个，{top.Label}");
                 s.Resolved = top;
                 switched = true;
                 if (s.Begun) { s.Waiting = true; s.RetryAt = 0; }
@@ -2038,7 +2038,7 @@ sealed class Queue
                 if (s.Resolved != null) Starter.Component(game, s.Resolved)?.TryStop(true);
                 s.Resolved = null;
                 s.Waiting = true;
-                s.State = "waiting: no slayer task you can fight (locked areas or monsters you skip)";
+                s.State = "等待中：没有可打的屠杀者任务（区域未解锁或怪物已被你跳过）";
             }
         }
 
@@ -2054,7 +2054,7 @@ sealed class Queue
             if (top != null && (s.Resolved == null || s.Resolved.Target != top.Target || s.Resolved.Area != top.Area))
             {
                 if (s.IsMastery) NoteMastery(game, s, top);
-                else if (s.Resolved != null) Note($"{s.Action.Label}: switching to {top.Label}");
+                else if (s.Resolved != null) Note($"{s.Action.Label}：切换到 {top.Label}");
                 s.Resolved = top;
                 switched = true;
                 if (s.Begun) { s.Waiting = true; s.RetryAt = 0; }
@@ -2069,24 +2069,24 @@ sealed class Queue
             if (s.IsMastery && State.HuntTune && s.Resolved != null && Hunting.Animal(game, s.Resolved) is { } mAnimal)
             {
                 var (mDid, _) = Hunting.Prepare(game, State, mAnimal, Mastery.NeedsBait(s.MasteryTask ?? Mastery.On(game, s.Action.Entity, s.Resolved)));
-                if (mDid.Length > 0) { Note($"{s.Action.Label}: {mDid}"); switched = true; }
+                if (mDid.Length > 0) { Note($"{s.Action.Label}：{mDid}"); switched = true; }
             }
             // Fishing for a task: the priority fish and bait that help it.
             if (s.IsMastery && State.MasteryTune && s.Resolved != null)
             {
                 string tuned = Mastery.TuneFishing(game, State, s.Resolved, s.MasteryTask ?? Mastery.On(game, s.Action.Entity, s.Resolved));
-                if (tuned.Length > 0) { Note($"{s.Action.Label}: {tuned}"); switched = true; }
+                if (tuned.Length > 0) { Note($"{s.Action.Label}：{tuned}"); switched = true; }
             }
             if (top == null && s.Resolved == null)
             {
                 s.Waiting = true;
-                s.State = PlanData.Loaded == null && (s.IsGold || s.Funding != Funding.Bank) ? "waiting for the planner data (" + PlanData.State + ")"
-                    : s.Funding == Funding.None ? "waiting: everything here uses something from the bank"
-                    : s.Funding == Funding.Self ? "waiting: nothing here can be gathered for at your levels"
-                    : s.IsMastery ? "waiting: no Mastery Guild task left that Course can work on (the rest are yours to do)"
-                    : s.IsGold ? "waiting: nothing makes GP with what you have"
-                    : Opener.IsShut(game, s.Action) ? "waiting: nothing to train yet"
-                    : "waiting: nothing to train with what's in the bank (Materials: gather the ingredients itself would get them)";
+                s.State = PlanData.Loaded == null && (s.IsGold || s.Funding != Funding.Bank) ? "等待中：规划器数据尚未就绪（" + PlanData.State + "）"
+                    : s.Funding == Funding.None ? "等待中：这里的一切都要用到仓库里的东西"
+                    : s.Funding == Funding.Self ? "等待中：以你当前等级没有可采集的内容"
+                    : s.IsMastery ? "等待中：没有航线可处理的精通等级任务了（其余需你亲自完成）"
+                    : s.IsGold ? "等待中：凭你现有的东西没有能赚金币的方式"
+                    : Opener.IsShut(game, s.Action) ? "等待中：暂无可训练的内容"
+                    : "等待中：凭仓库现有材料没有可训练的内容（材料设为「自行采集材料」即可获取）";
             }
             // Most GP: turn what it made into GP.
             if (s.IsGold && s.SellOutput && s.Resolved != null)
@@ -2116,34 +2116,34 @@ sealed class Queue
                     return switched;
                 }
                 s.FoodWait = false;
-                Note($"{Label(s)}: there's healing food again; back to it");
+                Note($"{Label(s)}：又有治疗食物了；回到该步骤");
             }
             // Combat loadout first, so the fight starts with the right gear. Only one combat step runs at a time.
             if (State.AutoGear && Gear.Wanted(game, State, s) is string gear)
             {
                 string? before = Gear.CurrentId(game);
                 string gerr = Gear.Swap(game, gear);
-                if (gerr.Length > 0) Note($"{Label(s)}: gear not changed, {gerr}");
-                else if (before != gear) Note($"{Label(s)}: wearing {Gear.Name(game, gear)}");
+                if (gerr.Length > 0) Note($"{Label(s)}：装备未更换，{gerr}");
+                else if (before != gear) Note($"{Label(s)}：已穿戴 {Gear.Name(game, gear)}");
             }
             if (State.AutoGear && Gear.IsCombat(game, s.Action.Entity))
             {
                 string setup = CombatSetup.Apply(game, State, s);
-                if (setup.Length > 0) Note($"{Label(s)}: {setup}");
+                if (setup.Length > 0) Note($"{Label(s)}：{setup}");
                 string fed = ApplyFood(game, s);
-                if (fed.Length > 0) Note($"{Label(s)}: {fed}");
+                if (fed.Length > 0) Note($"{Label(s)}：{fed}");
                 // Prayers before light, so light prayers fill the slots left free.
                 _prayersDropped = null;
                 _prayerCheckAt = 0;
                 string prayed = ApplyPrayers(game, s);
-                if (prayed.Length > 0) Note($"{Label(s)}: {prayed}");
+                if (prayed.Length > 0) Note($"{Label(s)}：{prayed}");
                 // Dark areas: light from what you own, and a warning when it falls short.
                 string lit = CombatSetup.BringLight(game, State, s, out string? dark);
-                if (lit.Length > 0) Note($"{Label(s)}: {lit}");
+                if (lit.Length > 0) Note($"{Label(s)}：{lit}");
                 if (dark != null && s.Tries == 0 && _lightWarned.Add(s))
                 {
-                    Note($"{Label(s)}: {dark}");
-                    Raise($"{Label(s)} {dark}");
+                    Note($"{Label(s)}：{dark}");
+                    Raise($"{Label(s)}：{dark}");
                 }
             }
             // Thieving and Agility: the best path, and the gear you own that gives the most XP for this target.
@@ -2153,7 +2153,7 @@ sealed class Queue
                 if (State.FinesseGear && SetOf(s) == null)
                 {
                     string worn = Finesse.BestGear(game, act);
-                    if (worn.Length > 0) Note($"{Label(s)}: {worn}");
+                    if (worn.Length > 0) Note($"{Label(s)}：{worn}");
                 }
                 _buffAt = 0;   // choose the buff food again with the new gear
             }
@@ -2161,22 +2161,22 @@ sealed class Queue
             if (State.AutoGear && SetOf(s) is BeltSet set)
             {
                 string put = Belts.Apply(game, set);
-                if (put.Length > 0 && (s.Tries == 0 || put.Contains("put on") || put.Contains("topped"))) Note($"{Label(s)}: {set.Name}: {put}");
+                if (put.Length > 0 && (s.Tries == 0 || put.Contains("已装上") || put.Contains("已补满"))) Note($"{Label(s)}：{set.Name}：{put}");
             }
             // Toolbelt items the action needs (Warped Cacti: a Filtered Vial; the Mage Tower: the Fire Wizard Hat and Robes),
             // last, so neither the step's set nor the best-XP gear takes them back off.
             string belt = Toolbelt.Prepare(game, act);
-            if (belt.Length > 0 && (s.Tries == 0 || belt.StartsWith("put"))) Note($"{Label(s)}: {belt}");
+            if (belt.Length > 0 && (s.Tries == 0 || belt.StartsWith("已放入"))) Note($"{Label(s)}：{belt}");
             // Smithing and Beastcrafting: the recipe's other mode on or off as the step wants (put back afterwards).
             try
             {
                 if (RewardModes.For(game, act, out _) != null)
                 {
                     string rm = RewardModes.Set(game, State, act, WantsRewardMode(s));
-                    if (rm.Length > 0) Note($"{Label(s)}: {rm}");
+                    if (rm.Length > 0) Note($"{Label(s)}：{rm}");
                 }
             }
-            catch (Exception e) { Log("Reward mode: " + e.Message); }
+            catch (Exception e) { Log("奖励模式：" + e.Message); }
             string why = StartIt(act);
             if (why.Length > 0)
             {
@@ -2197,14 +2197,14 @@ sealed class Queue
                     if (Starter.BestFor(game, s.Action.Entity, s.Action.Target, s.Funding, s.UseRewardMode).Any(c => !s.FailedUntil.TryGetValue(c.Target, out double u) || now >= u)) return true;
                 }
                 // Locked for you: the game wouldn't let you start it by hand, so the step doesn't wait for it.
-                if (why.StartsWith("locked: ")) return Skip(s, $"{Label(s)}: not started, {why[8..]}");
+                if (why.StartsWith("锁定：")) return Skip(s, $"{Label(s)}：未开始，{why[3..]}");
                 // Cannot start (usually missing materials or a level). Wait and retry; give up after about 10 minutes,
                 // or after a minute when nothing else could use the time.
                 s.Tries++;
                 if (s.Tries > 30 || (State.Idle == null && s.Tries > 3))
-                    return Skip(s, $"{Label(s)}: {why}");
+                    return Skip(s, $"{Label(s)}：{why}");
                 s.Waiting = true;
-                s.State = $"waiting: {why}";
+                s.State = $"等待中：{why}";
                 s.RetryAt = now + RetryWait;
                 return true;
             }
@@ -2215,38 +2215,38 @@ sealed class Queue
                 s.StartCount = Count(game, s);
                 s.TimesDone = 0;
                 s.Held = null;
-                Note($"Step {index + 1}: {Label(s)}, {s.GoalText()}");
+                Note($"第 {index + 1} 步：{Label(s)}，{s.GoalText()}");
             }
             s.Waiting = false;
             s.Restarts = s.Tries = 0;
-            s.State = "running";
+            s.State = "进行中";
             return true;
         }
 
-        if (Reached(game, s)) return Done(s, $"{Label(s)}: done ({s.GoalText()})", "done");
+        if (Reached(game, s)) return Done(s, $"{Label(s)}：已完成（{s.GoalText()}）", "已完成");
 
         // A dungeon "until it stops by itself": done after the run, not when a death or no food ends it.
         if (s.RunEnded)
         {
             Starter.Component(game, act)?.TryStop(true);
-            return Done(s, $"{Label(s)}: the run is done", "done");
+            return Done(s, $"{Label(s)}：本轮已结束", "已完成");
         }
 
         // Deaths: each one costs an item, so a step that keeps killing you is skipped, or the queue pauses (Options).
         if (s.Deaths > s.DeathsNoted)
         {
             s.DeathsNoted = s.Deaths;
-            string limit = State.DeathLimit > 0 ? $" ({s.Deaths} of {State.DeathLimit})" : "";
-            Note($"{Label(s)}: you died{limit}{s.LastLoss}");
+            string limit = State.DeathLimit > 0 ? $"（{s.Deaths} / {State.DeathLimit}）" : "";
+            Note($"{Label(s)}：你死亡了{limit}{s.LastLoss}");
         }
         if (State.DeathLimit > 0 && s.Deaths >= State.DeathLimit)
         {
             Starter.Component(game, act)?.TryStop(true);
-            string died = $"you died {s.Deaths} time{(s.Deaths == 1 ? "" : "s")}";
-            if (!State.DeathPause) return Skip(s, $"{Label(s)}: stopped, {died}");
+            string died = $"你死亡了 {s.Deaths} 次";
+            if (!State.DeathPause) return Skip(s, $"{Label(s)}：已停止，{died}");
             s.Deaths = s.DeathsNoted = 0;   // Resume gives it a fresh count
-            PauseNow($"Paused: {died} on step {index + 1}");
-            Raise($"Paused: {Label(s)}, {died}. Change its gear or food and press Resume.");
+            PauseNow($"已暂停：第 {index + 1} 步{died}");
+            Raise($"已暂停：{Label(s)}，{died}。请调整其装备或食物后按「继续」。");
             Save();
             Notify();
             return true;
@@ -2260,12 +2260,12 @@ sealed class Queue
             if (shut.Length > 0)
             {
                 Starter.Component(game, act)?.TryStop(true);
-                return Skip(s, $"{Label(s)}: stopped, {shut}");
+                return Skip(s, $"{Label(s)}：已停止，{shut}");
             }
         }
 
         // The state text is not saved: after a game restart a step that is already going has none yet.
-        if (s.State != "running" && Starter.IsRunning(game, act)) { s.State = "running"; return true; }
+        if (s.State != "进行中" && Starter.IsRunning(game, act)) { s.State = "进行中"; return true; }
 
         // A consumable in the step's toolbelt set ran out: refill it, then carry on.
         if (State.AutoGear && now >= s.BeltCheckAt && SetOf(s) is BeltSet bset)
@@ -2284,7 +2284,7 @@ sealed class Queue
         if (State.FoodGuard && OutOfFood(game, act))
         {
             string ate = CombatSetup.SwapFood(game);
-            if (ate.Length > 0) { Note($"{Label(s)}: out of food, {ate}"); return true; }
+            if (ate.Length > 0) { Note($"{Label(s)}：食物耗尽，{ate}"); return true; }
             return OutOfCombatFood(game, s, act, index, now);
         }
 
@@ -2297,11 +2297,11 @@ sealed class Queue
             if (need > 0 && CombatSetup.LightNow(game) < need)
             {
                 string lit = CombatSetup.BringLight(game, State, s, out string? dark);
-                if (lit.Length > 0) Note($"{Label(s)}: light ran low, {lit}");
+                if (lit.Length > 0) Note($"{Label(s)}：光照即将耗尽，{lit}");
                 if (dark != null && _lightWarned.Add(s))
                 {
-                    Note($"{Label(s)}: {dark}");
-                    Raise($"{Label(s)} {dark}");
+                    Note($"{Label(s)}：{dark}");
+                    Raise($"{Label(s)}：{dark}");
                 }
             }
         }
@@ -2318,28 +2318,28 @@ sealed class Queue
         if (now >= _hitCheckAt && Gear.IsCombat(game, act.Entity) && !_hitWarned.Contains(s) && (_hitCheckAt = now + 5) > 0 && Finesse.HitWarning(game) is { } hits)
         {
             _hitWarned.Add(s);
-            Note($"{Label(s)}: {hits}");
-            Raise($"{Label(s)}: {hits}");
+            Note($"{Label(s)}：{hits}");
+            Raise($"{Label(s)}：{hits}");
         }
 
         // Combat: out of arrows or bolts, so the weapon can't attack. More from the bank, the strongest first.
         if (State.AmmoSwap && Gear.IsCombat(game, act.Entity) && CombatSetup.OutOfAmmo(game))
         {
             string ammo = CombatSetup.MoreAmmo(game, act);
-            if (ammo.Length > 0) { Note($"{Label(s)}: out of ammo, {ammo}"); return true; }
+            if (ammo.Length > 0) { Note($"{Label(s)}：弹药耗尽，{ammo}"); return true; }
             Starter.Component(game, act)?.TryStop(true);
-            return Skip(s, $"{Label(s)}: stopped, out of ammo");
+            return Skip(s, $"{Label(s)}：已停止，弹药耗尽");
         }
 
         if (!Starter.IsRunning(game, act))
         {
-            if (s.Goal == Goal.UntilStops) return Done(s, $"{Label(s)}: stopped by itself", "done");
+            if (s.Goal == Goal.UntilStops) return Done(s, $"{Label(s)}：已自行停止", "已完成");
 
             // It ended early (out of materials, or something else took over). Restart a few times, then wait.
             if (now - s.LastRestart > 60) s.Restarts = 0;
             s.LastRestart = now;
-            string why = ++s.Restarts <= 3 ? StartIt(act) : "stopped too often";
-            if (why.Length > 0) { s.Waiting = true; s.RetryAt = 0; s.Tries = 0; s.State = $"waiting: {why}"; return true; }
+            string why = ++s.Restarts <= 3 ? StartIt(act) : "停止过于频繁";
+            if (why.Length > 0) { s.Waiting = true; s.RetryAt = 0; s.Tries = 0; s.State = $"等待中：{why}"; return true; }
         }
         return switched;
     }
@@ -2368,18 +2368,18 @@ sealed class Queue
         switch (State.FoodOut)
         {
             case FoodOut.NextStep:
-                return Skip(s, $"{Label(s)}: stopped, out of healing food");
+                return Skip(s, $"{Label(s)}：已停止，治疗食物耗尽");
             case FoodOut.Idle:
                 s.FoodWait = true;
                 s.Waiting = true;
                 s.RetryAt = now + RetryWait;
-                s.State = "waiting: out of healing food";
-                Note($"{Label(s)}: out of healing food; " + (State.Idle != null ? $"doing {State.Idle.Label}" : "waiting") + " until there's some, then back to this");
+                s.State = "等待中：治疗食物耗尽";
+                Note($"{Label(s)}：治疗食物耗尽；" + (State.Idle != null ? $"执行{State.Idle.Label}" : "等待") + "，直到有食物后再回到此步骤");
                 return true;
             case FoodOut.MakeMore:
                 if (now - s.FoodWindowStart > 1800) { s.FoodWindowStart = now; s.FoodRuns = 0; }
                 if (++s.FoodRuns <= 3 && MakeFood(game, s, index)) return true;
-                return Skip(s, $"{Label(s)}: stopped, out of healing food and none it can make");
+                return Skip(s, $"{Label(s)}：已停止，治疗食物用尽且没有能制作的");
         }
         return false;
     }
@@ -2390,7 +2390,7 @@ sealed class Queue
     {
         if (State.FoodOut is FoodOut.MakeMore or FoodOut.Idle) return OutOfHealingFood(game, s, act, index, now);
         Starter.Component(game, act)?.TryStop(true);
-        return Skip(s, $"{Label(s)}: stopped, out of food");
+        return Skip(s, $"{Label(s)}：已停止，食物耗尽");
     }
 
     /// <summary>Healing food planned the way Options say: what to make, how many, and its steps.</summary>
@@ -2405,7 +2405,7 @@ sealed class Queue
     {
         why = "";
         PlanData? data = PlanData.Get(Folder, Log);
-        if (data == null) { why = "no rates to plan with"; return null; }
+        if (data == null) { why = "没有可用于规划的速率数据"; return null; }
         IEnumerable<Item> foods = State.FoodMake.Length > 0
             ? new[] { Catalog.FindItem(game, State.FoodMake) }.OfType<Item>()
             : Finesse.AllFoods(game).Where(f => f.Kind == Finesse.FoodKind.Plain && !State.FoodSkip.Contains(f.Item.Id))
@@ -2416,7 +2416,7 @@ sealed class Queue
         {
             List<PlanLine> lines = planner.Plan(Catalog.Local(food.Id), amount, more: true);
             PlanLine? bad = lines.FirstOrDefault(l => l.Problem.Length > 0);
-            if (bad != null) { if (why.Length == 0) why = $"{food.DisplayName}: {bad.Problem}"; continue; }
+            if (bad != null) { if (why.Length == 0) why = $"{food.DisplayName}：{bad.Problem}"; continue; }
             if (lines.Count == 0) continue;
             planner.ResolveIds(lines);
             List<Step> steps = planner.ToSteps(lines);
@@ -2433,8 +2433,8 @@ sealed class Queue
         Edit(() => State.Steps.InsertRange(index, p.Steps));
         s.Waiting = true;
         s.RetryAt = 0;
-        s.State = $"waiting: making {p.Amount:N0} {p.Food.DisplayName}";
-        Note($"{Label(s)}: out of healing food; making {p.Amount:N0} {p.Food.DisplayName} first ({p.Steps.Count} step{(p.Steps.Count == 1 ? "" : "s")}), then back to this");
+        s.State = $"等待中：正在制作 {p.Amount:N0} 个{p.Food.DisplayName}";
+        Note($"{Label(s)}：治疗食物耗尽；先制作 {p.Amount:N0} 个{p.Food.DisplayName}（{p.Steps.Count} 个步骤），然后回到此步骤");
         return true;
     }
 
@@ -2450,7 +2450,7 @@ sealed class Queue
         {
             if (Queue.BankCount(game, bs.Item) <= 0) continue;
             var only = new BeltSet { Skill = set.Skill, Slots = new() { bs } };
-            if (Belts.OutOf(game, only) != null) { Note($"{Label(s)}: {Belts.Apply(game, only)}"); return true; }
+            if (Belts.OutOf(game, only) != null) { Note($"{Label(s)}：{Belts.Apply(game, only)}"); return true; }
         }
         BeltSlot? need = Belts.OutOf(game, set);
         if (need == null || Queue.BankCount(game, need.Item) > 0) return false;
@@ -2471,15 +2471,15 @@ sealed class Queue
         }
         if (steps.Count == 0)
         {
-            Note($"{Label(s)}: out of {name}, and the planner has no way to make it; carrying on without it");
+            Note($"{Label(s)}：{name} 耗尽，且规划器无法制作它；将在没有它的情况下继续");
             s.Refills = 3;
             return true;
         }
         Edit(() => State.Steps.InsertRange(index, steps));
         s.Waiting = true;
         s.RetryAt = 0;
-        s.State = $"waiting: making {need.Refill:N0} {name}";
-        Note($"{Label(s)}: out of {name}; making {need.Refill:N0} first ({steps.Count} step{(steps.Count == 1 ? "" : "s")}), then back to this");
+        s.State = $"等待中：正在制作 {need.Refill:N0} 个{name}";
+        Note($"{Label(s)}：{name} 耗尽；先制作 {need.Refill:N0} 个（{steps.Count} 个步骤），然后回到此步骤");
         return true;
     }
 
@@ -2524,7 +2524,7 @@ sealed class Queue
         // another action for a while.
         if (steps.Count == 0 || ++s.Gathers > 4)
         {
-            Note($"{Label(s)}: can't keep {act.Label} supplied by gathering; trying something else");
+            Note($"{Label(s)}：无法通过采集持续供应 {act.Label}；正在尝试其他方式");
             s.FailedUntil[act.Target] = now + 1800;
             s.Resolved = null;
             s.BestCheckAt = 0;
@@ -2543,8 +2543,8 @@ sealed class Queue
         });
         s.Waiting = true;
         s.RetryAt = 0;
-        s.State = "waiting: gathering the ingredients first";
-        Note($"{Label(s)}: gathering the ingredients for {act.Label} ({steps.Count} step{(steps.Count == 1 ? "" : "s")}), then making");
+        s.State = "等待中：先采集材料";
+        Note($"{Label(s)}：正在为 {act.Label} 采集材料（{steps.Count} 个步骤），然后制作");
         return true;
     }
 
@@ -2573,7 +2573,7 @@ sealed class Queue
             State.Steps.RemoveAt(i);
             State.Steps.InsertRange(i, steps);
         });
-        Note($"{s.ItemName}: can't buy it yet ({why}), so making {missing:N0} instead ({steps.Count} step{(steps.Count == 1 ? "" : "s")})");
+        Note($"{s.ItemName}：尚无法购买（{why}），改为制作 {missing:N0} 个（{steps.Count} 个步骤）");
         return true;
     }
 
@@ -2602,20 +2602,20 @@ sealed class Queue
             {
                 if (KitGame.Current is not { } g || !State.Running || s.Done || !CurrentSteps().Contains(s)) return;
                 string changed = PrayerCare.Set(g, State, better, true);
-                Note($"{Label(s)}: Chart's best prayers, " + (changed.Length > 0 ? changed : "no change") + (why.Length > 0 ? $" ({why})" : ""));
+                Note($"{Label(s)}：海图的祝祭建议，" + (changed.Length > 0 ? changed : "无变化") + (why.Length > 0 ? $"（{why}）" : ""));
             });
             string put = PrayerCare.Set(game, State, pick, true);
-            if (put.Length > 0) said = $"{put} ({from})";
+            if (put.Length > 0) said = $"{put}（{from}）";
         }
         else said = PrayerCare.Restore(game, State);
         if (State.BuryBones && PrayerCare.Selected(game).Count > 0)
         {
             string buried = PrayerCare.KeepPoints(game, PrayerCare.Needed(game, CurrentSteps()), out string? low);
-            if (buried.Length > 0) said += (said.Length > 0 ? ", " : "") + buried;
+            if (buried.Length > 0) said += (said.Length > 0 ? "，" : "") + buried;
             if (low != null && s.Tries == 0 && _prayerWarned.Add(s))
             {
-                Note($"{Label(s)}: {low}");
-                Raise($"{Label(s)} {low}");
+                Note($"{Label(s)}：{low}");
+                Raise($"{Label(s)}：{low}");
             }
         }
         return said;
@@ -2633,7 +2633,7 @@ sealed class Queue
         if (s.Food is "*heal" or "*cheap" && Finesse.FightFood(game, State.FoodRules, s.Food == "*heal") is { } f && ce.Food.SelectedFood?.Item != f)
         {
             ce.Food.SelectFood(f);
-            if (ce.Food.SelectedFood?.Item == f) said = $"food {f.DisplayName}";
+            if (ce.Food.SelectedFood?.Item == f) said = $"食物 {f.DisplayName}";
         }
         if (!Messages.HasListener("chart.food") || s.Tries > 0) return said;
         Messages.Publish("chart.food", (PrayerCare.FightKey(s.Effective), s.Food == "*best", (Action<string, double, string>)((food, perHour, why) =>
@@ -2643,7 +2643,7 @@ sealed class Queue
             if (s.Food == "*best" && food.Length > 0 && Catalog.FindItem(g, food) is { } best && c.Food.SelectedFood?.Item != best)
             {
                 c.Food.SelectFood(best);
-                Note($"{Label(s)}: Chart's best food, {best.DisplayName} ({why})");
+                Note($"{Label(s)}：海图的最佳食物，{best.DisplayName}（{why}）");
             }
             if (double.IsNaN(perHour) || perHour <= 0.5 || !_foodWarned.Add(s)) return;
             long have = c.Food.SelectedFood is { } sel ? BankCount(g, sel.Item.Id) : 0;
@@ -2652,14 +2652,14 @@ sealed class Queue
             if (hours >= 1) return;
             string then = State.FoodOut switch
             {
-                FoodOut.MakeMore => "then it makes more (Options: Food)",
-                FoodOut.Idle => "then it waits on the idle action",
-                FoodOut.NextStep => "then the step stops",
-                _ => "then the step stops",
+                FoodOut.MakeMore => "随后会补充制作（选项：食物）",
+                FoodOut.Idle => "随后等待空闲动作",
+                FoodOut.NextStep => "随后该步骤停止",
+                _ => "随后该步骤停止",
             };
-            string msg = $"eats about {perHour:N0} food an hour (Chart); your food lasts about {hours * 60:0} minutes, {then}";
-            Note($"{Label(s)}: {msg}");
-            Raise($"{Label(s)} {msg}");
+            string msg = $"每小时约吃 {perHour:N0} 个食物（海图）；你的食物约够 {hours * 60:0} 分钟，{then}";
+            Note($"{Label(s)}：{msg}");
+            Raise($"{Label(s)}：{msg}");
         })));
         return said;
     }
@@ -2676,24 +2676,24 @@ sealed class Queue
             _prayersDropped = null;
             PrayerCare.Restore(game, State);
             string again = ApplyPrayers(game, s);
-            Note($"{Label(s)}: {back}, prayers back on" + (again.Length > 0 ? $" ({again})" : ""));
+            Note($"{Label(s)}：{back}，祝祭已重新开启" + (again.Length > 0 ? $"（{again}）" : ""));
             return;
         }
         if (PrayerCare.Selected(game).Count == 0) return;
         string buried = PrayerCare.KeepPoints(game, keep, out string? low);
-        if (buried.Length > 0) Note($"{Label(s)}: prayer points low, {buried}");
+        if (buried.Length > 0) Note($"{Label(s)}：祝祭点偏低，{buried}");
         if (PrayerCare.Points(game) <= 0)
         {
             string off = PrayerCare.Set(game, State, new(), true, keepLight: false);
             _prayersDropped = s;
-            Note($"{Label(s)}: out of prayer points and bones, " + (off.Length > 0 ? off : "prayers off"));
-            Raise($"{Label(s)} is out of prayer points and bones; prayers are off until bones turn up");
+            Note($"{Label(s)}：祝祭点和骨头耗尽，" + (off.Length > 0 ? off : "祝祭已关闭"));
+            Raise($"{Label(s)}：祝祭点和骨头已耗尽；在重新获得骨头前祝祭保持关闭");
             return;
         }
         if (low != null && _prayerWarned.Add(s))
         {
-            Note($"{Label(s)}: {low}");
-            Raise($"{Label(s)} {low}");
+            Note($"{Label(s)}：{low}");
+            Raise($"{Label(s)}：{low}");
         }
     }
 
@@ -2709,10 +2709,10 @@ sealed class Queue
 
     bool Skip(Step s, string note)
     {
-        Raise("Skipped " + note);
+        Raise("已跳过：" + note);
         s.Done = true;
         s.Waiting = false;
-        s.State = "skipped";
+        s.State = "已跳过";
         return true;
     }
 
@@ -2750,27 +2750,27 @@ sealed class Queue
             if (_loopAt == 0 && now - _passAt is >= 0 and < 5)
             {
                 _loopAt = now + 60;
-                Status = "Every step is already done; starting over in a minute";
-                Note("Queue finished with nothing to do; starting over in a minute");
+                Status = "所有步骤都已完成；一分钟后重新开始";
+                Note("队列已完成，无事可做；一分钟后重新开始");
                 Notify();
                 return;
             }
             _loopAt = 0;
             _passAt = now;
             foreach (Step x in State.Steps) x.Reset();
-            Status = "Starting over";
-            Note("Queue finished; starting over");
+            Status = "重新开始";
+            Note("队列已完成；重新开始");
             Save();
             Notify();
             return;
         }
         State.Running = false;
-        Status = "Finished";
+        Status = "已完成";
         RewardModes.Restore(game, State, Array.Empty<ActionRef>());
-        if (Mastery.RestoreFishing(game, State) is { Length: > 0 } fishBack) Note($"Queue finished: put back {fishBack}");
-        if (Hunting.Restore(game, State) is { Length: > 0 } huntBack) Note($"Queue finished: put back {huntBack}");
-        if (State.AutoGear && CombatSetup.Restore(game, State) is { Length: > 0 } back) Note($"Queue finished: {back}");
-        if (PrayerCare.Restore(game, State) is { Length: > 0 } prayBack) Note($"Queue finished: {prayBack}");
+        if (Mastery.RestoreFishing(game, State) is { Length: > 0 } fishBack) Note($"队列已完成：已恢复 {fishBack}");
+        if (Hunting.Restore(game, State) is { Length: > 0 } huntBack) Note($"队列已完成：已恢复 {huntBack}");
+        if (State.AutoGear && CombatSetup.Restore(game, State) is { Length: > 0 } back) Note($"队列已完成：{back}");
+        if (PrayerCare.Restore(game, State) is { Length: > 0 } prayBack) Note($"队列已完成：{prayBack}");
         // Then another saved queue: load it and start it (not when queues keep handing over within a minute: they
         // have nothing left to do, and would flip back and forth).
         if (State.Then.Length > 0 && SavedExists(State.Then))
@@ -2781,14 +2781,14 @@ sealed class Queue
             {
                 _handovers.Add(nowUtc);
                 string next = State.Then, was = State.Name;
-                Note($"Queue \"{(was.Length > 0 ? was : "unsaved")}\" finished; loading \"{next}\"");
+                Note($"队列「{(was.Length > 0 ? was : "未保存")}」已完成；正在载入「{next}」");
                 LoadSaved(next);
                 if (State.Steps.Count > 0) { Start(); return; }
             }
-            else Note($"Not loading \"{State.Then}\": queues handed over 3 times in a minute with nothing to do");
+            else Note($"未载入「{State.Then}」：队列在一分钟内交接了 3 次却无事可做");
         }
-        if (State.Idle != null) { { WearIdle(game); Starter.Start(game, State.Idle); } Status += $"; now {State.Idle.Label}"; }
-        Raise("Queue finished" + (State.Idle != null ? $"; now {State.Idle.Label}" : ""));
+        if (State.Idle != null) { { WearIdle(game); Starter.Start(game, State.Idle); } Status += $"；现在执行{State.Idle.Label}"; }
+        Raise("队列已完成" + (State.Idle != null ? $"；现在执行{State.Idle.Label}" : ""));
         Save();
         Notify();
     }

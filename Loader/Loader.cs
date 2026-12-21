@@ -93,7 +93,8 @@ public static class Loader
             catch (Exception e) { Log.Write($"Could not open {Path.GetFileName(file)}: {e.Message}"); continue; }
 
             string name = asm.GetName().Name ?? Path.GetFileNameWithoutExtension(file);
-            var info = new ModInfo(name, asm.GetName().Version?.ToString(3) ?? "", file);
+            System.Version? ver = asm.GetName().Version;
+            var info = new ModInfo(name, ver == null ? "" : ver.Revision > 0 ? ver.ToString(4) : ver.ToString(3), file);
 
             Type[] types;
             try { types = asm.GetTypes(); }
@@ -183,13 +184,13 @@ public static class Loader
                 f.Errors++;
                 ModInfo? info = s_info.Find(m => m.Name == f.Owner.Name);
                 if (info != null) { info.Errors++; info.LastError = e.Message; }
-                if (f.Errors == 1) f.Owner.Log("Error (it keeps running): " + e);
+                if (f.Errors == 1) f.Owner.Log("出错（仍在继续运行）：" + e);
                 if (f.Errors >= MaxErrors)
                 {
-                    f.Owner.Log($"Switched off after {MaxErrors} errors in a minute. Last: {e.Message}");
+                    f.Owner.Log($"一分钟内出错 {MaxErrors} 次，已自动停用。最后一次：{e.Message}");
                     if (info != null) info.Stopped = true;
                     s_frame.RemoveAt(i--);
-                    Toast.Show($"{f.Owner.Name} hit repeated errors and paused itself. Mods menu ({Hotkeys.MenuKey}) > Report a bug sends the details.", Kit.Bad);
+                    Toast.Show($"{f.Owner.Name} 多次出错，已自动暂停。打开模组菜单（{Hotkeys.MenuKey}）> 报告问题 可提交详情。", Kit.Bad);
                 }
             }
             f.LastMs = (Time.GetTicksUsec() - startUs) / 1000.0;
@@ -207,7 +208,7 @@ public static class Loader
         var tag = new PanelContainer { Position = new Vector2(8, 6), MouseFilter = Control.MouseFilterEnum.Ignore };
         tag.AddThemeStyleboxOverride("panel", Kit.Box(Kit.Tooltip, 10, 6));
         var lines = new VBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
-        lines.AddChild(Kit.Label($"{Name} {Version}   {s_mods.Count} mod{(s_mods.Count == 1 ? "" : "s")}   {Hotkeys.MenuKey} Mods", Kit.Good, 14));
+        lines.AddChild(Kit.Label($"{Name} {Version}   {s_mods.Count} 个模组   {Hotkeys.MenuKey} 模组", Kit.Good, 14));
         // Anything the player should know about: mods that didn't load, a game update, game calls that are gone.
         foreach (string n in Notices()) lines.AddChild(Kit.Label(n, Kit.Gold, 13));
         tag.AddChild(lines);
@@ -220,12 +221,12 @@ public static class Loader
     internal static List<string> Notices()
     {
         var list = new List<string>();
-        if (GameWatch.UpdatedFrom.Length > 0) list.Add($"The game updated ({GameWatch.UpdatedFrom} to {GameWatch.Version}).");
-        foreach (ModInfo m in s_info.Where(m => m.Failed.Length > 0)) list.Add($"{m.Name} did not load: {Trim(m.Failed)}");
+        if (GameWatch.UpdatedFrom.Length > 0) list.Add($"游戏已更新（{GameWatch.UpdatedFrom} → {GameWatch.Version}）。");
+        foreach (ModInfo m in s_info.Where(m => m.Failed.Length > 0)) list.Add($"{m.Name} 未加载：{Trim(m.Failed)}");
         foreach (ModInfo m in s_info.Where(m => m.Failed.Length == 0 && m.Missing.Count > 0))
             list.Add(m.Missing.Any(x => x.StartsWith("newer loader"))
-                ? $"{m.Name} needs a newer {Name}: update the loader too."
-                : $"{m.Name} uses {m.Missing.Count} game feature{(m.Missing.Count == 1 ? "" : "s")} this game version doesn't have; parts of it may not work.");
+                ? $"{m.Name} 需要更新版本的 {Name}：请同时更新加载器。"
+                : $"{m.Name} 用到了本游戏版本不存在的 {m.Missing.Count} 个游戏接口，部分功能可能无法使用。");
         return list;
     }
 

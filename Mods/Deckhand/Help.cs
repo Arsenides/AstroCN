@@ -3,11 +3,11 @@ namespace Astrolabe.Deckhand;
 static class Help
 {
     public const string Text = """
-[b]Deckhand[/b] looks after the skills that run on their own, checking every few seconds while you play (not during offline catch-up).
+[b]水手[/b] 会照料那些可以自行运转的技能，游玩期间每隔几秒检查一次（离线追赶期间不运行）。
 
-[b]Ranching[/b]: pets every animal that wants it, and repairs an enclosure once its maintenance drops below the percent you set, never taking GP below your reserve. If it can't (missing logs or bars, say) it says what is short, here and through Beacon. [i]Pet all now[/i] and [i]Repair all now[/i] do it straight away.
-[b]Grain mill[/b]: pick what it makes (switching stops it, changes product and starts it again, as the game asks); it puts grain from the bank into the mill (per grain: whether to, and how many to leave in the bank), and starts it again when it stopped because it ran out. A mill you stopped yourself stays stopped.
-[b]Farming[/b]: the game's notices that automation or auto-plant can't be paid for, a harvest found the bank full, or compost ran out go to Beacon (if installed) as alerts, at most once every 10 minutes each.
-Each section's first line is green when all is well and yellow when something needs you. The grain rules dim while the mill isn't kept stocked. Everything Deckhand does is listed at the bottom, by day. Settings are per character.
+[b]畜牧[/b]：自动抚摸每一只想要被抚摸的动物；围栏维护度低于你设定的百分比时自动修复，且金币永远不会低于你设定的保留值。如果无法操作（例如缺少原木或金属锭），这里和信标都会说明缺少什么。[i]立即全部抚摸[/i] 与 [i]立即全部修复[/i] 会马上执行。
+[b]谷物磨坊[/b]：选择生产什么（切换时会按游戏要求停止、更换产物并重新启动）；会把仓库里的谷物放进磨坊（可逐种设置是否放入以及仓库保留多少），并在因原料耗尽停止后自动重启。由你手动停止的磨坊不会被重启。
+[b]农务[/b]：游戏发出的通知——自动化或自动种植付不起费用、收获时仓库已满、堆肥耗尽——会作为提醒转给信标（若已安装），每类最多每 10 分钟一次。
+每个区块的第一行在一切正常时显示绿色，需要你处理时显示黄色。未开启「从仓库自动补充」时，谷物规则会变暗。水手做过的每件事都列在窗口底部，按天分组。设置按角色分别保存。
 """;
 }

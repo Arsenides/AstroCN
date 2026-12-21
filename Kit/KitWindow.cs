@@ -75,7 +75,7 @@ sealed partial class KitWindow
     {
         _layer = new CanvasLayer { Layer = layer, Visible = false, Name = "KitWindow_" + title.Replace(' ', '_') };
 
-        _key = title;
+        _key = title;   // 窗口设置的键保持英文，翻译只改显示
         _baseMin = size ?? new Vector2(760, 520);
         Root = new PanelContainer { Theme = Kit.Theme, CustomMinimumSize = _baseMin, MouseFilter = Control.MouseFilterEnum.Stop };
         _layer.AddChild(Root);
@@ -90,7 +90,7 @@ sealed partial class KitWindow
 
         var ribbon = new PanelContainer { ThemeTypeVariation = "Ribbon", MouseFilter = Control.MouseFilterEnum.Pass };
         var ribbonRow = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
-        _title = Kit.Label(title, Colors.White, 20, "Heading");
+        _title = Kit.Label(Kit.WindowTitle(title), Colors.White, 20, "Heading");
         _title.MouseFilter = Control.MouseFilterEnum.Ignore;
         ribbonRow.AddChild(_title);
         ribbon.AddChild(ribbonRow);
@@ -108,17 +108,17 @@ sealed partial class KitWindow
         HeaderExtras = new HBoxContainer();
         bar.AddChild(HeaderExtras);
 
-        _tourBtn = Kit.Btn("Tour", OnTourButton);
+        _tourBtn = Kit.Btn("导览", OnTourButton);
         _tourBtn.Visible = false;
-        _tourBtn.TooltipText = "A short walk through this window, pointing at each part";
+        _tourBtn.TooltipText = "用简短步骤走一遍本窗口，逐项指出各部分";
         bar.AddChild(_tourBtn);
 
-        _help = Kit.Btn("Help", ToggleHelp);
+        _help = Kit.Btn("帮助", ToggleHelp);
         _help.Visible = false;
-        _help.TooltipText = "How this works";
+        _help.TooltipText = "这个窗口怎么用";
         bar.AddChild(_help);
 
-        _close = Kit.Btn("Close", Close);
+        _close = Kit.Btn("关闭", Close);
         bar.AddChild(_close);
 
         Root.GuiInput += e =>
@@ -168,7 +168,7 @@ sealed partial class KitWindow
             CustomMinimumSize = new Vector2(18, 18),
             MouseDefaultCursorShape = Control.CursorShape.Fdiagsize,
             MouseFilter = Control.MouseFilterEnum.Stop,
-            TooltipText = "Drag to resize (each tab keeps its own size). Double-click to fit the content again.",
+            TooltipText = "拖动可调整窗口大小（每个标签页各自记住大小）。双击恢复为自适应内容。",
             SizeFlagsVertical = Control.SizeFlags.ShrinkEnd,
         };
         grip.Draw += () =>
@@ -400,14 +400,14 @@ sealed partial class KitWindow
     void ToggleHelp()
     {
         _helpCard.Visible = !_helpCard.Visible;
-        _help.Text = _helpCard.Visible ? "Hide help" : "Help";
+        _help.Text = _helpCard.Visible ? "收起帮助" : "帮助";
         Settle();
     }
 
     /// <summary>Text on the Close button, e.g. "Close (F6)".</summary>
     public string CloseText { get => _close.Text; set => _close.Text = value; }
 
-    public string Title { get => _title.Text; set => _title.Text = value; }
+    public string Title { get => _title.Text; set => _title.Text = Kit.WindowTitle(value); }
 
     public string Subtitle
     {

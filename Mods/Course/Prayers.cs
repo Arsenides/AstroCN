@@ -131,12 +131,12 @@ static class PrayerCare
                 long each = stats.RewardPerBury.Value;
                 bank.ItemBurying.BuryItem(b.Item, stats, qty);
                 gained += each * qty;
-                said.Add($"{qty:N0} {b.Item.DisplayName}");
+                said.Add($"{qty:N0} 个{b.Item.DisplayName}");
             }
             catch { }
             finally { stats?.Destroy(); }
         }
-        return said.Count == 0 ? "" : $"buried {string.Join(", ", said)} for {gained:N0} prayer points";
+        return said.Count == 0 ? "" : $"埋葬了 {string.Join("、", said)}，获得 {gained:N0} 祝祭点";
     }
 
     // ---- choosing prayers ----
@@ -195,14 +195,14 @@ static class PrayerCare
     public static (Dictionary<string, string> Pick, string From) BestFor(Game game, ActionRef r, Action<Dictionary<string, string>, string> later)
     {
         string key = FightKey(r) + "|" + GearKey(game);
-        if (s_chart.TryGetValue(key, out var known)) return (known, "Chart");
+        if (s_chart.TryGetValue(key, out var known)) return (known, "海图");
         if (Messages.HasListener("chart.prayers") && !s_failed.Contains(key) && s_asking.Add(key))
             Messages.Publish("chart.prayers", (FightKey(r), (Action<string, string>)((text, why) =>
             {
                 s_asking.Remove(key);
                 // An empty answer is only an answer when Chart found no prayer that helps; else it couldn't simulate,
                 // so the rule of thumb stays (and isn't asked again for this fight and gear).
-                if (text.Length == 0 && !why.StartsWith("no prayer is clearly", StringComparison.Ordinal))
+                if (text.Length == 0 && !why.Contains("明显优于不带祝祭"))
                 {
                     s_failed.Add(key);
                     return;
@@ -213,7 +213,7 @@ static class PrayerCare
                 s_chart[key] = pick;
                 later(pick, why);
             })));
-        return (RuleBest(game), "rule of thumb");
+        return (RuleBest(game), "经验法则");
     }
 
     /// <summary>
@@ -241,7 +241,7 @@ static class PrayerCare
                 if (active.Selected?.Data == p) said.Add(p.DisplayName.ToString());
             }
         }
-        return said.Count > 0 ? "praying " + string.Join(", ", said) : want.Count == 0 && clearOthers ? "no prayers" : "";
+        return said.Count > 0 ? "正在使用祝祭 " + string.Join("、", said) : want.Count == 0 && clearOthers ? "无祝祭" : "";
     }
 
     /// <summary>Puts back the prayers a step changed. Says what it did.</summary>
@@ -256,7 +256,7 @@ static class PrayerCare
             if (active.Selected != null) active.DeselectPrayer();
             if (id.Length > 0 && Find(ce, id) is { } p) ce.Prayer.SelectPrayerInSlot(p, slot);
         }
-        return "prayers back as they were";
+        return "已恢复原祝祭";
     }
 
     // ---- points ----
@@ -282,17 +282,17 @@ static class PrayerCare
         }
         long left = have + PointsInBones(game, keep);
         if (have <= 0)
-            warning = "out of prayer points and bones, so its prayers do nothing. Bury bones or fight something that drops them";
+            warning = "祝祭点和骨头已耗尽，祝祭不会生效。请埋葬骨头，或去打会掉落骨头的怪物";
         else if (left < drain)
-            warning = $"its prayers use about {drain:N0} points an hour; your points and bones last about {left / drain * 60:0} minutes";
+            warning = $"其祝祭每小时约消耗 {drain:N0} 点；你的祝祭点和骨头约可维持 {left / drain * 60:0} 分钟";
         return buried;
     }
 
     /// <summary>What a step's prayer setting says, for the step list.</summary>
     public static string Text(string setting) => setting switch
     {
-        Best => ", best prayers",
-        None => ", no prayers",
+        Best => "，最佳祝祭",
+        None => "，无祝祭",
         _ => "",
     };
 }

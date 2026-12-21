@@ -38,7 +38,7 @@ sealed class PageButton
         if (game == null || now < _next) return;
         _next = now + 0.25;
         try { Check(game); }
-        catch (Exception e) { _next = now + 30; MelvorModLoader.Log.Write("[Course] Queue button: " + e.Message); }
+        catch (Exception e) { _next = now + 30; MelvorModLoader.Log.Write("[航线] 队列按钮：" + e.Message); }
     }
 
     void Check(Game game)
@@ -52,10 +52,10 @@ sealed class PageButton
         GameEntity? entity = EntityOf(page);
         if (entity == null || Catalog.Skills(game).All(s => s.Id != entity.Id)) return;   // bank, shop, passive skills
 
-        var b = Kit.Btn("Queue", () => _open(Pick(game, entity)), action: true);
+        var b = Kit.Btn("队列", () => _open(Pick(game, entity)), action: true);
         b.Name = NodeName;
         b.Theme = Kit.Theme;
-        b.TooltipText = $"Add a {entity.DisplayName} step to Course: opens its Add a step tab with this page's action picked";
+        b.TooltipText = $"向航线添加一个{entity.DisplayName}步骤：打开「添加步骤」标签页并预选本页面的动作";
         b.SetAnchorsPreset(Control.LayoutPreset.TopRight);
         b.GrowHorizontal = Control.GrowDirection.Begin;
         b.OffsetLeft = -122;

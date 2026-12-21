@@ -44,7 +44,7 @@ sealed class Sounds
             Directory.CreateDirectory(_folder);
             foreach (string f in Directory.GetFiles(_folder).Where(f => f.EndsWith(".ogg", StringComparison.OrdinalIgnoreCase)
                          || f.EndsWith(".wav", StringComparison.OrdinalIgnoreCase) || f.EndsWith(".mp3", StringComparison.OrdinalIgnoreCase)).OrderBy(f => f))
-                list.Add(new Choice("file:" + Path.GetFileName(f), Path.GetFileNameWithoutExtension(f), "Your sounds"));
+                list.Add(new Choice("file:" + Path.GetFileName(f), Path.GetFileNameWithoutExtension(f), "你的音效"));
         }
         catch { }
         return _list = list;
@@ -68,8 +68,8 @@ sealed class Sounds
             string name = Path.GetFileNameWithoutExtension(f);
             // The order stays as found (alerts without a chosen sound get theirs by position); only the names are tidied.
             into.Add(group == "SkillLevelUps"
-                ? new Choice(id, $"{Spaced(name)} level up", "Level-up sounds")
-                : new Choice(id, Friendly(name), group == "Notifications" ? "Game notifications" : $"Game {Spaced(group).ToLowerInvariant()} sounds"));
+                ? new Choice(id, $"{Spaced(name)} 升级", "升级音效")
+                : new Choice(id, Friendly(name), group == "Notifications" ? "游戏通知" : group == "Interface" ? "游戏界面音效" : $"游戏 {Spaced(group)} 音效"));
         }
     }
 
@@ -86,7 +86,7 @@ sealed class Sounds
     static string Spaced(string s) =>
         string.Concat(s.Select((c, i) => i > 0 && char.IsUpper(c) && char.IsLower(s[i - 1]) ? " " + c : c.ToString()));
 
-    public string NameOf(string id) => id == None ? "none" : id == SkillOwn ? "the skill's own level-up sound" : All().FirstOrDefault(c => c.Id == id)?.Name ?? id;
+    public string NameOf(string id) => id == None ? "无" : id == SkillOwn ? "技能自带的升级音效" : All().FirstOrDefault(c => c.Id == id)?.Name ?? id;
 
     AudioStream? Load(string id)
     {

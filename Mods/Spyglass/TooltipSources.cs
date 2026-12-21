@@ -61,7 +61,7 @@ sealed class TooltipSources
         _box = new PanelContainer { Theme = Kit.Theme, ThemeTypeVariation = "Card", MouseFilter = Control.MouseFilterEnum.Ignore };
         var col = new VBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
         col.AddThemeConstantOverride("separation", 4);
-        _title = Kit.Label("How to get it", Kit.Gold, 15);
+        _title = Kit.Label("获取途径", Kit.Gold, 15);
         _lines = new RichTextLabel
         {
             FitContent = true, ScrollActive = false, BbcodeEnabled = false, AutowrapMode = TextServer.AutowrapMode.WordSmart,
@@ -117,7 +117,7 @@ sealed class TooltipSources
         if (Mode == "off" || _broken || !GodotObject.IsInstanceValid(t) || !t.IsVisibleInTree()) return;
         try
         {
-            if (s_panel == null || s_item == null || s_stack == null) throw new InvalidOperationException("the game's item tooltip no longer holds its item where Spyglass looks");
+            if (s_panel == null || s_item == null || s_stack == null) throw new InvalidOperationException("游戏物品提示中物品的存放位置已变化，望远镜读不到了");
             if (!Fill(Bound(t))) { Hide(); return; }
             _shown = t;
             _layer.Visible = true;
@@ -128,7 +128,7 @@ sealed class TooltipSources
         {
             _broken = true;
             Hide();
-            _log("Item tooltips: turned off, " + e.Message);
+            _log("物品提示：已关闭，" + e.Message);
         }
     }
 
@@ -241,7 +241,7 @@ sealed class TooltipSources
             if (odds.Length > 0)
             {
                 // The chance in the game's own rarity color, as in its drop lists (locked ways stay dim).
-                _lines.AddText(", ");
+                _lines.AddText("，");
                 _lines.PushColor(x.Open ? Kit.Rarity(x.Ref.Chance) ?? Kit.Text : Kit.Dim);
                 _lines.AddText(odds);
                 _lines.Pop();
@@ -250,13 +250,13 @@ sealed class TooltipSources
             if (!x.Open && x.Needs.Length > 0)
             {
                 _lines.PushColor(Kit.Dim);
-                _lines.AddText($"  (needs {x.Needs.Split(", ")[0]})");
+                _lines.AddText($"（需要 {x.Needs.Split(", ")[0]}）");
                 _lines.Pop();
             }
             else if (x.PerHour > 0)
             {
                 _lines.PushColor(Kit.Good);
-                _lines.AddText(x.PerHour >= 0.95 ? $"  about {Rate(x.PerHour)} an hour" : $"  about 1 every {Every(1 / x.PerHour)}");
+                _lines.AddText(x.PerHour >= 0.95 ? $"  每小时约 {Rate(x.PerHour)}" : $"  约每 {Every(1 / x.PerHour)}一个");
                 _lines.Pop();
             }
         }
@@ -274,13 +274,13 @@ sealed class TooltipSources
         string key = _key();
         bool plan = Messages.HasListener("course.plan");
         var foot = new List<string>();
-        if (rows.Count > MaxLines) foot.Add($"{rows.Count - MaxLines} more");
+        if (rows.Count > MaxLines) foot.Add($"还有 {rows.Count - MaxLines} 种途径");
         if (key.Length > 0 && !key.Contains('+'))
         {
-            foot.Add($"{key} looks it up");
-            if (plan) foot.Add($"Shift+{key} plans it in Course");
+            foot.Add($"按 {key} 查找");
+            if (plan) foot.Add($"Shift+{key} 在航线中规划");
         }
-        _more.Text = string.Join(", ", foot);
+        _more.Text = string.Join("，", foot);
         _more.Visible = foot.Count > 0;
         return true;
     }
@@ -309,7 +309,7 @@ sealed class TooltipSources
                                || t.Task.TriggerGoal is ItemEquippedTrigger eq && eq.Item == item;
                     if (!hit) continue;
                     int pts = t.Task.Category.BasePoints;
-                    found.Add($"{e.DisplayName} guild task, {pts} point{(pts == 1 ? "" : "s")}: {TaskText(t)}");
+                    found.Add($"{e.DisplayName} 精通等级任务，{pts} 分：{TaskText(t)}");
                 }
             }
         }
@@ -334,8 +334,8 @@ sealed class TooltipSources
         return System.Text.RegularExpressions.Regex.Replace(text, @"\s+", " ").Trim();
     }
 
-    /// <summary>"3 hours", "2.5 days": the wait for one of something rare.</summary>
-    static string Every(double hours) => hours < 1.5 ? "hour" : hours < 48 ? $"{Math.Round(hours):N0} hours" : $"{hours / 24:N1} days";
+    /// <summary>"1 小时", "3 小时", "2.5 天": the wait for one of something rare.</summary>
+    static string Every(double hours) => hours < 1.5 ? "1 小时" : hours < 48 ? $"{Math.Round(hours):N0} 小时" : $"{hours / 24:N1} 天";
 
     static string Rate(double perHour) => perHour >= 100 ? $"{perHour:N0}" : perHour >= 10 ? $"{perHour:0}" : $"{perHour:0.#}";
 
@@ -343,16 +343,16 @@ sealed class TooltipSources
     static (string Text, string Odds) Line(Ref r)
     {
         string chance = SpyglassWindow.Chance(r.Chance);
-        string odds = chance.Length > 0 && chance != "always" ? chance : "";
-        string amount = r.Min is double lo ? (r.Max is double hi && hi > lo ? $"{lo:0} to {hi:0}" : $"{lo:0}") : "";
+        string odds = chance.Length > 0 && chance != "必得" ? chance : "";
+        string amount = r.Min is double lo ? (r.Max is double hi && hi > lo ? $"{lo:0}~{hi:0}" : $"{lo:0}") : "";
         return r.Type switch
         {
-            "ShopPurchase" => ("Shop" + (amount.Length > 0 && amount != "1" ? $", {amount} at a time" : ""), ""),
-            "Quest" => ($"Quest: {r.Name}", ""),
-            "Item" => ($"Opened from {r.Name}", odds),
-            "Dungeon" => ($"{r.Name} (dungeon)", odds),
+            "ShopPurchase" => ("商店" + (amount.Length > 0 && amount != "1" ? $"，每次 {amount}" : ""), ""),
+            "Quest" => ($"任务：{r.Name}", ""),
+            "Item" => ($"开启自 {r.Name}", odds),
+            "Dungeon" => ($"{r.Name}（地牢）", odds),
             "Enemy" => (r.Name, odds),
-            _ when Lookup.Kind(r).StartsWith("Made with") => ((r.Skill.Length > 0 ? r.Skill : "Made") + (amount.Length > 0 ? $", makes {amount}" : ""), ""),
+            _ when Lookup.IsMade(r) => ((r.Skill.Length > 0 ? Lookup.SkillZh(r.Skill) : "制作") + (amount.Length > 0 ? $"，产出 {amount}" : ""), ""),
             _ => (r.Name, odds),
         };
     }
@@ -370,6 +370,9 @@ sealed class TooltipSources
                 foreach (GameEntity en in game.Entities.GetAllObjects())
                 {
                     _skillIcons[en.DisplayName.ToString()] = en.Icon;
+                    // Key by the id too, so the English skill names in the item data find their icons in any language.
+                    string id = en.Id.ToString();
+                    if (id.Contains(':')) _skillIcons[id[(id.LastIndexOf(':') + 1)..]] = en.Icon;
                     if (en.Components.Values.Any(c => c is CombatActionComponent)) _skillIcons["*combat"] = en.Icon;
                 }
             }
@@ -379,7 +382,9 @@ sealed class TooltipSources
         {
             if (r.Type is "Enemy" or "Dungeon") return _skillIcons.GetValueOrDefault("*combat");
             if (r.Type == "Item") return game.Data.GetDataRegistryOutput<Item>().GetAllObjects().FirstOrDefault(i => i.Id.EndsWith(":" + r.Id))?.Icon;
-            return r.Skill.Length > 0 ? _skillIcons.GetValueOrDefault(r.Skill) : null;
+            if (r.Skill.Length > 0)
+                return _skillIcons.TryGetValue(r.Skill, out Texture2D? icon) ? icon : _skillIcons.GetValueOrDefault(Lookup.SkillZh(r.Skill));
+            return null;
         }
         catch { return null; }
     }
@@ -404,7 +409,7 @@ sealed class TooltipSources
                 for (Node? n = h; n != null; n = n.GetParent())
                     if (n == target) return Bound(_shown);
         }
-        catch (Exception e) { _log("Could not read the item under the mouse: " + e.Message); }
+        catch (Exception e) { _log("无法读取鼠标下的物品：" + e.Message); }
         return null;
     }
 }

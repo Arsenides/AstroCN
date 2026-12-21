@@ -171,7 +171,7 @@ public sealed class Hand
             if (want > 0)
             {
                 r.PetAllAnimals();
-                Note($"Petted {want} animal{(want == 1 ? "" : "s")}");
+                Note($"抚摸了 {want} 只动物");
                 did = true;
             }
         }
@@ -190,28 +190,28 @@ public sealed class Hand
                     cost = string.Join(", ", t.Currencies.Select(c => $"{c.Quantity:N0} {c.Currency.DisplayNameShort}").Concat(t.Items.Select(i => $"{i.Quantity:N0} {i.Item.DisplayName}")));
                     // What is short: items or currency you don't have, or GP that would go under the reserve.
                     missing = string.Join(", ",
-                        t.Items.Where(i => i.CurrentQuantity < i.Quantity).Select(i => $"{i.Quantity - i.CurrentQuantity:N0} more {i.Item.DisplayName}")
-                        .Concat(t.Currencies.Where(c => c.CurrentQuantity < c.Quantity).Select(c => $"{c.Quantity - c.CurrentQuantity:N0} more {c.Currency.DisplayNameShort}"))
+                        t.Items.Where(i => i.CurrentQuantity < i.Quantity).Select(i => $"还需 {i.Quantity - i.CurrentQuantity:N0} 个 {i.Item.DisplayName}")
+                        .Concat(t.Currencies.Where(c => c.CurrentQuantity < c.Quantity).Select(c => $"还需 {c.Quantity - c.CurrentQuantity:N0} {c.Currency.DisplayNameShort}"))
                         .Concat(t.Currencies.Where(c => c.Currency.Id == "MelvorBase:GoldPieces" && c.CurrentQuantity >= c.Quantity && c.CurrentQuantity - c.Quantity < Chores.GpReserve)
-                            .Select(_ => "GP above your reserve")));
+                            .Select(_ => "超出保留额的金币")));
                 }
                 if (missing.Length > 0)
                 {
-                    Blocked.Add($"{pname} ({pen.Maintenance:P0}) needs {missing}");
-                    Warn($"Can't repair {pname} ({pen.Maintenance:P0} maintenance): needs {missing}");
+                    Blocked.Add($"{pname}（{pen.Maintenance:P0}）需要 {missing}");
+                    Warn($"无法修复 {pname}（维护度 {pen.Maintenance:P0}）：需要 {missing}");
                     continue;
                 }
                 double before = pen.Maintenance;
                 pen.Repair();
                 if (pen.Maintenance > before)
                 {
-                    Note($"Repaired {pname} from {before:P0} for {cost}");
+                    Note($"修复了 {pname}，原维护度 {before:P0}，花费 {cost}");
                     did = true;
                 }
                 else
                 {
-                    Blocked.Add($"{pname} ({pen.Maintenance:P0}): the game refused the repair");
-                    Warn($"Can't repair {pname}: the game refused the repair");
+                    Blocked.Add($"{pname}（{pen.Maintenance:P0}）：游戏拒绝了修复");
+                    Warn($"无法修复 {pname}：游戏拒绝了修复");
                 }
             }
         }
@@ -254,7 +254,7 @@ public sealed class Hand
                 int before = m.GrainMillInventory.GetQuantity(i);
                 m.DepositItemToGrainMill(i, n);
                 int moved = m.GrainMillInventory.GetQuantity(i) - before;
-                if (moved > 0) { Note($"Put {moved:N0} {i.DisplayName} in the mill"); did = true; }
+                if (moved > 0) { Note($"将 {moved:N0} 个 {i.DisplayName} 放入磨坊"); did = true; }
             }
 
         if (Chores.MillRestart && _millStoppedEmpty && !m.IsActive && m.SelectedRecipe != null && m.CanCreateRecipe(m.SelectedRecipe))
@@ -263,7 +263,7 @@ public sealed class Hand
             {
                 _millStoppedEmpty = false;
                 _millWasActive = true;
-                Note($"Started the mill again ({m.SelectedRecipe.Recipe.DisplayName})");
+                Note($"重新启动了磨坊（{m.SelectedRecipe.Recipe.DisplayName}）");
                 did = true;
             }
         }
@@ -295,15 +295,15 @@ public sealed class Hand
     public string SwitchMill(Game game, ActiveGrainMillRecipe recipe)
     {
         FarmingGrainMillComponent? m = Mill(game);
-        if (m == null) return "No grain mill.";
+        if (m == null) return "没有谷物磨坊。";
         if (m.SelectedRecipe == recipe) return "";
         // Only what the game's own mill picker would let you pick.
-        if (!recipe.Recipe.Requirements.AreMet || !(recipe.Recipe.DisplayRequirements?.AreMet ?? true)) return "That product isn't unlocked yet.";
+        if (!recipe.Recipe.Requirements.AreMet || !(recipe.Recipe.DisplayRequirements?.AreMet ?? true)) return "该产物尚未解锁。";
         bool wasOn = m.IsActive;
         if (wasOn) m.ToggleGrainMillTimer(false);
         m.CollectReadyItems();
         m.SelectRecipe(recipe);
-        if (m.SelectedRecipe != recipe) { if (wasOn) m.ToggleGrainMillTimer(true); return "The game would not switch the product."; }
+        if (m.SelectedRecipe != recipe) { if (wasOn) m.ToggleGrainMillTimer(true); return "游戏未能切换产物。"; }
         string name = recipe.Recipe.DisplayName.ToString();
         if (wasOn || Chores.MillRestart)
         {
@@ -311,7 +311,7 @@ public sealed class Hand
             else _millStoppedEmpty = true;   // starts once it has the grain
         }
         _millWasActive = m.IsActive;
-        Note($"Mill now makes {name}");
+        Note($"磨坊开始生产 {name}");
         Changed?.Invoke();
         return "";
     }

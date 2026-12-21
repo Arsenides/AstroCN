@@ -30,7 +30,7 @@ static class BugReport
     {
         if (s_win == null) Build();
         s_mod.Clear();
-        s_mod.AddItem("Not sure / the loader");
+        s_mod.AddItem("不确定 / 加载器");
         foreach (ModInfo m in Loader.Mods.OrderBy(m => m.Name)) s_mod.AddItem(m.Name);
         int pick = Enumerable.Range(0, s_mod.ItemCount).FirstOrDefault(i => s_mod.GetItemText(i) == mod);
         // Default to a mod that hit errors this session, if there is one.
@@ -44,28 +44,28 @@ static class BugReport
 
     static void Build()
     {
-        s_win = new KitWindow("Report a bug", "nothing is sent until you paste it", new Vector2(620, 0), 72);
-        s_win.Body.AddChild(Kit.Row(Kit.Label("Which mod:", null, 0, "Dim"), s_mod = new OptionButton { CustomMinimumSize = new Vector2(220, 0) }));
+        s_win = new KitWindow("Report a bug", "在你粘贴之前不会发送任何内容", new Vector2(620, 0), 72);
+        s_win.Body.AddChild(Kit.Row(Kit.Label("哪个模组：", null, 0, "Dim"), s_mod = new OptionButton { CustomMinimumSize = new Vector2(220, 0) }));
 
-        s_win.Body.AddChild(Kit.Label("What happened, and what you expected instead. Steps to make it happen again help most.", null, 13, "Dim"));
+        s_win.Body.AddChild(Kit.Label("发生了什么，你期望的结果是什么。能复现问题的步骤最有帮助。", null, 13, "Dim"));
         s_what = new TextEdit
         {
             CustomMinimumSize = new Vector2(580, 160),
             WrapMode = TextEdit.LineWrappingMode.Boundary,
-            PlaceholderText = "Example: I queued Jump 3: Advanced Path in Course, but it ran the Simple Path.",
+            PlaceholderText = "示例：我在航线里排了「跳跃3：高级路径」，结果它跑的是「简单路径」。",
         };
         s_win.Body.AddChild(s_what);
 
-        s_log = new CheckBox { Text = $"Include the end of the log ({LogLines} lines). Your user name and home folder are taken out.", ButtonPressed = true };
+        s_log = new CheckBox { Text = $"附带日志末尾（{LogLines} 行）。用户名与主目录会被隐去。", ButtonPressed = true };
         s_win.Body.AddChild(s_log);
 
-        Button issue = Kit.Btn("Copy and open a GitHub issue", OpenIssue, action: true);
-        issue.TooltipText = "Copies the report, then opens a new issue on GitHub. Paste it into the description (" + PasteKey + "). Needs a free GitHub account.";
-        Button copy = Kit.Btn("Copy report", () => { DisplayServer.ClipboardSet(Build(true)); s_note.Text = "Copied. Paste it wherever you're reporting (Discord, GitHub)."; });
-        Button save = Kit.Btn("Save to file", Save);
-        save.TooltipText = "Writes it to the bug-reports folder inside mods and opens that folder.";
-        s_previewBtn = Kit.Btn("Preview", TogglePreview);
-        s_previewBtn.TooltipText = "Shows the whole report as it will be copied, log included.";
+        Button issue = Kit.Btn("复制并打开 GitHub Issue", OpenIssue, action: true);
+        issue.TooltipText = "复制报告，并在 GitHub 上打开新 Issue。将其粘贴到描述中（" + PasteKey + "）。需要免费的 GitHub 账号。";
+        Button copy = Kit.Btn("复制报告", () => { DisplayServer.ClipboardSet(Build(true)); s_note.Text = "已复制。粘贴到你要反馈的地方（Discord、GitHub）。"; });
+        Button save = Kit.Btn("保存为文件", Save);
+        save.TooltipText = "写入 mods 目录下的 bug-reports 文件夹并打开它。";
+        s_previewBtn = Kit.Btn("预览", TogglePreview);
+        s_previewBtn.TooltipText = "显示将要复制的完整报告，包括日志。";
         s_win.Body.AddChild(Kit.Row(issue, copy, save, Kit.Spacer(), s_previewBtn));
 
         // The report exactly as Copy gives it; follows the mod, the log box and your text (once you click out of it) while shown.
@@ -85,7 +85,7 @@ static class BugReport
         s_note.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         s_note.CustomMinimumSize = new Vector2(580, 0);
         s_win.Body.AddChild(s_note);
-        s_win.CloseText = "Close";
+        s_win.CloseText = "关闭";
     }
 
     static void TogglePreview()
@@ -93,12 +93,12 @@ static class BugReport
         if (s_preview.Visible)
         {
             s_preview.Visible = false;
-            s_previewBtn.Text = "Preview";
+            s_previewBtn.Text = "预览";
             s_win!.SetPage("");   // back to the size without it (or the size you dragged it to)
             return;
         }
         s_preview.Visible = true;
-        s_previewBtn.Text = "Hide preview";
+        s_previewBtn.Text = "收起预览";
         ShowPreview();
         s_win!.SetPage("preview");   // its own size while the preview shows
     }
@@ -107,7 +107,7 @@ static class BugReport
     {
         string report = Build(true);
         s_preview.Text = report;
-        s_note.Text = $"{report.Length:N0} characters.";
+        s_note.Text = $"共 {report.Length:N0} 个字符。";
     }
 
     static string Mod => s_mod.Selected <= 0 ? "Loader" : s_mod.GetItemText(s_mod.Selected);
@@ -182,8 +182,8 @@ static class BugReport
         string title = $"[{Mod}] " + (first.Length > 0 ? (first.Length > 70 ? first[..67] + "..." : first) : "Bug report");
         // The report goes on the clipboard: logs are too long for a link.
         string body = $"Paste the report from Astrolabe here ({PasteKey}). Screenshots help too.\n\n";
-        OS.ShellOpen($"https://github.com/{Updates.Repo}/issues/new?title={Uri.EscapeDataString(title)}&body={Uri.EscapeDataString(body)}");
-        s_note.Text = "Report copied. In the GitHub page that opened, click the description box and press " + PasteKey + ".";
+        OS.ShellOpen($"https://github.com/Astrolabe-Melvor/loader/issues/new?title={Uri.EscapeDataString(title)}&body={Uri.EscapeDataString(body)}");
+        s_note.Text = "报告已复制。在打开的 GitHub 页面中，点击描述框并按 " + PasteKey + " 粘贴。";
     }
 
     static void Save()
@@ -195,8 +195,8 @@ static class BugReport
             string file = Path.Combine(dir, $"{DateTime.Now:yyyy-MM-dd_HHmmss}_{Mod}.md");
             File.WriteAllText(file, Build(true));
             OS.ShellOpen(dir);
-            s_note.Text = "Saved " + Path.GetFileName(file) + ".";
+            s_note.Text = "已保存 " + Path.GetFileName(file) + "。";
         }
-        catch (Exception e) { s_note.Text = "Could not save: " + e.Message; }
+        catch (Exception e) { s_note.Text = "无法保存：" + e.Message; }
     }
 }

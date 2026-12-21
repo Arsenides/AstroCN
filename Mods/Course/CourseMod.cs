@@ -48,7 +48,7 @@ public sealed class CourseMod : IMod
                 Action = new ActionRef { Entity = combat.Id, Target = enemy.Length > 0 ? enemy : area, Area = area, Label = $"{combat.DisplayName}: {name}" },
                 Goal = Goal.Minutes, Amount = 60, Gear = "*keep",
             });
-            _queue.Raise($"Added {name} from Chart: an hour, in the gear you wear (edit the step to change it)");
+            _queue.Raise($"已从海图加入 {name}：一小时，穿当前装备（可编辑该步骤更改）");
         });
         _inbox = new Inbox(ctx.Directory, _queue, ctx.Log);
         _entry = ctx.AddWindow("Course", Toggle, Key.F6);
@@ -65,7 +65,7 @@ public sealed class CourseMod : IMod
         {
             if (node is not GamesByMalcs.Melvor2.GameMenus.GameView view) return;
             try { if (KitGame.Of(view) is GamesByMalcs.Melvor2.Game g) _queue?.Attach(g); }
-            catch (Exception e) { ctx.Log("Couldn't get ready for time away: " + e.Message); }
+            catch (Exception e) { ctx.Log("无法为离线时间做好准备：" + e.Message); }
         };
 
         double slowLoggedAt = 0;
@@ -95,7 +95,7 @@ public sealed class CourseMod : IMod
                 ctx.Log($"Slow frame: {total:0} ms: queue {queue:0}" + (parts.Length > 0 ? $" ({parts})" : "") + $", inbox {inbox:0}, window {window:0}, panel {hud:0}, page button {page:0}.");
             }
         };
-        ctx.Log("Ready. F6 opens the queue.");
+        ctx.Log("已就绪。F6 打开队列。");
     }
 
     /// <summary>This mod was called Action Queue before 0.6; bring its queues, history and plan cache over once.</summary>
@@ -119,9 +119,9 @@ public sealed class CourseMod : IMod
                 System.IO.File.Copy(f, to);
             }
             System.IO.Directory.Delete(old, true);
-            ctx.Log("Moved queues and history over from the old Action Queue folder.");
+            ctx.Log("已从旧的 Action Queue 文件夹迁移队列与历史。");
         }
-        catch (System.Exception e) { ctx.Log("Could not move the old Action Queue data: " + e.Message); }
+        catch (System.Exception e) { ctx.Log("无法迁移旧的 Action Queue 数据：" + e.Message); }
     }
 
     /// <summary>Other mods ask Course to plan an item: Messages.Publish("course.plan", ("item id", amount)).</summary>

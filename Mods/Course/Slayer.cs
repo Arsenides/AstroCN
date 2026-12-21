@@ -58,7 +58,7 @@ static class Slayer
                     areaName = area.DisplayName.ToString();
                     locked = !(area.UnlockRequirements?.AreMet ?? true);
                     fight = combat.Actions.FirstOrDefault(a => a.Ref.Target == e.Id && a.Ref.Area == area.Id)?.Ref
-                        ?? new ActionRef { Entity = combat.Id, Target = e.Id, Area = area.Id, Label = $"{combat.Name}: {e.DisplayName} ({areaName})" };
+                        ?? new ActionRef { Entity = combat.Id, Target = e.Id, Area = area.Id, Label = $"{combat.Name}：{e.DisplayName}（{areaName}）" };
                 }
                 catch { }
             }
@@ -79,7 +79,7 @@ static class Slayer
     public static string Summary(Game game)
     {
         var t = Tasks(game).Where(x => x.Enemy != null).ToList();
-        return t.Count == 0 ? "No slayer tasks right now." : "Your tasks: " + string.Join("; ", t.Select(x => $"{x.MasterName}: {x.EnemyName} {x.Done:N0} / {x.Length:N0}{(x.Locked ? " (area locked)" : "")}")) + ".";
+        return t.Count == 0 ? "当前没有屠杀者任务。" : "你的任务：" + string.Join("；", t.Select(x => $"{x.MasterName}：{x.EnemyName} {x.Done:N0} / {x.Length:N0}{(x.Locked ? "（区域未解锁）" : "")}")) + "。";
     }
 
     /// <summary>The task (if any) a monster is for, as "Slayer task from Galan: 24 / 175".</summary>
@@ -87,7 +87,7 @@ static class Slayer
     {
         var set = enemies.ToHashSet();
         var hit = Tasks(game).Where(t => t.Enemy != null && set.Contains(t.Enemy)).ToList();
-        return hit.Count == 0 ? "" : string.Join(" ", hit.Select(t => $"Slayer task from {t.MasterName}: {t.Done:N0} / {t.Length:N0}."));
+        return hit.Count == 0 ? "" : string.Join(" ", hit.Select(t => $"屠杀者任务（{t.MasterName}）：{t.Done:N0} / {t.Length:N0}。"));
     }
 
 
@@ -96,17 +96,17 @@ static class Slayer
 
     public static string Reroll(Game game, SlayerTask t)
     {
-        if (t.Enemy == null) return "no task to reroll";
-        if (Have(game, t.Reroll.Currency) < t.Reroll.Quantity) return $"needs {CostText(t.Reroll)}";
+        if (t.Enemy == null) return "没有可刷新的任务";
+        if (Have(game, t.Reroll.Currency) < t.Reroll.Quantity) return $"需要 {CostText(t.Reroll)}";
         try { t.Master.RerollTask(); } catch (Exception e) { return e.Message; }
         return "";
     }
 
     public static string Extend(Game game, SlayerTask t)
     {
-        if (t.Enemy == null) return "no task to extend";
-        if (t.Extended) return "already extended";
-        if (Have(game, t.Extend.Currency) < t.Extend.Quantity) return $"needs {CostText(t.Extend)}";
+        if (t.Enemy == null) return "没有可延长的任务";
+        if (t.Extended) return "已延长";
+        if (Have(game, t.Extend.Currency) < t.Extend.Quantity) return $"需要 {CostText(t.Extend)}";
         try { t.Master.ExtendTask(); } catch (Exception e) { return e.Message; }
         return "";
     }
@@ -125,12 +125,12 @@ static class Slayer
                 string was = t.EnemyName;
                 if (Reroll(game, t).Length > 0) break;
                 t = Tasks(game).First(x => x.MasterId == t.MasterId);
-                said.Add($"rerolled {was} from {t.MasterName} ({CostText(t0.Reroll)}), now {t.EnemyName}");
+                said.Add($"已从 {t.MasterName} 刷新 {was}（{CostText(t0.Reroll)}），现在是 {t.EnemyName}");
             }
             if (t.Enemy != null && !t.Extended && state.SlayerExtend.Contains(t.MasterId) && !state.SlayerSkip.Contains(t.Enemy.Id) && CanPay(game, state, t.Extend))
-                if (Extend(game, t).Length == 0) said.Add($"extended {t.EnemyName} from {t.MasterName} ({CostText(t.Extend)})");
+                if (Extend(game, t).Length == 0) said.Add($"已延长 {t.MasterName} 的 {t.EnemyName} 任务（{CostText(t.Extend)}）");
         }
-        return string.Join("; ", said);
+        return string.Join("；", said);
     }
 
     /// <summary>The task to fight now: highest master first, skipping locked areas, monsters you skip and ones that

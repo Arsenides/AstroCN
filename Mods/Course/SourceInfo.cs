@@ -51,7 +51,7 @@ static class SourceInfo
                 if (!wanted.Contains(k)) continue;
                 if (result.TryGetValue(k, out var had) && had.Item1) continue;   // a monster in several areas: open in one is enough
                 string shut = Catalog.Shut(game, a.Ref);
-                result[k] = (shut.Length == 0, shut.StartsWith("needs ") ? shut[6..] : shut, 0);
+                result[k] = (shut.Length == 0, shut.StartsWith("需要 ") ? shut[3..] : shut, 0);
             }
         if (PlanData.Loaded is PlanData d)
             foreach (var r in d.Rates)

@@ -61,20 +61,20 @@ public sealed class Watcher
 
     public static readonly Dictionary<Kind, string> Names = new()
     {
-        [Kind.LevelUp] = "A skill levels up",
-        [Kind.Pet] = "You find a pet",
-        [Kind.NewItem] = "An item enters your bank for the first time ever",
-        [Kind.LowFood] = "Combat food is running low",
-        [Kind.NoFood] = "Combat food runs out",
-        [Kind.BankFull] = "The bank is nearly full",
-        [Kind.Idle] = "Nothing is running",
-        [Kind.ShopBought] = "Hold buys something by your shop rules",
-        [Kind.ShopUnlocked] = "A shop purchase you have a rule for unlocks",
-        [Kind.Farming] = "Farming or ranching needs you (from Deckhand: can't pay automation or a repair, bank full at harvest, no compost)",
-        [Kind.Queue] = "Course finishes its queue, skips a step or pauses (good for Discord while you're away)",
-        [Kind.RareDrop] = "A rare drop comes in (from Logbook: at most once per 40 actions of what you're doing)",
-        [Kind.MasteryRank] = "A skill's Mastery Guild reaches a new rank",
-        [Kind.Away] = "You come back from time away: one note with the levels, ranks, pets and new items gained meanwhile (instead of one alert each)",
+        [Kind.LevelUp] = "技能升级",
+        [Kind.Pet] = "发现宠物",
+        [Kind.NewItem] = "物品首次进入你的仓库",
+        [Kind.LowFood] = "战斗食物即将耗尽",
+        [Kind.NoFood] = "战斗食物耗尽",
+        [Kind.BankFull] = "仓库即将装满",
+        [Kind.Idle] = "没有任何进行中的活动",
+        [Kind.ShopBought] = "货舱按你的商店规则完成购买",
+        [Kind.ShopUnlocked] = "有规则的商店购买已解锁",
+        [Kind.Farming] = "农务或畜牧需要你（来自水手：无法支付自动化或修理费、收获时仓库已满、没有堆肥）",
+        [Kind.Queue] = "航线完成队列、跳过步骤或暂停（适合离开时发送到 Discord）",
+        [Kind.RareDrop] = "获得稀有掉落（来自航海日志：正在做的事每 40 次动作至多一次）",
+        [Kind.MasteryRank] = "技能的精通等级达到新等级",
+        [Kind.Away] = "离线归来：用一条提示汇总期间获得的等级、精通等级、宠物和新物品（而不是各发一条提醒）",
     };
 
     readonly string _folder;
@@ -118,13 +118,13 @@ public sealed class Watcher
             if (away != null) away.Add(text); else Raise(k, text, skill);
         }
 
-        while (_pets.TryDequeue(out string? pet)) Gained(Kind.Pet, $"Found a pet: {pet}");
+        while (_pets.TryDequeue(out string? pet)) Gained(Kind.Pet, $"发现宠物：{pet}");
 
         // Level ups.
         foreach (GameEntity e in game.LeveledEntities.OfType<GameEntity>())
         {
             int lv = e.Components.Values.OfType<ExperienceComponent>().FirstOrDefault()?.Level ?? 0;
-            if (_levels.TryGetValue(e.Id, out int was) && lv > was) Gained(Kind.LevelUp, $"{e.DisplayName} reached level {lv}", e.Id);
+            if (_levels.TryGetValue(e.Id, out int was) && lv > was) Gained(Kind.LevelUp, $"{e.DisplayName} 升到了 {lv} 级", e.Id);
             _levels[e.Id] = lv;
         }
 
@@ -134,7 +134,7 @@ public sealed class Watcher
             if (e.Components.Values.OfType<MasteryGuildComponent>().FirstOrDefault() is not { } guild) continue;
             string rank = guild.CurrentRank?.Id ?? "";
             if (_ranks.TryGetValue(e.Id, out string? had) && had != rank && rank.Length > 0)
-                Gained(Kind.MasteryRank, $"{e.DisplayName} Mastery Guild: {guild.CurrentRank!.DisplayName}", e.Id);
+                Gained(Kind.MasteryRank, $"{e.DisplayName} 精通等级：{guild.CurrentRank!.DisplayName}", e.Id);
             _ranks[e.Id] = rank;
         }
 
@@ -152,38 +152,38 @@ public sealed class Watcher
                 _seenDirty = true;
                 if (first) continue;
                 if (away != null) fresh.Add(st.Item.DisplayName.ToString());
-                else Raise(Kind.NewItem, $"New item: {st.Item.DisplayName}");
+                else Raise(Kind.NewItem, $"新物品：{st.Item.DisplayName}");
             }
-            if (fresh.Count > 0) away!.Add(fresh.Count == 1 ? $"New item: {fresh[0]}" : $"{fresh.Count} new items: {Few(fresh, 8)}");
+            if (fresh.Count > 0) away!.Add(fresh.Count == 1 ? $"新物品：{fresh[0]}" : $"新物品 {fresh.Count} 种：{Few(fresh, 8)}");
             if (_seenDirty) { _seenDirty = false; Write(SeenFile, _seen); }
 
             // Bank space.
             int left = any.Inventory.MaxStacks - any.Inventory.StackCount;
             Condition(Kind.BankFull, any.Inventory.MaxStacks > 0 && left <= Options.BankSlots,
-                left <= 0 ? "The bank is full" : $"The bank has {left} free slot{(left == 1 ? "" : "s")} left");
+                left <= 0 ? "仓库已满" : $"仓库还剩 {left} 个空位");
         }
 
-        if (away is { Count: > 0 }) Raise(Kind.Away, "While you were away: " + Few(away, 12, "; "));
+        if (away is { Count: > 0 }) Raise(Kind.Away, "离线期间：" + Few(away, 12, "；"));
 
         // Food, while fighting.
         if (running is CombatActionComponent && running.Entity.Components.Values.OfType<FoodComponent>().FirstOrDefault() is FoodComponent food)
         {
             int n = food.SelectedFood == null ? 0 : food.Inventory.GetQuantity(food.SelectedFood.Item);
-            string what = food.SelectedFood?.Item.DisplayName.ToString() ?? "food";
-            Condition(Kind.NoFood, n <= 0, food.SelectedFood == null ? "No food selected for combat" : $"Out of {what}");
-            Condition(Kind.LowFood, n > 0 && n <= Options.LowFood, $"Only {n} {what} left");
+            string what = food.SelectedFood?.Item.DisplayName.ToString() ?? "食物";
+            Condition(Kind.NoFood, n <= 0, food.SelectedFood == null ? "战斗未选择食物" : $"{what} 已用完");
+            Condition(Kind.LowFood, n > 0 && n <= Options.LowFood, $"只剩 {n} 个{what}");
         }
         else { _active.Remove(Kind.NoFood); _active.Remove(Kind.LowFood); }
 
         // Nothing running for a while.
         if (running != null) _idleSince = -1;
         else if (_idleSince < 0) _idleSince = now;
-        Condition(Kind.Idle, _idleSince >= 0 && now - _idleSince >= Options.IdleSeconds, "Your character is not doing anything");
+        Condition(Kind.Idle, _idleSince >= 0 && now - _idleSince >= Options.IdleSeconds, "你的角色当前没有进行任何活动");
     }
 
     // "a, b, c and 4 more"
     static string Few(List<string> parts, int max, string sep = ", ") =>
-        parts.Count <= max ? string.Join(sep, parts) : string.Join(sep, parts.Take(max)) + $"{sep}and {parts.Count - max} more";
+        parts.Count <= max ? string.Join(sep, parts) : string.Join(sep, parts.Take(max)) + $" 等另外 {parts.Count - max} 项";
 
     /// <summary>Raises once when the condition turns true; again only after it has cleared.</summary>
     void Condition(Kind k, bool on, string text)
@@ -204,20 +204,20 @@ public sealed class Watcher
 
     static readonly Dictionary<Kind, (string Title, int Color)> s_look = new()
     {
-        [Kind.LevelUp] = ("Level up", 0x8FD46F),
-        [Kind.Pet] = ("Pet found", 0xC58CF0),
-        [Kind.NewItem] = ("New item", 0x8EC9EE),
-        [Kind.LowFood] = ("Food running low", 0xF0C348),
-        [Kind.NoFood] = ("Out of food", 0xEC7F6C),
-        [Kind.BankFull] = ("Bank nearly full", 0xF0C348),
-        [Kind.Idle] = ("Doing nothing", 0xA7A49B),
-        [Kind.ShopBought] = ("Bought from the shop", 0x8FD46F),
-        [Kind.ShopUnlocked] = ("Shop purchase unlocked", 0x8EC9EE),
-        [Kind.Farming] = ("Farming or ranching needs you", 0xF0C348),
-        [Kind.Queue] = ("Course", 0x8EC9EE),
-        [Kind.RareDrop] = ("Rare drop", 0xC58CF0),
-        [Kind.MasteryRank] = ("Mastery Guild rank", 0xE0B252),
-        [Kind.Away] = ("While you were away", 0x8FD46F),
+        [Kind.LevelUp] = ("升级", 0x8FD46F),
+        [Kind.Pet] = ("发现宠物", 0xC58CF0),
+        [Kind.NewItem] = ("新物品", 0x8EC9EE),
+        [Kind.LowFood] = ("食物即将耗尽", 0xF0C348),
+        [Kind.NoFood] = ("食物耗尽", 0xEC7F6C),
+        [Kind.BankFull] = ("仓库即将装满", 0xF0C348),
+        [Kind.Idle] = ("没有进行任何活动", 0xA7A49B),
+        [Kind.ShopBought] = ("从商店购买", 0x8FD46F),
+        [Kind.ShopUnlocked] = ("商店购买解锁", 0x8EC9EE),
+        [Kind.Farming] = ("农务或畜牧需要你", 0xF0C348),
+        [Kind.Queue] = ("航线", 0x8EC9EE),
+        [Kind.RareDrop] = ("稀有掉落", 0xC58CF0),
+        [Kind.MasteryRank] = ("精通等级", 0xE0B252),
+        [Kind.Away] = ("离线期间", 0x8FD46F),
     };
 
     /// <summary>What the character is up to, for the Discord post.</summary>
@@ -229,12 +229,12 @@ public sealed class Watcher
         try
         {
             ActionComponent? running = game.ActionManager.ActiveActions.FirstOrDefault();
-            fields.Add(new { name = "Doing", value = running == null ? "nothing" : running.Entity.DisplayName.ToString(), inline = true });
+            fields.Add(new { name = "正在做", value = running == null ? "无" : running.Entity.DisplayName.ToString(), inline = true });
             ActionComponent? any = running ?? game.Entities.GetAllObjects().SelectMany(x => x.Components.Values).OfType<ActionComponent>().FirstOrDefault();
             if (any != null && any.Inventory.MaxStacks > 0)
-                fields.Add(new { name = "Bank", value = $"{any.Inventory.StackCount} / {any.Inventory.MaxStacks}", inline = true });
+                fields.Add(new { name = "仓库", value = $"{any.Inventory.StackCount} / {any.Inventory.MaxStacks}", inline = true });
             int total = game.LeveledEntities.OfType<GameEntity>().Sum(e => e.Components.Values.OfType<ExperienceComponent>().FirstOrDefault()?.Level ?? 0);
-            fields.Add(new { name = "Total level", value = total.ToString("N0"), inline = true });
+            fields.Add(new { name = "总等级", value = total.ToString("N0"), inline = true });
         }
         catch { }
         return fields;
@@ -246,7 +246,7 @@ public sealed class Watcher
     {
         string url = Options.Webhook.Trim();
         if (!url.StartsWith("https://")) return;
-        var (title, color) = kind is Kind k && s_look.TryGetValue(k, out var look) ? look : ("Astrolabe Beacon", 0x2F8F9D);
+        var (title, color) = kind is Kind k && s_look.TryGetValue(k, out var look) ? look : ("星盘信标", 0x2F8F9D);
         var embed = new
         {
             author = new { name = _character.Length > 0 ? _character : "Melvor Idle 2" },
@@ -254,7 +254,7 @@ public sealed class Watcher
             description = text,
             color,
             fields = fields ?? new List<object>(),
-            footer = new { text = "Astrolabe Beacon" },
+            footer = new { text = "星盘信标" },
             timestamp = DateTime.UtcNow.ToString("o"),
         };
         string body = JsonSerializer.Serialize(new { embeds = new[] { embed } });
@@ -263,9 +263,9 @@ public sealed class Watcher
             try
             {
                 using var res = await s_http.PostAsync(url, new StringContent(body, Encoding.UTF8, "application/json"));
-                if (!res.IsSuccessStatusCode) _log($"Discord answered {(int)res.StatusCode}");
+                if (!res.IsSuccessStatusCode) _log($"Discord 返回状态码 {(int)res.StatusCode}");
             }
-            catch (Exception e) { _log("Discord: " + e.Message); }
+            catch (Exception e) { _log("Discord：" + e.Message); }
         });
     }
 
@@ -276,7 +276,7 @@ public sealed class Watcher
         Raise(k, text);
     }
 
-    public void Test(Kind k, string skill = "") => Raise(k, "Test: " + Names[k], skill, test: true);
+    public void Test(Kind k, string skill = "") => Raise(k, "测试：" + Names[k], skill, test: true);
 
     void Begin(Game game)
     {
@@ -295,7 +295,7 @@ public sealed class Watcher
                 if (e.Components.Values.OfType<MasteryGuildComponent>().FirstOrDefault() is { } guild)
                     _ranks[e.Id] = guild.CurrentRank?.Id ?? "";
         }
-        catch (Exception x) { _log("Could not read levels at load: " + x.Message); }
+        catch (Exception x) { _log("加载时无法读取等级：" + x.Message); }
     }
 
     void Hook(Game game)
@@ -308,7 +308,7 @@ public sealed class Watcher
             // May be raised on the offline thread: queue it, report it on the next check.
             bus?.PetUnlocked.Subscribe((_, e) => _pets.Enqueue(e.ActivePet.Pet.DisplayName.ToString()));
         }
-        catch (Exception e) { _log("Pet alerts unavailable: " + e.Message); }
+        catch (Exception e) { _log("宠物提醒不可用：" + e.Message); }
     }
 
     string SeenFile
@@ -330,7 +330,7 @@ public sealed class Watcher
             Directory.CreateDirectory(Path.GetDirectoryName(file)!);
             File.WriteAllText(file, JsonSerializer.Serialize(value));
         }
-        catch (Exception e) { _log("Could not save: " + e.Message); }
+        catch (Exception e) { _log("无法保存：" + e.Message); }
     }
 
     static T? Read<T>(string file) where T : class

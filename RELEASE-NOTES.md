@@ -1,6 +1,12 @@
-Extract the zips into the Melvor Idle 2 game folder (next to the game's program): the loader first, then any mods. `AstrolabeAll` has everything. Linux and Steam Deck: the `-Linux-` zips for the native game, the Windows zips under Proton; mod zips are the same on both. Mac with Apple Silicon: don't extract the zips; close the game and paste `curl -fsSL https://raw.githubusercontent.com/Astrolabe-Melvor/loader/main/Install-Release.sh | bash` into Terminal, which installs the `-Mac-` zips. Close the game first when updating; your settings are kept.
+Extract the zips into the Melvor Idle 2 game folder (next to the game's program): the loader first, then any mods. `AstrolabeAll` has everything. Linux and Steam Deck: the `-Linux-` zips for the native game, the Windows zips under Proton; mod zips are the same on both. Mac with Apple Silicon: don't extract the zips; close the game and paste `curl -fsSL https://raw.githubusercontent.com/Arsenides/AstroCN/main/Install-Release.sh | bash` into Terminal, which installs the `-Mac-` zips. Close the game first when updating; your settings are kept.
 
 Already using Melvor Mod Loader? Keep it and extract only the mod zips you want. Astrolabe mods now run on either loader. Update all Astrolabe mods together with this release.
+
+## 0.5.15.1
+跟进上游 0.5.15，并把新增界面文本完整汉化。把 zip 解压到 Melvor Idle 2 游戏目录即可，安装方式与上游相同；先关游戏。
+
+- 新增内容汉化：航线 0.16.6 的黑暗区域光照、战斗祝祭与埋葬骨头步骤、战斗前治疗与食物设置（新增「食物」选项页）、分享代码扩充字段；望远镜 0.5.6 的采集类配方收益；海图 0.1.3 的食物与黑暗区域信息；加载器 0.5.14/0.5.15 的迟到帧日志等。
+- 版本号：0.5.15.1（上游 0.5.15 + 汉化修订 1）。
 
 ## 0.5.15
 - Course 0.16.6: healing in fights no longer eats after every hit. Eating by hand restarts your attack, so Course now eats only when one of the monster's biggest hits could knock you out before the game's auto-eat (never above half HP), or, if you pick it, only below an HP % you set (Options > Food: Heal in fights, Eat).

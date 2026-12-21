@@ -54,8 +54,8 @@ static class Mastery
     public static string Progress(Game game, string entityId, string rankId, ActionRef? on = null)
     {
         if (Guild(game, entityId) is not { } g || Ranks(g).FirstOrDefault(r => r.Id == rankId) is not { } rank) return "";
-        string text = $"{g.CurrentPoints:N0} / {g.GetPointsForRank(rank):N0} points ({g.CurrentRank.DisplayName})";
-        return On(game, entityId, on) is { } task ? $"{text}; on: {Describe(task.Task)}" : text;
+        string text = $"{g.CurrentPoints:N0} / {g.GetPointsForRank(rank):N0} 分（{g.CurrentRank.DisplayName}）";
+        return On(game, entityId, on) is { } task ? $"{text}；正在做：{Describe(task.Task)}" : text;
     }
 
     /// <summary>
@@ -127,7 +127,7 @@ static class Mastery
         Open(game, entityId).Where(p => p.Action == null && !(p.Wear != null && CanWear(game, p.Wear))).OrderBy(p => p.Points).ToList();
 
     /// <summary>A task in the player's list: its words, and what it's waiting on when Course knows ("needs Seed Bait in the bank").</summary>
-    public static string YoursText(Pick p) => p.Need.Length > 0 ? $"{Describe(p.Task)} ({p.Need})" : Describe(p.Task);
+    public static string YoursText(Pick p) => p.Need.Length > 0 ? $"{Describe(p.Task)}（{p.Need}）" : Describe(p.Task);
 
     /// <summary>The task counts only catches made using bait (Hunting).</summary>
     public static bool NeedsBait(Pick? p) => p?.Task.Task.Goal is TrapAnimalGoal { UsingBait: true };
@@ -352,7 +352,7 @@ static class Mastery
                     if (hunt.Action == null) return (null, None);
                     if (tg.UsingBait && tg.Animal.PreferredBait is { } bait && Queue.BankCount(game, bait.Id) <= 0)
                     {
-                        s_need = $"needs {bait.DisplayName} in the bank";
+                        s_need = $"需要仓库里有{bait.DisplayName}";
                         return (null, None);
                     }
                     double per = Hunting.CatchesPerHour(game, hunt.Animal);
@@ -574,13 +574,13 @@ static class Mastery
                 string key = "prio|" + spot.Recipe.Id;
                 if (!state.FishRestore.ContainsKey(key)) state.FishRestore[key] = spot.PriorityProduct?.Id ?? "";
                 spot.SetPriorityProduct(prio);
-                if (spot.PriorityProduct == prio) said.Add($"priority fish {prio.DisplayName}");
+                if (spot.PriorityProduct == prio) said.Add($"优先级鱼类 {prio.DisplayName}");
             }
 
             // Bait.
-            if (!game.Entities.TryGetObjectById(action.Entity, out GameEntity? e) || e == null) return string.Join(", ", said);
+            if (!game.Entities.TryGetObjectById(action.Entity, out GameEntity? e) || e == null) return string.Join("，", said);
             FishingBaitComponent? bc = e.Components.Values.OfType<FishingBaitComponent>().FirstOrDefault();
-            if (bc == null) return string.Join(", ", said);
+            if (bc == null) return string.Join("，", said);
             Item? cur = bc.SelectedBait is { } sb && Queue.BankCount(game, sb.Id) > 0 ? sb : null;
             double fc0 = spot.Stats.FishChance.Value - Bonus(cur, "FlatFishChance");
             double d0 = spot.Stats.DoublingChance.Total.Value - Bonus(cur, "DoublingChance");
@@ -603,11 +603,11 @@ static class Mastery
             {
                 if (!state.FishRestore.ContainsKey("bait")) state.FishRestore["bait"] = bc.SelectedBait?.Id ?? "";
                 bc.SelectBait(bestBait);
-                if (bc.SelectedBait == bestBait) said.Add($"bait {bestBait.DisplayName}");
+                if (bc.SelectedBait == bestBait) said.Add($"诱饵 {bestBait.DisplayName}");
             }
         }
         catch { }
-        return string.Join(", ", said);
+        return string.Join("，", said);
     }
 
     /// <summary>Puts back the priority fish and bait a Mastery step changed. Returns what it put back.</summary>
@@ -629,7 +629,7 @@ static class Mastery
                         if (e.Components.Values.OfType<FishingBaitComponent>().FirstOrDefault() is { } bc && bc.SelectedBait?.Id != (was.Length == 0 ? null : was))
                         {
                             bc.SelectBait(Find(was));
-                            said.Add(was.Length == 0 ? "no bait" : $"bait {Find(was)?.DisplayName}");
+                            said.Add(was.Length == 0 ? "未使用诱饵" : $"诱饵 {Find(was)?.DisplayName}");
                         }
                     }
                     else if (key.StartsWith("prio|", StringComparison.Ordinal)
@@ -637,14 +637,14 @@ static class Mastery
                              && (spot.PriorityProduct?.Id ?? "") != was)
                     {
                         spot.SetPriorityProduct(Find(was));
-                        said.Add($"{spot.Recipe.DisplayName}: " + (was.Length == 0 ? "no priority fish" : $"priority {Find(was)?.DisplayName}"));
+                        said.Add($"{spot.Recipe.DisplayName}：" + (was.Length == 0 ? "未设优先级鱼类" : $"优先级鱼类 {Find(was)?.DisplayName}"));
                     }
                 }
             }
         }
         catch { }
         state.FishRestore.Clear();
-        return string.Join(", ", said);
+        return string.Join("，", said);
     }
 
     // ---- equip tasks ----
@@ -681,13 +681,13 @@ static class Mastery
                 var p = new Pick(t, null, t.Task.Category.BasePoints, double.NaN, wear);
                 if (TryOn(game, p.Wear!))
                 {
-                    done.Add($"{e.DisplayName}: equipped {p.Wear!.DisplayName} (+{p.Points} point{(p.Points == 1 ? "" : "s")})");
+                    done.Add($"{e.DisplayName}：已穿上 {p.Wear!.DisplayName}（+{p.Points} 分）");
                     if (keep != null) AskKeep(p.Wear!.Id, keep);
                 }
             }
         }
         if (done.Count > 0) s_open.Clear();
-        return string.Join("; ", done);
+        return string.Join("；", done);
     }
 
     /// <summary>
@@ -711,7 +711,7 @@ static class Mastery
                     ?? ce.Equipment.GetAvailableSlotsForItem(item).FirstOrDefault();
                 if (at == null) return;
                 ce.ItemEquipping.EquipItem(item, 1, at.Slot.Slot);
-                if (ce.Equipment.IsItemEquipped(item)) note($"Kept {item.DisplayName} on: {why} (Chart)");
+                if (ce.Equipment.IsItemEquipped(item)) note($"保留 {item.DisplayName}：{why}（海图）");
             }
             catch { }
         })));

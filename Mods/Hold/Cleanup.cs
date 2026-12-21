@@ -55,7 +55,7 @@ static class Cleanup
     }
 
     public static bool Loading => s_loading != null && !s_loading.IsCompleted;
-    public static string State { get; private set; } = "not loaded";
+    public static string State { get; private set; } = "未加载";
     public static bool Ready => s_facts != null;
 
     /// <summary>Downloads the data again even if the copy here is recent (after a game update).</summary>
@@ -75,7 +75,7 @@ static class Cleanup
         if (s_facts == null && File.Exists(file)) s_facts = Parse(File.ReadAllText(file), log);
         bool stale = s_force || s_facts == null || DateTime.UtcNow - File.GetLastWriteTimeUtc(file) > TimeSpan.FromDays(1);
         s_force = false;
-        if (!stale) { State = "ready"; return; }
+        if (!stale) { State = "就绪"; return; }
         s_lastTry = DateTime.UtcNow;
         s_loading = Task.Run(async () =>
         {
@@ -84,7 +84,7 @@ static class Cleanup
             {
                 try
                 {
-                    State = url == ToolsUrl ? "asking Astrolabe Tools" : "downloading from the wiki";
+                    State = url == ToolsUrl ? "正在询问星盘工具" : "正在从 Wiki 下载";
                     using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(url == ToolsUrl ? 2 : 30));
                     string json = await http.GetStringAsync(url, cts.Token);
                     var got = Parse(json, log);
@@ -92,12 +92,12 @@ static class Cleanup
                     s_facts = got;
                     Directory.CreateDirectory(folder);
                     File.WriteAllText(file, json);
-                    State = "ready";
+                    State = "就绪";
                     return;
                 }
                 catch { }
             }
-            State = s_facts != null ? "ready (offline copy)" : "failed";
+            State = s_facts != null ? "就绪（离线副本）" : "失败";
         });
     }
 
@@ -126,7 +126,7 @@ static class Cleanup
             }
             return map;
         }
-        catch (Exception e) { log("cleanup.json unreadable: " + e.Message); return null; }
+        catch (Exception e) { log("cleanup.json 无法解析：" + e.Message); return null; }
     }
 
     static string Local(string id) => id.Contains(':') ? id[(id.IndexOf(':') + 1)..] : id;
@@ -169,15 +169,19 @@ static class Cleanup
             if (f.G > 0)
             {
                 if (f.U) continue;   // also an ingredient or upgrade material
-                if (r.Qty > f.K) { list.Add(new CleanRow(r, "spare", f.K, $"you can only wear {(f.K == 1 ? "one" : "two")}")); continue; }
+                if (r.Qty > f.K) { list.Add(new CleanRow(r, "spare", f.K, $"你只能同时佩戴 {(f.K == 1 ? "一件" : "两件")}")); continue; }
                 if (f.G == 1 && !f.B && !f.E)
                 {
                     string? better = gear.FirstOrDefault(b => b != id && F[b].C == f.C && !F[b].B && Beats(F[b], f));
-                    if (better != null) list.Add(new CleanRow(r, "outgrown", 0, $"{F[better].N} is better on every stat"));
+                    if (better != null)
+                    {
+                        string betterName = bank.FirstOrDefault(x => Local(x.Item.Id) == better)?.Name ?? F[better].N;
+                        list.Add(new CleanRow(r, "outgrown", 0, $"{betterName} 在每项属性上都更好"));
+                    }
                 }
                 continue;
             }
-            if (f.X) list.Add(new CleanRow(r, "unused", 0, "nothing in the game uses it"));
+            if (f.X) list.Add(new CleanRow(r, "unused", 0, "游戏中没有任何东西用到它"));
         }
         int Order(string g) => g == "spare" ? 0 : g == "outgrown" ? 1 : 2;
         return list.OrderBy(x => Order(x.Group)).ThenByDescending(x => x.Worth).ToList();

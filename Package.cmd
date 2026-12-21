@@ -105,10 +105,10 @@ dir /b "%DIST%\*.zip"
 if /i "%~1"=="release" (
   where gh >nul 2>nul || ( echo The gh CLI is needed to upload: https://cli.github.com & pause & exit /b 1 )
   set "TAG=v%LVER%"
-  echo Uploading to the GitHub release !TAG! of Astrolabe-Melvor/loader...
+  echo Uploading to the GitHub release !TAG! of Arsenides/AstroCN...
   rem A second release run for the same version refreshes the notes too, not only the zips.
-  gh release view !TAG! -R Astrolabe-Melvor/loader >nul 2>nul && gh release edit !TAG! -R Astrolabe-Melvor/loader -F "%~dp0RELEASE-NOTES.md" || gh release create !TAG! -R Astrolabe-Melvor/loader -t "Astrolabe %LVER%" -F "%~dp0RELEASE-NOTES.md"
-  gh release upload !TAG! "%DIST%\*.zip" -R Astrolabe-Melvor/loader --clobber
+  gh release view !TAG! -R Arsenides/AstroCN >nul 2>nul && gh release edit !TAG! -R Arsenides/AstroCN -F "%~dp0RELEASE-NOTES.md" || gh release create !TAG! -R Arsenides/AstroCN -t "Astrolabe %LVER%" -F "%~dp0RELEASE-NOTES.md"
+  gh release upload !TAG! "%DIST%\*.zip" -R Arsenides/AstroCN --clobber
 )
 pause
 exit /b 0

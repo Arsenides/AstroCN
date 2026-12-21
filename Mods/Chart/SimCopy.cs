@@ -108,8 +108,8 @@ sealed class SimCopy : IDisposable
     SimCopy(Game g)
     {
         _g = g;
-        _combat = g.Entities.GetAllObjects().OfType<CombatEntity>().FirstOrDefault() ?? throw new InvalidOperationException("the copy has no combat");
-        _bank = g.Entities.GetAllObjects().OfType<BankEntity>().FirstOrDefault() ?? throw new InvalidOperationException("the copy has no bank");
+        _combat = g.Entities.GetAllObjects().OfType<CombatEntity>().FirstOrDefault() ?? throw new InvalidOperationException("副本中没有战斗系统");
+        _bank = g.Entities.GetAllObjects().OfType<BankEntity>().FirstOrDefault() ?? throw new InvalidOperationException("副本中没有仓库");
         _weather = g.Entities.GetAllObjects().OfType<TimeAndWeatherEntity>().FirstOrDefault();
         _rng = s_rngProp?.GetValue(g) as Xoshiro256StarStarRandom;
     }
@@ -432,8 +432,8 @@ sealed class SimCopy : IDisposable
             }
             Fights++;
         }
-        catch (OperationCanceledException) { r.Failed = true; r.Note = "Cancelled"; }
-        catch (Exception e) { r.Failed = true; r.Note = "The fight failed: " + e.Message; }
+        catch (OperationCanceledException) { r.Failed = true; r.Note = "已取消"; }
+        catch (Exception e) { r.Failed = true; r.Note = "战斗失败：" + e.Message; }
         finally
         {
             _t = null;
@@ -494,7 +494,7 @@ sealed class SimCopy : IDisposable
         if (t.Died)
         {
             t.Died = false;
-            if (t.DeathsInARow >= MaxDeathsInARow) { t.R.Stopped = $"Died {MaxDeathsInARow} times in a row without a kill"; return; }
+            if (t.DeathsInARow >= MaxDeathsInARow) { t.R.Stopped = $"连续死亡 {MaxDeathsInARow} 次且未击杀任何敌人"; return; }
             // The game takes an item on death and stops the fight. Put the setup back on, heal, and fight on.
             Apply(setup, gearOnly: true);
             Heal();
@@ -503,7 +503,7 @@ sealed class SimCopy : IDisposable
         }
         if (!action.IsStarted)
         {
-            t.R.Stopped = t.Unlimited ? "The fight stopped by itself" : "Out of supplies: the fight stopped";
+            t.R.Stopped = t.Unlimited ? "战斗自行停止" : "补给耗尽，战斗停止";
         }
     }
 
@@ -526,20 +526,20 @@ sealed class SimCopy : IDisposable
         why = "";
         CombatAreasComponent areas = _combat.Areas;
         BaseCombatArea? area = areas.ActiveAreas.Keys.FirstOrDefault(a => a.Id == target.Area);
-        if (area == null) { why = "This area is not in the copy (the game changed?)"; return false; }
+        if (area == null) { why = "副本中没有这个区域（游戏数据变了？）"; return false; }
         if (target.Kind == TargetKind.Dungeon)
         {
-            if (area is not Dungeon d) { why = "Not a dungeon"; return false; }
+            if (area is not Dungeon d) { why = "不是地牢"; return false; }
             areas.SelectDungeon(d);
         }
         else
         {
-            if (area is not CombatArea ca) { why = "Not a combat area"; return false; }
+            if (area is not CombatArea ca) { why = "不是战斗区域"; return false; }
             Enemy? enemy = ca.Enemies.FirstOrDefault(e => e.Id == target.Enemy);
-            if (enemy == null) { why = "This enemy is not in its area in the copy"; return false; }
+            if (enemy == null) { why = "副本中该区域里没有这个敌人"; return false; }
             areas.SelectEnemy(ca, enemy);
         }
-        if (!_combat.Action.IsStarted && !_combat.Action.TryStart()) { why = "The game would not start this fight"; return false; }
+        if (!_combat.Action.IsStarted && !_combat.Action.TryStart()) { why = "游戏无法开始这场战斗"; return false; }
         return true;
     }
 
@@ -610,7 +610,7 @@ sealed class SimCopy : IDisposable
     /// </summary>
     string GiveTask(Target target)
     {
-        if (_combat.SlayerTasks is not { } tasks) return "no slayer in this game";
+        if (_combat.SlayerTasks is not { } tasks) return "此游戏没有屠杀者系统";
         foreach (ActiveSlayerMaster m in tasks.ActiveMasters.Values)
             foreach (CombatArea area in m.Data.Areas)
                 if (area.Id == target.Area && area.Enemies.FirstOrDefault(e => e.Id == target.Enemy) is Enemy enemy)
@@ -618,7 +618,7 @@ sealed class SimCopy : IDisposable
                     SetTask(m, enemy, 1_000_000, 0, false);
                     return "";
                 }
-        return "no slayer master gives this enemy";
+        return "没有屠杀者大师会派发这个敌人";
     }
 
     /// <summary>The combat toolbelt (potions and the like) holding exactly <paramref name="want"/>.</summary>
@@ -634,13 +634,13 @@ sealed class SimCopy : IDisposable
         foreach (var (slot, (item, qty)) in want)
         {
             if (item == null) continue;
-            if (!belt.TryGetActiveSlot(slot, out IActiveToolbeltSlot? a)) { problems.Add($"{slot.DisplayName} is locked"); continue; }
+            if (!belt.TryGetActiveSlot(slot, out IActiveToolbeltSlot? a)) { problems.Add($"{slot.DisplayName}未解锁"); continue; }
             if (a.Equipped != null && a.Equipped.Item == item)
             {
                 if (a.Quantity < qty) belt.TryAddQuantity(item, qty - a.Quantity);
                 continue;
             }
-            if (!belt.TryEquipItem(item, Math.Max(1, qty), slot)) problems.Add($"{item.DisplayName} can't go in the toolbelt");
+            if (!belt.TryEquipItem(item, Math.Max(1, qty), slot)) problems.Add($"{item.DisplayName}无法放入工具带");
         }
     }
 
@@ -657,7 +657,7 @@ sealed class SimCopy : IDisposable
         {
             if (prayer == null || !pc.ActiveSlots.TryGetValue(slot, out ActivePrayerSlot? active) || active.Selected?.Data == prayer) continue;
             pc.SelectPrayerInSlot(prayer, slot);
-            if (active.Selected?.Data != prayer) problems.Add($"{prayer.DisplayName} can't be used (locked, or its slot is)");
+            if (active.Selected?.Data != prayer) problems.Add($"{prayer.DisplayName}无法使用（未解锁，或其栏位未解锁）");
         }
     }
 
@@ -672,7 +672,7 @@ sealed class SimCopy : IDisposable
                 foreach (var (skill, level) in s.Levels)
                 {
                     var e = _g.LeveledEntities.FirstOrDefault(x => x.Id == skill);
-                    if (e == null) { problems.Add($"no skill {skill}"); continue; }
+                    if (e == null) { problems.Add($"没有技能 {skill}"); continue; }
                     double xp = e.Experience.Table.GetXpForLevel(Math.Clamp(level, 1, Math.Max(1, e.Experience.LevelCap)));
                     if (Math.Abs(e.Experience.Xp - xp) > 0.5) e.Experience.SetXp(xp);
                 }
@@ -681,9 +681,9 @@ sealed class SimCopy : IDisposable
             foreach (var (slotId, itemId) in s.Gear)
             {
                 EquipmentSlot? slot = _combat.Equipment.Config.EquipmentSlots.FirstOrDefault(x => x.Id == slotId);
-                if (slot == null) { problems.Add($"no slot {slotId}"); continue; }
+                if (slot == null) { problems.Add($"没有栏位 {slotId}"); continue; }
                 if (itemId.Length == 0) { want[slot] = (null, 0); continue; }
-                if (!_g.Data.TryGetObject<Item>(itemId, out Item? item)) { problems.Add($"no item {itemId}"); continue; }
+                if (!_g.Data.TryGetObject<Item>(itemId, out Item? item)) { problems.Add($"没有物品 {itemId}"); continue; }
                 bool same = _gearBase.TryGetValue(slot, out var b) && b.Item == item;
                 want[slot] = (item, same ? b.Qty : 1);
             }
@@ -696,9 +696,9 @@ sealed class SimCopy : IDisposable
                 foreach (var (slotId, itemId) in s.Belt)
                 {
                     ToolbeltSlot? slot = _combat.Toolbelt.Config.ToolbeltSlots.FirstOrDefault(x => x.Id == slotId);
-                    if (slot == null) { problems.Add($"no toolbelt slot {slotId}"); continue; }
+                    if (slot == null) { problems.Add($"没有工具带栏位 {slotId}"); continue; }
                     if (itemId.Length == 0) { belt[slot] = (null, 0); continue; }
-                    if (!_g.Data.TryGetObject<Item>(itemId, out Item? item)) { problems.Add($"no item {itemId}"); continue; }
+                    if (!_g.Data.TryGetObject<Item>(itemId, out Item? item)) { problems.Add($"没有物品 {itemId}"); continue; }
                     bool same = _beltBase.TryGetValue(slot, out var bb) && bb.Item == item;
                     belt[slot] = (item, same ? bb.Qty : Math.Max(1, s.Unlimited ? Pile : _bank.Inventory.GetQuantity(item)));
                 }
@@ -710,10 +710,10 @@ sealed class SimCopy : IDisposable
                 foreach (var (slotId, prayerId) in s.Prayers)
                 {
                     PrayerSlot? slot = prayers.Keys.FirstOrDefault(x => x.Id == slotId);
-                    if (slot == null) { problems.Add($"no prayer slot {slotId}"); continue; }
+                    if (slot == null) { problems.Add($"没有祝祭栏位 {slotId}"); continue; }
                     if (prayerId.Length == 0) { prayers[slot] = null; continue; }
                     if (_g.Data.TryGetObject<Prayer>(prayerId, out Prayer? pr)) prayers[slot] = pr;
-                    else problems.Add($"no prayer {prayerId}");
+                    else problems.Add($"没有祝祭 {prayerId}");
                 }
                 SetPrayers(prayers, problems);
             }
@@ -724,12 +724,12 @@ sealed class SimCopy : IDisposable
                 WeaponType type = eq.CurrentWeapon.Weapon.Type;
                 AttackStance? st = type.Stances.FirstOrDefault(x => x.Id == s.Stance);
                 if (st != null) _combat.Player.SetSelectedStance(type, st);
-                else problems.Add($"{type.DisplayName} has no stance {s.Stance}");
+                else problems.Add($"{type.DisplayName}没有姿态 {s.Stance}");
             }
             if (s.Spell.Length > 0)
             {
                 if (_g.Data.TryGetObject<MagicSpell>(s.Spell, out MagicSpell? spell)) _combat.MagicSpells.SelectSpell(spell);
-                else problems.Add($"no spell {s.Spell}");
+                else problems.Add($"没有法术 {s.Spell}");
             }
             if (s.Food.Length > 0)
             {
@@ -738,7 +738,7 @@ sealed class SimCopy : IDisposable
                     if (s.Unlimited && _bank.Inventory.GetQuantity(food) < Stock) _bank.Inventory.AddQuantity(food, Stock - _bank.Inventory.GetQuantity(food), AddItemFlags.None);
                     _combat.Food.SelectFood(food);
                 }
-                else problems.Add($"not a food: {s.Food}");
+                else problems.Add($"不是食物：{s.Food}");
             }
         }
         catch (Exception e) { problems.Add(e.Message); }
@@ -762,14 +762,14 @@ sealed class SimCopy : IDisposable
         foreach (var (slot, (item, qty)) in want)
         {
             if (item == null) continue;
-            if (!eq.TryGetActiveSlot(slot, out IActiveEquipmentSlot? a)) { problems.Add($"{slot.DisplayName} is locked"); continue; }
+            if (!eq.TryGetActiveSlot(slot, out IActiveEquipmentSlot? a)) { problems.Add($"{slot.DisplayName}未解锁"); continue; }
             if (!a.IsEmpty && a.Equipped.Item == item)
             {
                 if (a.Quantity < qty) eq.TryAddQuantity(item, qty - a.Quantity);
                 continue;
             }
             if (!eq.TryEquipItem(item, Math.Max(1, qty), slot))
-                problems.Add($"{item.DisplayName} can't go on (its requirements, or another item in the way)");
+                problems.Add($"{item.DisplayName}无法穿戴（未满足要求，或与其他物品冲突）");
         }
     }
 

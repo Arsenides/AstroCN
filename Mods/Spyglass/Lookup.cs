@@ -37,7 +37,7 @@ public sealed class Lookup
         s_force = true;
         Get(folder, log);
     }
-    public static string State { get; private set; } = "not loaded";
+    public static string State { get; private set; } = "未加载";
 
     /// <summary>The data if it is here already, without starting a download (for every item tooltip).</summary>
     public static Lookup? Loaded => s_data;
@@ -50,7 +50,7 @@ public sealed class Lookup
         if (s_data == null && File.Exists(file)) s_data = Parse(File.ReadAllText(file), log);
         bool stale = s_force || s_data == null || DateTime.UtcNow - File.GetLastWriteTimeUtc(file) > TimeSpan.FromDays(1);
         s_force = false;
-        if (!stale) { State = "ready"; return s_data; }
+        if (!stale) { State = "就绪"; return s_data; }
         s_loading = Task.Run(async () =>
         {
             using var http = new HttpClient();
@@ -58,7 +58,7 @@ public sealed class Lookup
             {
                 try
                 {
-                    State = url == ToolsUrl ? "asking Astrolabe Tools" : "downloading from the wiki";
+                    State = url == ToolsUrl ? "正在询问星盘工具" : "正在从 Wiki 下载";
                     using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(url == ToolsUrl ? 2 : 30));
                     string json = await http.GetStringAsync(url, cts.Token);
                     Lookup? got = Parse(json, log);
@@ -66,12 +66,12 @@ public sealed class Lookup
                     s_data = got;
                     Directory.CreateDirectory(folder);
                     File.WriteAllText(file, json);
-                    State = "ready";
+                    State = "就绪";
                     return;
                 }
                 catch { }
             }
-            State = s_data != null ? "ready (offline copy)" : "could not download the item data";
+            State = s_data != null ? "就绪（离线副本）" : "无法下载物品数据";
         });
         return s_data;
     }
@@ -96,7 +96,7 @@ public sealed class Lookup
                 }
             return d;
         }
-        catch (Exception e) { log("Item data unreadable: " + e.Message); return null; }
+        catch (Exception e) { log("物品数据无法解析：" + e.Message); return null; }
     }
 
     static double? Num(JsonElement row, int i) =>
@@ -117,16 +117,35 @@ public sealed class Lookup
         return list;
     }
 
+    /// <summary>Whether a line is a recipe in one of the making skills.</summary>
+    public static bool IsMade(Ref r) => r.Type is "ArtisanRecipe" or "SmithingRecipe" or "CookingRecipe" or "FletchingRecipe"
+        or "CraftingRecipe" or "HerbloreRecipe" or "RunecraftingRecipe";
+
+    static readonly Dictionary<string, string> s_skills = new()
+    {
+        ["Agility"] = "灵巧", ["Astrology"] = "星象学", ["Attack"] = "攻击", ["Beastcrafting"] = "猎物加工",
+        ["Combat"] = "战斗", ["CompletionLog"] = "完成日志", ["Cooking"] = "烹饪", ["Crafting"] = "制造",
+        ["Defence"] = "防御", ["Farming"] = "农务", ["Firemaking"] = "生火", ["Fishing"] = "钓鱼",
+        ["Fletching"] = "弓匠", ["Herblore"] = "草药学", ["Hitpoints"] = "生命值", ["Hunting"] = "狩猎",
+        ["Magic"] = "魔法", ["Mining"] = "采矿", ["Prayer"] = "祝祭", ["Quests"] = "任务", ["Ranching"] = "畜牧",
+        ["Ranged"] = "远程", ["Runecrafting"] = "符文锻造", ["Shop"] = "商店", ["Slayer"] = "屠杀者",
+        ["Smithing"] = "锻造", ["Strength"] = "力量", ["Summoning"] = "召唤", ["Thieving"] = "扒窃",
+        ["Woodcutting"] = "伐木",
+    };
+
+    /// <summary>The Chinese name of a skill from the item data (the data keeps English skill names).</summary>
+    public static string SkillZh(string skill) => s_skills.TryGetValue(skill, out string? zh) ? zh : skill;
+
     /// <summary>A plain word for the kind of thing a line is.</summary>
     public static string Kind(Ref r) => r.Type switch
     {
-        "Enemy" => "Monster drop",
-        "Dungeon" => "Dungeon",
-        "Item" => "Opened from",
-        "ShopPurchase" => "Shop",
-        "Quest" => "Quest reward",
-        "ArtisanRecipe" or "SmithingRecipe" or "CookingRecipe" or "FletchingRecipe" or "CraftingRecipe" or "HerbloreRecipe" or "RunecraftingRecipe" => "Made with " + (r.Skill.Length > 0 ? r.Skill : "a skill"),
-        _ when r.Type.EndsWith("Recipe") || r.Type.EndsWith("Enclosure") || r.Type.EndsWith("Distraction") => r.Skill.Length > 0 ? r.Skill : r.Type,
-        _ => r.Skill.Length > 0 ? r.Skill : r.Type,
+        "Enemy" => "怪物掉落",
+        "Dungeon" => "地牢",
+        "Item" => "开启自",
+        "ShopPurchase" => "商店",
+        "Quest" => "任务奖励",
+        _ when IsMade(r) => "用" + (r.Skill.Length > 0 ? SkillZh(r.Skill) : "技能") + "制作",
+        _ when r.Type.EndsWith("Recipe") || r.Type.EndsWith("Enclosure") || r.Type.EndsWith("Distraction") => r.Skill.Length > 0 ? SkillZh(r.Skill) : r.Type,
+        _ => r.Skill.Length > 0 ? SkillZh(r.Skill) : r.Type,
     };
 }

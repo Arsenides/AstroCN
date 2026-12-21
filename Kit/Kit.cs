@@ -470,11 +470,37 @@ static class Kit
         return b;
     }
 
+    // ---- window titles ----
+
+    /// <summary>显示用的窗口标题：内部键仍是英文，这里只负责译名。</summary>
+    public static string WindowTitle(string title) => title switch
+    {
+        "Anchor" => "锚点",
+        "Beacon" => "信标",
+        "Chart" => "海图",
+        "Course" => "航线",
+        "Deckhand" => "水手",
+        "Hold" => "货舱",
+        "Logbook" => "航海日志",
+        "Spyglass" => "望远镜",
+        "Mods" => "模组",
+        "Report a bug" => "报告问题",
+        "Theme preview" => "主题预览",
+        _ => title,
+    };
+
     // ---- days in a table ----
 
-    /// <summary>"Today", "Yesterday", or "Wednesday, Nov 25".</summary>
+    /// <summary>"今天", "昨天", or "11月25日 周三".</summary>
     public static string DayName(DateTime day) =>
-        day.Date == DateTime.Today ? "Today" : day.Date == DateTime.Today.AddDays(-1) ? "Yesterday" : day.ToString("dddd, MMM d");
+        day.Date == DateTime.Today ? "今天" : day.Date == DateTime.Today.AddDays(-1) ? "昨天"
+        : $"{day.Month}月{day.Day}日 周{"日一二三四五六"[(int)day.DayOfWeek]}";
+
+    /// <summary>"11月25日 14:30"</summary>
+    public static string ShortDate(DateTime t) => $"{t.Month}月{t.Day}日 {t:HH:mm}";
+
+    /// <summary>"11月25日 周三 14:30"</summary>
+    public static string LongDate(DateTime t) => $"{t.Month}月{t.Day}日 周{"日一二三四五六"[(int)t.DayOfWeek]} {t:HH:mm}";
 
     const string DayKey = "day:";
 
