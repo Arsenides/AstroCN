@@ -385,10 +385,18 @@ sealed class RecipeRate
     // products scaled by its size (on average 0.9 plus the journal level over 100), doubled with the doubling chance,
     // twice as many for a rare species (plus its extra products), and the XP scaled the same way. Survey finds come
     // at most once per catch. One action here is one catch.
-    static RecipeRate? Hunting(ActiveHuntingAnimal a)
+    static RecipeRate? Hunting(ActiveHuntingAnimal a) =>
+        OfHunt(a, a.TraplessEnabled ? null : a.SelectedTrap, a.Stats.TrappingSuccessChance.Value, Chance(a.Stats.PreservationChance));
+
+    /// <summary>
+    /// The animal's rate when hunted with <paramref name="trap"/> (null: trapless or no trap) at a trapping
+    /// <paramref name="chance"/>, the trap kept with chance <paramref name="preserve"/> on each try, rather than with the
+    /// way it is set up now. Null when the chance is 0.
+    /// </summary>
+    public static RecipeRate? OfHunt(ActiveHuntingAnimal a, Item? trap, double chance, double preserve)
     {
         var st = a.Stats;
-        double c = Clamp01(st.TrappingSuccessChance.Value);
+        double c = Clamp01(chance);
         if (c <= 0) return null;
         double miss = 1 - Clamp01(st.TrackingSuccessChance.Value), surveys = 1 + miss + miss * miss;
         var (min, max) = st.TrackingSteps.Value;
@@ -420,12 +428,21 @@ sealed class RecipeRate
         foreach (var v in st.SurveyingProducts.Values)
             if (v.Value is { } q && q.Chance > 0)
                 r.Made.Add(new Part(q.Item, null, (1 - Math.Pow(1 - Clamp01(q.Chance), surveys)) * q.Quantity * doubling, 0));
-        if (!a.TraplessEnabled && a.SelectedTrap is { } trap)
-            r.Used.Add(new Part(trap, null, tries * (1 - Chance(st.PreservationChance)), 1));
-        if (a.UseBait && a.Animal.PreferredBait is { } bait)
-            r.Used.Add(new Part(bait, null, tries, 0));
+        r.Used.AddRange(HuntUses(trap, a.UseBait ? a.Animal.PreferredBait : null, tries, preserve));
         r.Merge();
         return r;
+    }
+
+    /// <summary>
+    /// What a catch uses: <paramref name="trap"/> on each of its <paramref name="tries"/> unless preserved (one in the
+    /// bank to start), and <paramref name="bait"/> on each try.
+    /// </summary>
+    internal static List<Part> HuntUses(Item? trap, Item? bait, double tries, double preserve)
+    {
+        var used = new List<Part>();
+        if (trap != null) used.Add(new Part(trap, null, tries * (1 - Clamp01(preserve)), 1));
+        if (bait != null) used.Add(new Part(bait, null, tries, 0));
+        return used;
     }
 
     // AstrologyActionComponent: each study takes one interval and gives the XP, then every event of the constellation

@@ -1829,6 +1829,7 @@ sealed class Queue
         _lastOnlineUtc = DateTime.UtcNow;
         Hook(game);
         if (game.CharacterName != _character) LoadFor(game.CharacterName);
+        LiveRates.PickTraps = State.HuntTune;   // the planner's Hunting rates follow the trap the steps will use
         if (_wasOffline || _hadOffline || _pendingChanged) AfterOffline();
 
         // Slayer rules all the time (Options), unless a Slayer tasks step is applying them already.
