@@ -76,9 +76,9 @@ static class RewardModes
         if (m is SacrificialAnvilRewardMode)
         {
             var (xp, gp) = Gain(m);
-            return $"what it makes is destroyed for its sale value: about {(xp - 1) * 100:0}% more XP and {(gp - 1) * 100:0}% more GP than making and selling it";
+            return $"成品会被销毁并折算为售价：比制作后出售多约 {(xp - 1) * 100:0}% 经验和 {(gp - 1) * 100:0}% 金币";
         }
-        return "about 1% per recipe step: a Gift of Ceedyr instead of the item (XP as normal)";
+        return "每个配方步骤约 1% 概率改为获得塞迪尔的赠礼，而非物品本身（经验照常）";
     }
 
     static string Key(ActionRef r) => r.Entity + "|" + r.Target;
@@ -100,7 +100,7 @@ static class RewardModes
         if (now != null) recipe.ToggleRewardMode(now);
         if (want != null) recipe.ToggleRewardMode(want);
         if (recipe.CurrentRewardMode != want) return "";
-        return want != null ? $"using {Name(want)}" : $"{Name(mode)} off for this step";
+        return want != null ? $"正在使用「{Name(want)}」" : $"本步骤已关闭「{Name(mode)}」";
     }
 
     /// <summary>Puts back the mode of every recipe a step changed that no running step still wants changed.</summary>

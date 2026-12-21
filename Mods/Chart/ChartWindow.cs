@@ -80,17 +80,17 @@ sealed class ChartWindow
     public ChartWindow(ChartService s)
     {
         _s = s;
-        _win = new KitWindow("Chart", "fights simulated with the game's own combat", new Vector2(1240, 0));
+        _win = new KitWindow("Chart", "用游戏自身的战斗系统模拟战斗", new Vector2(1240, 0));
         _win.SetPage(s_pages[0]);
         _win.SetHelp(Help.Text);
 
         var tabRow = new HBoxContainer();
-        string[] names = { "Fights", "Setups", "Best setup" };
+        string[] names = { "战斗", "配装", "最佳配装" };
         string[] tips =
         {
-            "Simulate fights and rank them per hour; compare your setup with others",
-            "Make setups to compare: any gear, prayers, potions, spell, food and levels, with the game's numbers side by side",
-            "The best gear for one fight, the best of what you own, and what is worth getting or upgrading",
+            "模拟战斗并按每小时收益排序；把你的配装与其他配装对比",
+            "创建用于对比的配装：任意装备、祝祭、药水、法术、食物和等级，与游戏自身的数值并排显示",
+            "针对单场战斗的最佳装备、你已拥有装备中的最佳选择，以及值得获取或升级的内容",
         };
         for (int i = 0; i < names.Length; i++)
         {
@@ -102,9 +102,9 @@ sealed class ChartWindow
             tabRow.AddChild(_tabButtons[i]);
         }
         tabRow.AddChild(Kit.Spacer());
-        _workers = Kit.Spin(new SpinBox { MinValue = 1, MaxValue = 8, Value = _s.Settings.Workers, Format = Kit.SpinText("Speed:", "cores"), CustomMinimumSize = new Vector2(190, 0) });
+        _workers = Kit.Spin(new SpinBox { MinValue = 1, MaxValue = 8, Value = _s.Settings.Workers, Format = Kit.SpinText("并行数：", "核"), CustomMinimumSize = new Vector2(190, 0) });
         _workers.ValueChanged += v => { _s.Settings.Workers = (int)v; _s.Save(); };
-        _workers.TooltipText = "How many fights run at once. Each uses a processor core and a few hundred MB of memory; the game keeps running smoothly on the rest.";
+        _workers.TooltipText = "同时模拟多少场战斗。每场占用一个处理器核心和几百 MB 内存；其余核心可保证游戏流畅运行。";
         tabRow.AddChild(_workers);
         _win.Body.AddChild(tabRow);
 
@@ -115,7 +115,7 @@ sealed class ChartWindow
         _barText = Kit.Label("", Kit.Text, 14);
         _barText.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         _barText.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-        _progressRow = Kit.Row(_bar, _barText, Kit.Btn("Cancel", () => _s.Cancel()));
+        _progressRow = Kit.Row(_bar, _barText, Kit.Btn("取消", () => _s.Cancel()));
         _progressRow.Visible = false;
         _win.Body.AddChild(_progressRow);
 
@@ -127,28 +127,28 @@ sealed class ChartWindow
 
         var left = new VBoxContainer { CustomMinimumSize = new Vector2(280, 0) };
         cols.AddChild(left);
-        left.AddChild(Kit.Heading("Fights to simulate"));
-        _find = new LineEdit { PlaceholderText = "Find an enemy or area", ClearButtonEnabled = true };
+        left.AddChild(Kit.Heading("要模拟的战斗"));
+        _find = new LineEdit { PlaceholderText = "查找敌人或区域", ClearButtonEnabled = true };
         _find.TextChanged += _ => FillPick();
         left.AddChild(_find);
-        var tickAll = Kit.Btn("All", () => TickAll(_ => true));
-        tickAll.TooltipText = "Tick every fight in the list (what the search box shows)";
-        var tickOpen = Kit.Btn("Unlocked", () => TickAll(t => !t.Locked));
-        tickOpen.TooltipText = "Tick every fight you can go to now";
-        var tickSlayer = Kit.Btn("Slayer", () => TickAll(t => t.Slayer && !t.Locked));
-        tickSlayer.TooltipText = "Tick every enemy a slayer master can give you as a task";
-        var tickNone = Kit.Btn("Clear", () => TickAll(_ => false));
-        tickNone.TooltipText = "Untick everything";
-        left.AddChild(Kit.Row(Kit.Label("Tick:", Kit.Dim, 14), tickAll, tickOpen, tickSlayer, tickNone));
+        var tickAll = Kit.Btn("全部", () => TickAll(_ => true));
+        tickAll.TooltipText = "勾选列表中的每一场战斗（即搜索框当前显示的内容）";
+        var tickOpen = Kit.Btn("已解锁", () => TickAll(t => !t.Locked));
+        tickOpen.TooltipText = "勾选你现在可以前往的每一场战斗";
+        var tickSlayer = Kit.Btn("屠杀者", () => TickAll(t => t.Slayer && !t.Locked));
+        tickSlayer.TooltipText = "勾选屠杀者大师可以作为任务派给你的每个敌人";
+        var tickNone = Kit.Btn("清空", () => TickAll(_ => false));
+        tickNone.TooltipText = "取消勾选全部";
+        left.AddChild(Kit.Row(Kit.Label("勾选：", Kit.Dim, 14), tickAll, tickOpen, tickSlayer, tickNone));
         _pick = new Tree { Columns = 1, HideRoot = true, SelectMode = Tree.SelectModeEnum.Row, CustomMinimumSize = new Vector2(280, 420), SizeFlagsVertical = Control.SizeFlags.ExpandFill };
         _pick.ItemEdited += OnPickEdited;
         left.AddChild(_pick);
-        left.AddChild(Kit.Check("Show locked areas", _s.Settings.LockedToo, v => { _s.Settings.LockedToo = v; _s.Save(); RefreshTargets(); },
-            "Areas you can't go to yet. Simulating them is fair: nothing is fought for real."));
-        left.AddChild(Kit.Check("Show areas you haven't found", _s.Settings.Spoilers, v => { _s.Settings.Spoilers = v; _s.Save(); RefreshTargets(); },
-            "Off: areas and enemies the game still hides from you stay hidden here too"));
-        _asTask = Kit.Check("Fight as if on a slayer task", _s.Settings.AsTask, v => { _s.Settings.AsTask = v; _s.Save(); },
-            "Every enemy a slayer master gives is fought as if it were your task, for the whole fight: slayer coins and XP for every kill. Tick Slayer above, simulate, and sort by Slayer/h to see which tasks pay best. Your real task is always fought this way.");
+        left.AddChild(Kit.Check("显示未解锁区域", _s.Settings.LockedToo, v => { _s.Settings.LockedToo = v; _s.Save(); RefreshTargets(); },
+            "你暂时还不能前往的区域。模拟它们是公平的：不会真的进行战斗。"));
+        left.AddChild(Kit.Check("显示尚未发现的区域", _s.Settings.Spoilers, v => { _s.Settings.Spoilers = v; _s.Save(); RefreshTargets(); },
+            "关闭时：游戏仍对你隐藏的区域和敌人在这里也保持隐藏"));
+        _asTask = Kit.Check("按屠杀者任务的方式战斗", _s.Settings.AsTask, v => { _s.Settings.AsTask = v; _s.Save(); },
+            "屠杀者大师派给的每个敌人都会整场战斗都按你的任务来打：每次击杀都获得屠杀者硬币和经验。勾选上方的「屠杀者」、模拟，再按「屠杀者硬币/时」排序，就能看出哪些任务收益最高。你真正的任务始终按此方式战斗。");
         left.AddChild(_asTask);
 
         var mid = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
@@ -158,35 +158,36 @@ sealed class ChartWindow
         _accuracy.Select(_s.Settings.Accuracy);
         _accuracy.ItemSelected += i => { _s.Settings.Accuracy = (int)i; _s.Save(); _accuracy.TooltipText = ChartService.Accuracies[(int)i].Tip; };
         _accuracy.TooltipText = ChartService.Accuracies[_s.Settings.Accuracy].Tip;
-        _run = Kit.Btn("Simulate ticked", Run, action: true);
-        _run.TooltipText = "Simulate every fight ticked on the left";
-        _runCurrent = Kit.Btn("Simulate current fight", RunCurrent);
-        mid.AddChild(Kit.Row(Kit.Label("Accuracy"), _accuracy, Kit.Spacer(), _runCurrent, _run));
-        _compare = Kit.Check("Compare with:", false, _ => Fill(), "Each fight once with what you wear (A) and once with each setup ticked here, on the same dice");
+        _run = Kit.Btn("模拟已勾选", Run, action: true);
+        _run.TooltipText = "模拟左侧所有已勾选的战斗";
+        _runCurrent = Kit.Btn("模拟当前战斗", RunCurrent);
+        mid.AddChild(Kit.Row(Kit.Label("命中模式"), _accuracy, Kit.Spacer(), _runCurrent, _run));
+        _compare = Kit.Check("对比：", false, _ => Fill(), "每场战斗先用你当前穿戴的配装（A）打一次，再用这里勾选的每个配装各打一次，使用相同的随机种子");
         _compareWith = new HBoxContainer();
         _show = new OptionButton();
         _show.ItemSelected += _ => Fill();
-        _show.TooltipText = "Which compared setup the table shows (each cell: its value, and the difference from A)";
-        _showLabel = Kit.Label("Table shows", Kit.Dim, 13);
+        _show.TooltipText = "表格中显示哪个对比配装（每个单元格：它的数值，以及与 A 的差值）";
+        _showLabel = Kit.Label("表格显示", Kit.Dim, 13);
         _show.Visible = _showLabel.Visible = false;
         mid.AddChild(Kit.Row(_compare, _compareWith, Kit.Spacer(), _showLabel, _show));
         _status = Kit.Label("", Kit.Dim, 13);
         _status.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         mid.AddChild(_status);
         _sortedBy = Kit.Label("", Kit.Dim, 13);
-        mid.AddChild(Kit.Row(Kit.Label("Results, per hour of fighting"), Kit.Spacer(), _sortedBy));
+        mid.AddChild(Kit.Row(Kit.Label("结果（每小时战斗）"), Kit.Spacer(), _sortedBy));
         _table = new Tree { Columns = s_columns.Length + 2, ColumnTitlesVisible = true, HideRoot = true, SelectMode = Tree.SelectModeEnum.Row, CustomMinimumSize = new Vector2(0, 430), SizeFlagsVertical = Control.SizeFlags.ExpandFill };
-        _table.SetColumnTitle(0, "Fight");
+        _table.SetColumnTitle(0, "战斗");
         _table.SetColumnExpand(0, true);
         _table.SetColumnCustomMinimumWidth(0, 180);
         _table.SetColumnClipContent(0, true);
         for (int c = 0; c < s_columns.Length; c++)
         {
-            _table.SetColumnTitle(c + 1, ChartService.MetricShort(s_columns[c]));
+            string title = ChartService.MetricShort(s_columns[c]);
+            _table.SetColumnTitle(c + 1, title);
             _table.SetColumnExpand(c + 1, false);
-            _table.SetColumnCustomMinimumWidth(c + 1, 76);
+            _table.SetColumnCustomMinimumWidth(c + 1, title.Length >= 6 ? 96 : 76);
         }
-        _table.SetColumnTitle(s_columns.Length + 1, "Safe");
+        _table.SetColumnTitle(s_columns.Length + 1, "安全");
         _table.SetColumnExpand(s_columns.Length + 1, false);
         _table.SetColumnCustomMinimumWidth(s_columns.Length + 1, 56);
         _table.ColumnTitleClicked += (col, _) =>
@@ -202,30 +203,30 @@ sealed class ChartWindow
 
         var right = new VBoxContainer { CustomMinimumSize = new Vector2(320, 0) };
         cols.AddChild(right);
-        right.AddChild(Kit.Heading("Details"));
+        right.AddChild(Kit.Heading("详情"));
         _details = new RichTextLabel { BbcodeEnabled = true, CustomMinimumSize = new Vector2(320, 420), SizeFlagsVertical = Control.SizeFlags.ExpandFill, SelectionEnabled = true };
         _details.AddThemeFontSizeOverride("normal_font_size", 13);
         _details.AddThemeFontSizeOverride("bold_font_size", 14);
         right.AddChild(_details);
-        _fightNow = Kit.Btn("Fight it", FightNow);
-        _toCourse = Kit.Btn("Add to Course", ToCourse);
-        _toBest = Kit.Btn("Find best gear", () => { if (Selected() is { } t) { Show(2); _bestTarget!.Select(t.Key); FillDrops(); } });
+        _fightNow = Kit.Btn("与它战斗", FightNow);
+        _toCourse = Kit.Btn("加入航线", ToCourse);
+        _toBest = Kit.Btn("查找最佳装备", () => { if (Selected() is { } t) { Show(2); _bestTarget!.Select(t.Key); FillDrops(); } });
         right.AddChild(Kit.Row(_fightNow, _toCourse, _toBest));
 
         // ---- setups ----
         var setup = Panel(1);
-        setup.AddChild(Kit.Hint("You are editing setup B. \"As you are\" keeps what your character has now. Gear you don't own is fine: it goes on a copy of your character, never on you. Tick B (or saved setups) next to \"Compare with\" on Fights to compare.", 1180));
+        setup.AddChild(Kit.Hint("你正在编辑配装 B。「保持现状」会保留你角色当前的一切。你没有的装备也可以：它只会作用在角色的副本上，绝不会穿到你身上。在「战斗」页的「对比」旁勾选 B（或已保存的配装）即可进行对比。", 1180));
         var setupCols = new HBoxContainer();
         setupCols.AddThemeConstantOverride("separation", 16);
         setup.AddChild(setupCols);
         var setupLeft = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
         setupCols.AddChild(setupLeft);
-        setupLeft.AddChild(Kit.Heading("Equipment"));
+        setupLeft.AddChild(Kit.Heading("装备"));
         _slots = new GridContainer { Columns = 4 };
         _slots.AddThemeConstantOverride("h_separation", 10);
         _slots.AddThemeConstantOverride("v_separation", 4);
         setupLeft.AddChild(_slots);
-        setupLeft.AddChild(Kit.Heading("Prayers and potions"));
+        setupLeft.AddChild(Kit.Heading("祝祭与药水"));
         _prayerSlots = new GridContainer { Columns = 4 };
         _prayerSlots.AddThemeConstantOverride("h_separation", 10);
         setupLeft.AddChild(_prayerSlots);
@@ -234,19 +235,19 @@ sealed class ChartWindow
         setupLeft.AddChild(_beltSlots);
         _stance = new OptionButton { CustomMinimumSize = new Vector2(220, 0) };
         _stance.ItemSelected += i => { _s.Settings.B.Stance = i <= 0 ? "" : _stanceList[(int)i - 1].Id; _s.Save(); };
-        _spell = new SearchPicker(220) { Placeholder = "As you are" };
+        _spell = new SearchPicker(220) { Placeholder = "保持现状" };
         _spell.Picked += p => { _s.Settings.B.Spell = p.Id == "*" ? "" : p.Id; _s.Save(); };
-        _food = new SearchPicker(220) { Placeholder = "As you are" };
+        _food = new SearchPicker(220) { Placeholder = "保持现状" };
         _food.Picked += p => { _s.Settings.B.Food = p.Id == "*" ? "" : p.Id; _s.Save(); };
-        setupLeft.AddChild(Kit.Row(Kit.Label("Stance"), _stance, Kit.Label("Spell"), _spell.Button, Kit.Label("Food"), _food.Button));
-        setupLeft.AddChild(Kit.Heading("Levels"));
+        setupLeft.AddChild(Kit.Row(Kit.Label("姿态"), _stance, Kit.Label("法术"), _spell.Button, Kit.Label("食物"), _food.Button));
+        setupLeft.AddChild(Kit.Heading("等级"));
         var levels = new GridContainer { Columns = 4 };
         levels.AddThemeConstantOverride("h_separation", 10);
         foreach (string sk in s_skills)
         {
             string id = "MelvorBase:" + sk;
             var spin = Kit.Spin(new SpinBox { MinValue = 1, MaxValue = 120, CustomMinimumSize = new Vector2(120, 0) });
-            spin.TooltipText = $"{sk} level for setup B. It starts at yours; change it for \"what if I had...\". Gear that needs a higher level goes on once this is high enough.";
+            spin.TooltipText = $"{ZhSkill(sk)} 等级（配装 B）。初始为你的等级；修改它可模拟「如果我有…」。需要更高等级的装备会在达到后穿上。";
             spin.ValueChanged += v =>
             {
                 int lv = (int)v;
@@ -256,40 +257,40 @@ sealed class ChartWindow
                 SetupNote();
             };
             _levels[id] = spin;
-            levels.AddChild(Kit.Label(sk, null, 14));
+            levels.AddChild(Kit.Label(ZhSkill(sk), null, 14));
             levels.AddChild(spin);
         }
         setupLeft.AddChild(levels);
-        _unlimited = Kit.Check("Unlimited supplies", _s.Settings.B.Unlimited, v => { _s.Settings.B.Unlimited = v; _s.Save(); },
-            "On: food, runes, ammo, potions and prayer points never run out (what is used still counts against profit). Off: fights use your bank as it is and stop when something runs out. Applies to A and B.");
+        _unlimited = Kit.Check("无限补给", _s.Settings.B.Unlimited, v => { _s.Settings.B.Unlimited = v; _s.Save(); },
+            "开启：食物、符文、弹药、药水和祝祭点永不耗尽（消耗仍然计入利润）。关闭：战斗使用你仓库的现状，用完后停止。对 A 和 B 都生效。");
         setupLeft.AddChild(_unlimited);
         _saved = new OptionButton { CustomMinimumSize = new Vector2(200, 0) };
         _saveName = new LineEdit { PlaceholderText = "Name", CustomMinimumSize = new Vector2(160, 0) };
-        var fromWorn = Kit.Btn("Copy what you wear", FromWorn);
-        fromWorn.TooltipText = "Fill setup B with the gear, prayers and potions you have on now, to change from there";
-        var clear = Kit.Btn("Reset to as you are", () => { _s.Settings.B = new Setup { Name = "B", Unlimited = _s.Settings.B.Unlimited }; _s.Save(); FillSetup(); });
-        clear.TooltipText = "Every slot back to \"as you are\"";
-        var load = Kit.Btn("Load", LoadSaved);
-        load.TooltipText = "Load the chosen saved setup into B";
-        var del = Kit.Btn("Delete", DeleteSaved);
-        del.TooltipText = "Delete the chosen saved setup";
-        var save = Kit.Btn("Save B as", SaveSetup);
-        save.TooltipText = "Save setup B under the name typed; saved setups can be compared on Fights";
+        var fromWorn = Kit.Btn("复制当前穿戴", FromWorn);
+        fromWorn.TooltipText = "用你现在穿戴的装备、祝祭和药水填充配装 B，再在此基础上修改";
+        var clear = Kit.Btn("重置为保持现状", () => { _s.Settings.B = new Setup { Name = "B", Unlimited = _s.Settings.B.Unlimited }; _s.Save(); FillSetup(); });
+        clear.TooltipText = "所有栏位恢复为「保持现状」";
+        var load = Kit.Btn("载入", LoadSaved);
+        load.TooltipText = "把选中的已保存配装载入 B";
+        var del = Kit.Btn("删除", DeleteSaved);
+        del.TooltipText = "删除选中的已保存配装";
+        var save = Kit.Btn("将 B 保存为", SaveSetup);
+        save.TooltipText = "以输入的名称保存配装 B；已保存的配装可在「战斗」页对比";
         setupLeft.AddChild(Kit.Row(fromWorn, clear));
-        setupLeft.AddChild(Kit.Row(Kit.Label("Saved", Kit.Dim, 14), _saved, load, del, Kit.Spacer(), _saveName, save));
+        setupLeft.AddChild(Kit.Row(Kit.Label("已保存", Kit.Dim, 14), _saved, load, del, Kit.Spacer(), _saveName, save));
         _setupNote = Kit.Label("", Kit.Dim, 13);
         _setupNote.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         setupLeft.AddChild(_setupNote);
 
         var setupRight = new VBoxContainer { CustomMinimumSize = new Vector2(400, 0) };
         setupCols.AddChild(setupRight);
-        setupRight.AddChild(Kit.Heading("The game's numbers, A and B"));
-        _statTarget = new SearchPicker(260) { Placeholder = "Against..." };
-        var measure = Kit.Btn("Measure", Measure, action: true);
-        measure.TooltipText = "Read the game's own numbers for A and B against this enemy, without fighting (a second or so)";
-        setupRight.AddChild(Kit.Row(Kit.Label("Against", Kit.Dim, 14), _statTarget.Button, measure));
+        setupRight.AddChild(Kit.Heading("游戏数值，A 与 B"));
+        _statTarget = new SearchPicker(260) { Placeholder = "对手…" };
+        var measure = Kit.Btn("测量", Measure, action: true);
+        measure.TooltipText = "不进行战斗，直接读取游戏自身对该敌人的 A、B 数值（约需一秒）";
+        setupRight.AddChild(Kit.Row(Kit.Label("对手", Kit.Dim, 14), _statTarget.Button, measure));
         _stats = new Tree { Columns = 4, ColumnTitlesVisible = true, HideRoot = true, SelectMode = Tree.SelectModeEnum.Row, CustomMinimumSize = new Vector2(400, 330) };
-        string[] st = { "", "A (you)", "B", "Change" };
+        string[] st = { "", "A（当前）", "B", "变化" };
         for (int c = 0; c < st.Length; c++) { _stats.SetColumnTitle(c, st[c]); _stats.SetColumnExpand(c, c == 0); if (c > 0) _stats.SetColumnCustomMinimumWidth(c, 90); }
         setupRight.AddChild(_stats);
         _statsNote = Kit.Label("", Kit.Dim, 13);
@@ -298,12 +299,12 @@ sealed class ChartWindow
 
         // ---- best setup ----
         var best = Panel(2);
-        _bestTarget = new SearchPicker(300) { Placeholder = "Choose a fight" };
+        _bestTarget = new SearchPicker(300) { Placeholder = "选择战斗" };
         _goal = new OptionButton();
-        foreach (Metric m in s_goals) _goal.AddItem("Most " + ChartService.MetricName(m));
-        _goal.AddItem("Fastest drop of...");
+        foreach (Metric m in s_goals) _goal.AddItem("最多" + ChartService.MetricName(m));
+        _goal.AddItem("最快掉落…");
         _goal.Select(_s.Settings.DropItem.Length > 0 ? s_goals.Length : Math.Max(0, Array.IndexOf(s_goals, _s.Settings.Goal)));
-        _dropItem = new SearchPicker(240) { Placeholder = "Choose a drop" };
+        _dropItem = new SearchPicker(240) { Placeholder = "选择掉落物" };
         _dropItem.Button.Visible = _s.Settings.DropItem.Length > 0;
         _goal.ItemSelected += i =>
         {
@@ -313,23 +314,23 @@ sealed class ChartWindow
         };
         _dropItem.Picked += p => { _s.Settings.DropItem = p.Id; _s.Save(); };
         _bestTarget.Picked += _ => FillDrops();
-        best.AddChild(Kit.Row(Kit.Label("Fight"), _bestTarget.Button, Kit.Label("Goal"), _goal, _dropItem.Button));
+        best.AddChild(Kit.Row(Kit.Label("战斗"), _bestTarget.Button, Kit.Label("目标"), _goal, _dropItem.Button));
         _items = new OptionButton();
-        _items.AddItem("Only what you own");
-        _items.AddItem("Anything you can wear, and upgrades");
+        _items.AddItem("仅你已拥有的");
+        _items.AddItem("任意可穿戴装备及升级");
         _items.Select(_s.Settings.Items == ItemPool.Owned ? 0 : 1);
         _items.ItemSelected += i => { _s.Settings.Items = i == 0 ? ItemPool.Owned : ItemPool.Wearable; _s.Save(); };
-        _items.TooltipText = "The second also tries gear you don't own and upgrades of what you do, so you see what is worth getting; you also get the best of what you own";
-        _withPrayers = Kit.Check("Prayers", _s.Settings.SearchPrayers, v => { _s.Settings.SearchPrayers = v; _s.Save(); }, "Also find the best prayer for each prayer slot");
-        _withPotions = Kit.Check("Potions", _s.Settings.SearchPotions, v => { _s.Settings.SearchPotions = v; _s.Save(); }, "Also find the best potion (from what you have) for each combat toolbelt slot");
-        _withSpell = Kit.Check("Spell", _s.Settings.SearchSpell, v => { _s.Settings.SearchSpell = v; _s.Save(); }, "Also find the best spell (matters with a magic weapon)");
-        _safe = Kit.Check("Never dies", _s.Settings.SafeOnly, v => { _s.Settings.SafeOnly = v; _s.Save(); }, "Only setups that never died in the simulation can win");
+        _items.TooltipText = "第二项还会尝试你尚未拥有的装备以及已有装备的升级，让你看到什么值得获取；同时也会给出你已拥有装备中的最优解";
+        _withPrayers = Kit.Check("祝祭", _s.Settings.SearchPrayers, v => { _s.Settings.SearchPrayers = v; _s.Save(); }, "同时为每个祝祭栏位寻找最佳祝祭");
+        _withPotions = Kit.Check("药水", _s.Settings.SearchPotions, v => { _s.Settings.SearchPotions = v; _s.Save(); }, "同时（从你拥有的药水中）为每个战斗工具带栏位寻找最佳药水");
+        _withSpell = Kit.Check("法术", _s.Settings.SearchSpell, v => { _s.Settings.SearchSpell = v; _s.Save(); }, "同时寻找最佳法术（使用魔法武器时有效）");
+        _safe = Kit.Check("不会死亡", _s.Settings.SafeOnly, v => { _s.Settings.SafeOnly = v; _s.Save(); }, "只有模拟中从未死亡的配装才能胜出");
         _from = new OptionButton();
-        _from.AddItem("What you wear");
-        _from.AddItem("Setup B");
-        _from.TooltipText = "The setup the search starts from and compares against";
-        best.AddChild(Kit.Row(Kit.Label("Try"), _items, _withPrayers, _withPotions, _withSpell, _safe, Kit.Spacer(), Kit.Label("Start from", Kit.Dim, 14), _from));
-        _find2 = Kit.Btn("Find best setup", FindBest, action: true);
+        _from.AddItem("你当前穿戴的");
+        _from.AddItem("配装 B");
+        _from.TooltipText = "搜索的起点，也是对比的基准配装";
+        best.AddChild(Kit.Row(Kit.Label("尝试"), _items, _withPrayers, _withPotions, _withSpell, _safe, Kit.Spacer(), Kit.Label("起点", Kit.Dim, 14), _from));
+        _find2 = Kit.Btn("查找最佳配装", FindBest, action: true);
         _bestStatus = Kit.Label("", Kit.Dim, 13);
         _bestStatus.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         _bestStatus.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
@@ -341,7 +342,7 @@ sealed class ChartWindow
         bestCols.AddThemeConstantOverride("separation", 12);
         best.AddChild(bestCols);
         _bestTable = new Tree { Columns = 5, ColumnTitlesVisible = true, HideRoot = true, SelectMode = Tree.SelectModeEnum.Row, CustomMinimumSize = new Vector2(760, 440), SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, SizeFlagsStretchRatio = 1.5f };
-        string[] bt = { "Slot", "Now", "Best", "Adds/h", "Best you own" };
+        string[] bt = { "栏位", "当前", "最佳", "每小时提升", "你拥有的最优" };
         for (int c = 0; c < bt.Length; c++)
         {
             _bestTable.SetColumnTitle(c, bt[c]);
@@ -356,16 +357,16 @@ sealed class ChartWindow
         _bestText.AddThemeFontSizeOverride("normal_font_size", 13);
         _bestText.AddThemeFontSizeOverride("bold_font_size", 14);
         bestRight.AddChild(_bestText);
-        _equipOwned = Kit.Btn("Equip the best you own", EquipOwned);
-        _equipOwned.TooltipText = "Put on the best setup's items that are in your bank, as the equipment screen would";
-        _bestToB = Kit.Btn("Best to B", () => ToB(_s.Answer?.Best));
-        _bestToB.TooltipText = "Copy the best setup into setup B";
-        _ownedToB = Kit.Btn("Best you own to B", () => ToB(_s.Answer?.Owned));
-        _saferToB = Kit.Btn("Safer to B", () => ToB(_s.Answer?.Safer));
+        _equipOwned = Kit.Btn("装备已有的最优配装", EquipOwned);
+        _equipOwned.TooltipText = "像在装备界面那样，穿上最优配装中位于你仓库里的物品";
+        _bestToB = Kit.Btn("最优写入 B", () => ToB(_s.Answer?.Best));
+        _bestToB.TooltipText = "把最优配装复制到配装 B";
+        _ownedToB = Kit.Btn("已有最优写入 B", () => ToB(_s.Answer?.Owned));
+        _saferToB = Kit.Btn("更稳配装写入 B", () => ToB(_s.Answer?.Safer));
         bestRight.AddChild(Kit.Row(_equipOwned, _bestToB, _ownedToB, _saferToB));
         _upgradePick = new OptionButton { CustomMinimumSize = new Vector2(280, 0) };
-        _upgradeNow = Kit.Btn("Upgrade now", UpgradeNow);
-        _upgradeNow.TooltipText = "Do this item upgrade from your bank, as the bank's Upgrade Item button does";
+        _upgradeNow = Kit.Btn("立即升级", UpgradeNow);
+        _upgradeNow.TooltipText = "像仓库的「升级物品」按钮那样，用仓库中的材料完成此物品升级";
         bestRight.AddChild(Kit.Row(_upgradePick, _upgradeNow));
 
         _s.Changed += () => { if (_win.Visible) Refresh(); };
@@ -383,7 +384,14 @@ sealed class ChartWindow
     public void Toggle() => _win.Toggle();
     public void Open() => _win.Open();
     public bool Visible => _win.Visible;
-    public void SetKeyLabel(string key) => _win.CloseText = key.Length > 0 ? $"Close ({key})" : "Close";
+    static string ZhSkill(string sk) => sk switch
+    {
+        "Attack" => "攻击", "Strength" => "力量", "Defence" => "防御", "Hitpoints" => "生命值",
+        "Ranged" => "远程", "Magic" => "魔法", "Prayer" => "祝祭", "Slayer" => "屠杀者",
+        _ => sk,
+    };
+
+    public void SetKeyLabel(string key) => _win.CloseText = key.Length > 0 ? $"关闭 ({key})" : "关闭";
 
     public void OpenOn(string targetKey)
     {
@@ -423,7 +431,7 @@ sealed class ChartWindow
         bool busy = _s.Busy;
         _run.Disabled = busy;
         _runCurrent.Disabled = busy || _s.CurrentTarget == null;
-        _runCurrent.TooltipText = _s.CurrentTarget == null ? "You aren't fighting anything right now" : $"Simulate {_s.CurrentTarget.Name}, what you are fighting now";
+        _runCurrent.TooltipText = _s.CurrentTarget == null ? "你现在没有在进行任何战斗" : $"模拟 {_s.CurrentTarget.Name}，即你当前正在打的战斗";
         _find2.Disabled = busy;
         _status.Text = _s.Status + (_s.Pool.ReuseWorks != null ? "  " + _s.SpeedNote() : "");
         _bestStatus.Text = _s.SearchStatus;
@@ -441,25 +449,25 @@ sealed class ChartWindow
         _step.Text = "";
         if (!show) return;
         Pool p = _s.Pool;
-        string mode = p.ReuseWorks switch { true => "fast mode", false => "slow mode (a fresh copy per fight)", _ => "checking fast mode" };
+        string mode = p.ReuseWorks switch { true => "快速模式", false => "慢速模式（每场战斗使用全新副本）", _ => "正在检测快速模式" };
         if (_s.Searching && _s.Progress is { } sp)
         {
             _bar.Value = sp.Fraction;
             string round = sp.Stage switch
             {
-                "measuring" => $"measuring {sp.Field} choices with the game's numbers (no fighting)",
-                "fighting" => "fighting in your setup now, as the starting point",
-                _ => $"racing round {sp.Round + 1} of {sp.Rounds}, {sp.Field} left",
+                "measuring" => $"正在用游戏数值测量 {sp.Field} 的选项（不进行战斗）",
+                "fighting" => "正在用你当前的配装战斗，作为起点",
+                _ => $"第 {sp.Round + 1}/{sp.Rounds} 轮竞争，还剩 {sp.Field}",
             };
-            string lead = sp.Leader.Length > 0 ? $", leading: {sp.Leader} ({ChartService.Num(sp.LeaderValue)}/h)" : "";
-            _barText.Text = $"Pass {sp.Pass + 1}: {sp.SlotName} ({sp.Slot + 1} of {sp.Slots}). {mode}. {ChartService.Duration((DateTime.UtcNow - p.Started).TotalSeconds)} so far.";
-            _step.Text = $"{sp.SlotName}: {round}{lead}. This round: {p.Done} of {p.Total} fights.";
+            string lead = sp.Leader.Length > 0 ? $"，领先：{sp.Leader}（{ChartService.Num(sp.LeaderValue)}/时）" : "";
+            _barText.Text = $"第 {sp.Pass + 1} 轮：{sp.SlotName}（第 {sp.Slot + 1}/{sp.Slots} 个栏位）。{mode}。已用时 {ChartService.Duration((DateTime.UtcNow - p.Started).TotalSeconds)}。";
+            _step.Text = $"{sp.SlotName}：{round}{lead}。本轮：已完成 {p.Done}/{p.Total} 场战斗。";
         }
         else
         {
             _bar.Value = p.Total > 0 ? (double)p.Done / p.Total : 0;
-            string left = double.IsNaN(p.SecondsLeft) ? "" : $", about {ChartService.Duration(p.SecondsLeft)} left";
-            _barText.Text = $"{p.Done} of {p.Total} fights{left}. {mode}. {ChartService.Duration((DateTime.UtcNow - p.Started).TotalSeconds)} so far.";
+            string left = double.IsNaN(p.SecondsLeft) ? "" : $"，约还剩 {ChartService.Duration(p.SecondsLeft)}";
+            _barText.Text = $"已完成 {p.Done}/{p.Total} 场战斗{left}。{mode}。已用时 {ChartService.Duration((DateTime.UtcNow - p.Started).TotalSeconds)}。";
         }
     }
 
@@ -503,11 +511,11 @@ sealed class ChartWindow
                 TreeItem it = _pick.CreateItem(g);
                 it.SetCellMode(0, TreeItem.TreeCellMode.Check);
                 it.SetEditable(0, true);
-                it.SetText(0, t.Name + (t.Task ? "  (task)" : "") + (t.Key == _s.CurrentTarget?.Key ? "  (now)" : ""));
+                it.SetText(0, t.Name + (t.Task ? "（任务）" : "") + (t.Key == _s.CurrentTarget?.Key ? "（当前）" : ""));
                 it.SetMetadata(0, t.Key);
                 it.SetChecked(0, picked.Contains(t.Key));
                 if (Icon(game, t) is { } icon) it.SetIcon(0, icon);
-                if (t.Locked) { it.SetCustomColor(0, Kit.Dim); it.SetTooltipText(0, "Locked: you can't go here yet"); }
+                if (t.Locked) { it.SetCustomColor(0, Kit.Dim); it.SetTooltipText(0, "未解锁：你暂时还不能前往这里"); }
                 else if (t.Task) it.SetCustomColor(0, Kit.Gold);
             }
         }
@@ -567,12 +575,12 @@ sealed class ChartWindow
         foreach (string n in names)
         {
             string name = n;
-            var box = Kit.Check(n == "B" ? "Setup B" : n, _s.Settings.Compare.Contains(n), v =>
+            var box = Kit.Check(n == "B" ? "配装 B" : n, _s.Settings.Compare.Contains(n), v =>
             {
                 if (v) { if (!_s.Settings.Compare.Contains(name)) _s.Settings.Compare.Add(name); }
                 else _s.Settings.Compare.Remove(name);
                 _s.Save();
-            }, n == "B" ? "Setup B from the Setups tab" : "A saved setup");
+            }, n == "B" ? "配装页中的配装 B" : "已保存的配装");
             _compareWith.AddChild(box);
         }
     }
@@ -603,7 +611,7 @@ sealed class ChartWindow
     void FillShow()
     {
         _show.Clear();
-        foreach (Setup side in _s.Sides.Skip(1)) _show.AddItem(side.Name == "B" ? "Setup B" : side.Name);
+        foreach (Setup side in _s.Sides.Skip(1)) _show.AddItem(side.Name == "B" ? "配装 B" : side.Name);
         _show.Visible = _showLabel.Visible = _s.Sides.Count > 2;
         if (_show.ItemCount > 0) _show.Select(0);
     }
@@ -620,7 +628,7 @@ sealed class ChartWindow
         try
         {
             Metric sort = _s.Settings.Sort;
-            _sortedBy.Text = $"Sorted by {ChartService.MetricName(sort)}. Click a column title to sort by it.";
+            _sortedBy.Text = $"按{ChartService.MetricName(sort)}排序。点击列标题可按该列排序。";
             string? side = ShownSide;
             Dictionary<string, FightResult>? other = side != null && _s.Results.TryGetValue(side, out var o) ? o : null;
             var keyed = _s.A.Values.Where(r => r.Target != null)
@@ -648,15 +656,15 @@ sealed class ChartWindow
                 var (a, b) = keyed[i];
                 TreeItem it = items[i];
                 it.SetMetadata(0, a.Target.Key);
-                it.SetText(0, a.Target.Name + (a.Target.Task ? " (task)" : ""));
+                it.SetText(0, a.Target.Name + (a.Target.Task ? "（任务）" : ""));
                 if (Icon(game, a.Target) is { } icon) it.SetIcon(0, icon);
-                it.SetTooltipText(0, a.Target.Name + "\n" + a.Target.Group + (a.Target.Locked ? "\nLocked: you can't go here yet" : ""));
+                it.SetTooltipText(0, a.Target.Name + "\n" + a.Target.Group + (a.Target.Locked ? "\n未解锁：你暂时还不能前往这里" : ""));
                 it.SetCustomColor(0, a.Target.Locked ? Kit.Dim : Kit.Text);
                 for (int c = 0; c < s_columns.Length; c++)
                 {
                     Metric m = s_columns[c];
                     it.SetCustomColor(c + 1, Kit.Text);
-                    if (a.Failed) { it.SetText(c + 1, c == 0 ? "failed" : ""); it.SetTooltipText(c + 1, a.Note); continue; }
+                    if (a.Failed) { it.SetText(c + 1, c == 0 ? "失败" : ""); it.SetTooltipText(c + 1, a.Note); continue; }
                     Rate ra = a.RateOf(m);
                     if (b == null || b.Failed)
                     {
@@ -669,15 +677,15 @@ sealed class ChartWindow
                     Difference d = Difference.Of(a, b, m);
                     string sign = d.Value >= 0 ? "+" : "";
                     it.SetText(c + 1, $"{ChartService.Num(d.B)} {sign}{ChartService.Num(d.Value)}");
-                    it.SetTooltipText(c + 1, $"A {ChartService.Num(d.A)}, {side} {ChartService.Num(d.B)} an hour.\nDifference {sign}{ChartService.Num(d.Value)}, 95% range {ChartService.Num(d.Low)} to {ChartService.Num(d.High)}." + (d.Clear ? "" : "\nCould be luck: the range includes no difference."));
+                    it.SetTooltipText(c + 1, $"A {ChartService.Num(d.A)}，{side} {ChartService.Num(d.B)}/时。\n差值 {sign}{ChartService.Num(d.Value)}，95% 范围 {ChartService.Num(d.Low)} 至 {ChartService.Num(d.High)}。" + (d.Clear ? "" : "\n可能只是运气：该范围包含无差异。"));
                     bool better = LowIsGood(m) ? d.Value < 0 : d.Value > 0;
                     it.SetCustomColor(c + 1, d.Clear ? (better ? Kit.Good : Kit.Bad) : Kit.Dim);
                 }
                 FightResult main = b ?? a;
                 int last = s_columns.Length + 1;
-                it.SetText(last, main.Failed ? "" : main.Safe ? "Safe" : main.Total.Deaths > 0 ? "Dies" : "Risky");
+                it.SetText(last, main.Failed ? "" : main.Safe ? "安全" : main.Total.Deaths > 0 ? "会死" : "有风险");
                 it.SetCustomColor(last, main.Safe ? Kit.Good : Kit.Bad);
-                it.SetTooltipText(last, main.Safe ? "No deaths, and hitpoints never under 20%" : $"Lowest hitpoints {main.LowestHp:P0}; deaths {main.Total.Deaths:0}");
+                it.SetTooltipText(last, main.Safe ? "无死亡，生命值从未低于 20%" : $"最低生命值 {main.LowestHp:P0}；死亡 {main.Total.Deaths:0} 次");
                 if (a.Target.Key == _selected) select = it;
             }
             if (select != null) select.Select(0);
@@ -689,9 +697,9 @@ sealed class ChartWindow
 
     static string RangeText(Metric m, Rate r)
     {
-        if (r.Low == r.High) return $"{ChartService.MetricName(m)}: {ChartService.Num(r.Value)} an hour";
-        string rel = double.IsInfinity(r.Relative) || r.Relative > 0.5 ? $"{ChartService.Num(r.Low)} to {ChartService.Num(r.High)}" : $"± {r.Relative:P0}";
-        return $"{ChartService.MetricName(m)}: {ChartService.Num(r.Value)} an hour ({rel}, 95% range)";
+        if (r.Low == r.High) return $"{ChartService.MetricName(m)}：每小时 {ChartService.Num(r.Value)}";
+        string rel = double.IsInfinity(r.Relative) || r.Relative > 0.5 ? $"{ChartService.Num(r.Low)} 至 {ChartService.Num(r.High)}" : $"± {r.Relative:P0}";
+        return $"{ChartService.MetricName(m)}：每小时 {ChartService.Num(r.Value)}（{rel}，95% 范围）";
     }
 
     Target? Selected() => _s.Targets.FirstOrDefault(t => t.Key == _selected) ?? _s.A.Values.FirstOrDefault(r => r.Target.Key == _selected)?.Target;
@@ -700,19 +708,19 @@ sealed class ChartWindow
     {
         Target? t = Selected();
         _fightNow.Disabled = t == null || t.Locked;
-        _fightNow.TooltipText = t == null ? "Click a fight in the results first" : t.Locked ? "You can't go here yet" : "Start this fight in the game, as if you picked it in the combat areas";
+        _fightNow.TooltipText = t == null ? "请先在结果中点击一场战斗" : t.Locked ? "你暂时还不能前往这里" : "在游戏中开始这场战斗，如同在战斗区域中选择了它";
         bool course = Messages.HasListener("course.fight");
         _toCourse.Disabled = t == null || !course;
-        _toCourse.TooltipText = !course ? "Needs the Course mod" : t == null ? "Click a fight in the results first" : "Add this fight to Course's queue (an hour, in the gear you wear)";
+        _toCourse.TooltipText = !course ? "需要航线模组" : t == null ? "请先在结果中点击一场战斗" : "把这场战斗加入航线的队列（1 小时，使用你当前穿戴的装备）";
         _toBest.Disabled = t == null;
-        _toBest.TooltipText = t == null ? "Click a fight in the results first" : "Open Best setup for this fight";
-        if (t == null || !_s.A.TryGetValue(t.Key, out FightResult? a)) { _details.Text = t == null ? "Simulate some fights, then click one for everything about it." : $"[b]{t.Name}[/b]\nNot simulated yet."; return; }
+        _toBest.TooltipText = t == null ? "请先在结果中点击一场战斗" : "打开这场战斗的最佳配装";
+        if (t == null || !_s.A.TryGetValue(t.Key, out FightResult? a)) { _details.Text = t == null ? "模拟一些战斗后，点击其中一场即可查看其全部信息。" : $"[b]{t.Name}[/b]\n尚未模拟。"; return; }
         Game? game = KitGame.Current;
         var sb = new StringBuilder();
-        sb.Append($"[b]{t.Name}[/b]\n[color=#a7a49b]{t.Group}{(t.Task ? ", your slayer task" : "")}[/color]\n");
+        sb.Append($"[b]{t.Name}[/b]\n[color=#a7a49b]{t.Group}{(t.Task ? "，你的屠杀者任务" : "")}[/color]\n");
         var sides = _s.Sides.Skip(1).Select(x => (x.Name, R: _s.Results.TryGetValue(x.Name, out var d) && d.TryGetValue(t.Key, out FightResult? r) ? r : null)).Where(x => x.R != null).ToList();
-        Describe(sb, a, sides.Count == 0 ? "" : "A, as you are", game);
-        foreach (var (name, r) in sides) { sb.Append('\n'); Describe(sb, r!, name == "B" ? "Setup B" : name, game); }
+        Describe(sb, a, sides.Count == 0 ? "" : "A（保持现状）", game);
+        foreach (var (name, r) in sides) { sb.Append('\n'); Describe(sb, r!, name == "B" ? "配装 B" : name, game); }
         if (game != null && !a.Failed)
         {
             var drops = ChartService.Drops(game, t);
@@ -720,9 +728,9 @@ sealed class ChartWindow
             var rare = drops.Where(x => x.Chance < 0.05).Take(8).ToList();
             if (rare.Count > 0 && per > 0)
             {
-                sb.Append($"\n[b]Rare drops[/b] (time to each at {ChartService.Num(per)} {(t.Kind == TargetKind.Dungeon ? "runs" : "kills")}/h)\n");
+                sb.Append($"\n[b]稀有掉落[/b]（按每小时 {ChartService.Num(per)} 次{(t.Kind == TargetKind.Dungeon ? "通关" : "击杀")}计算的等待时间）\n");
                 foreach (var (_, name, chance) in rare)
-                    sb.Append($"{name}: 1 in {ChartService.Num(1 / chance)}, about every {ChartService.Duration(3600 / (per * chance))}\n");
+                    sb.Append($"{name}：约 1/{ChartService.Num(1 / chance)}，大约每 {ChartService.Duration(3600 / (per * chance))} 一个\n");
             }
         }
         _details.Text = sb.ToString();
@@ -733,21 +741,21 @@ sealed class ChartWindow
         if (title.Length > 0) sb.Append($"\n[b]{title}[/b]\n");
         if (r.Failed) { sb.Append($"[color=#ec7f6c]{r.Note}[/color]\n"); return; }
         if (r.Note.Length > 0) sb.Append($"[color=#f0c348]{r.Note}[/color]\n");
-        if (r.Stopped.Length > 0) sb.Append($"[color=#ec7f6c]Stopped after {Hours(r.Hours)}: {r.Stopped}[/color]\n");
-        sb.Append($"[color=#a7a49b]{Hours(r.Hours)} of fighting simulated in {r.RealSeconds:0.0} s.[/color]\n");
+        if (r.Stopped.Length > 0) sb.Append($"[color=#ec7f6c]在 {Hours(r.Hours)} 后停止：{r.Stopped}[/color]\n");
+        sb.Append($"[color=#a7a49b]已模拟 {Hours(r.Hours)} 的战斗，耗时 {r.RealSeconds:0.0} 秒。[/color]\n");
         foreach (Metric m in new[] { Metric.StyleXp, Metric.Xp, Metric.Kills, Metric.Gold, Metric.Profit, Metric.SlayerCoins, Metric.Deaths, Metric.Eaten, Metric.DamageTaken })
         {
             Rate rate = r.RateOf(m);
             if (rate.Value == 0 && m is Metric.SlayerCoins or Metric.Eaten or Metric.Deaths) continue;
-            string range = rate.Low == rate.High ? "" : $" [color=#a7a49b]({ChartService.Num(rate.Low)} to {ChartService.Num(rate.High)})[/color]";
-            sb.Append($"{ChartService.MetricName(m)}: [b]{ChartService.Num(rate.Value)}[/b]/h{range}\n");
+            string range = rate.Low == rate.High ? "" : $" [color=#a7a49b]（{ChartService.Num(rate.Low)} 至 {ChartService.Num(rate.High)}）[/color]";
+            sb.Append($"{ChartService.MetricName(m)}：[b]{ChartService.Num(rate.Value)}[/b]/时{range}\n");
         }
-        sb.Append($"Lowest hitpoints {r.LowestHp:P0}, biggest hit taken {r.BiggestHit}");
-        sb.Append(double.IsNaN(r.FirstDeath) ? "\n" : $", first death after {Hours(r.FirstDeath)}\n");
+        sb.Append($"最低生命值 {r.LowestHp:P0}，受到的最大单次伤害 {r.BiggestHit}");
+        sb.Append(double.IsNaN(r.FirstDeath) ? "\n" : $"，首次死亡在 {Hours(r.FirstDeath)} 后\n");
         if (r.Total.Runs > 0)
         {
             double runs = r.RateOf(Metric.Runs).Value;
-            sb.Append($"Dungeon: {runs:0.##} runs/h, {ChartService.Duration(3600 / runs)} a run, {r.Total.Deaths / r.Total.Runs:0.##} deaths and {r.Total.Eaten / r.Total.Runs:0.#} food a run\n");
+            sb.Append($"地牢：每小时 {runs:0.##} 次通关，每次 {ChartService.Duration(3600 / runs)}，每次通关死亡 {r.Total.Deaths / r.Total.Runs:0.##} 次、吃食物 {r.Total.Eaten / r.Total.Runs:0.#} 个\n");
         }
         if (r.XpBySkill.Count > 0)
             sb.Append("XP/h: " + string.Join(", ", r.XpBySkill.OrderByDescending(x => x.Value).Take(6).Select(x => $"{Short(x.Key)} {ChartService.Num(x.Value / r.Hours)}")) + "\n");
@@ -760,10 +768,10 @@ sealed class ChartWindow
     static string Per(double total, double hours)
     {
         double v = total / Math.Max(1e-9, hours);
-        return v >= 1 ? ChartService.Num(v) : $"1 per {Hours(1 / Math.Max(1e-12, v))}";
+        return v >= 1 ? ChartService.Num(v) : $"每 {Hours(1 / Math.Max(1e-12, v))} 1 个";
     }
 
-    static string Hours(double h) => h >= 1 ? $"{h:0.#} h" : $"{h * 60:0} min";
+    static string Hours(double h) => h >= 1 ? $"{h:0.#} h" : $"{h * 60:0} 分钟";
     static string Short(string id) => id.Contains(':') ? id[(id.IndexOf(':') + 1)..] : id;
 
     static double Price(Game? g, string id) =>
@@ -794,7 +802,7 @@ sealed class ChartWindow
     {
         foreach (GridContainer grid in new[] { _slots, _prayerSlots, _beltSlots })
             foreach (Node n in grid.GetChildren()) { grid.RemoveChild(n); n.QueueFree(); }
-        if (KitGame.Current is not Game g || Targets.Combat(g) is not { } combat) { _setupNote.Text = "Load a character first."; return; }
+        if (KitGame.Current is not Game g || Targets.Combat(g) is not { } combat) { _setupNote.Text = "请先载入角色。"; return; }
         EquipmentComponent eq = combat.Equipment;
         BankEntity? bank = g.Entities.GetAllObjects().OfType<BankEntity>().FirstOrDefault();
         var owned = new HashSet<string>(StringComparer.Ordinal);
@@ -805,7 +813,7 @@ sealed class ChartWindow
         catch { all = new(); }
         Setup b = _s.Settings.B;
 
-        string Note(bool met, bool own) => (own ? "owned" : "") + (met ? "" : (own ? ", " : "") + "can't wear yet");
+        string Note(bool met, bool own) => (own ? "owned" : "") + (met ? "" : (own ? ", " : "") + "还不能穿戴");
         bool Met(GamesByMalcs.Melvor2.Conditions.ConditionGroup? c) { try { return c?.AreMet ?? true; } catch { return false; } }
 
         var gear = all.Select(it => (it, cap: it.Capabilities.TryGet<EquipmentCapability>(out EquipmentCapability c) ? c : null)).Where(x => x.cap != null).ToList();
@@ -814,8 +822,8 @@ sealed class ChartWindow
             if (!eq.TryGetActiveSlot(slot, out IActiveEquipmentSlot? active)) continue;
             Item? wornItem = !active.IsEmpty && !active.IsOccupied ? active.Equipped.Item : null;
             string worn = wornItem?.DisplayName.ToString() ?? "nothing";
-            var picker = new SearchPicker(240) { Placeholder = $"As you are ({worn})" };
-            var list = new List<PickItem> { new("*", $"As you are ({worn})", Kit.Icon(wornItem?.Icon, 18)), new("", "Nothing") };
+            var picker = new SearchPicker(240) { Placeholder = $"保持现状（{worn}）" };
+            var list = new List<PickItem> { new("*", $"保持现状（{worn}）", Kit.Icon(wornItem?.Icon, 18)), new("", "Nothing") };
             foreach (var (it, cap) in gear.Where(x => x.cap!.Type == slot.FitsType).OrderByDescending(x => owned.Contains(x.it.Id)).ThenBy(x => x.it.DisplayName.ToString()))
                 list.Add(new PickItem(it.Id, it.DisplayName.ToString(), Kit.Icon(it.Icon, 18), !Met(cap!.Requirements), Note(Met(cap!.Requirements), owned.Contains(it.Id))));
             string slotId = slot.Id;
@@ -839,14 +847,14 @@ sealed class ChartWindow
         {
             if (!Met(active.UnlockRequirements)) continue;
             string now = active.Selected?.Data.DisplayName.ToString() ?? "none";
-            var picker = new SearchPicker(240) { Placeholder = $"As you are ({now})" };
-            var list = new List<PickItem> { new("*", $"As you are ({now})"), new("", "No prayer") };
+            var picker = new SearchPicker(240) { Placeholder = $"保持现状（{now}）" };
+            var list = new List<PickItem> { new("*", $"保持现状（{now}）"), new("", "无祝祭") };
             foreach (Prayer p in prayers.Where(q => q.FitsInSlot == active.FitsType))
                 list.Add(new PickItem(p.Id, p.DisplayName.ToString(), Kit.Icon(p.Icon, 18), !Met(p.UnlockRequirements), Met(p.UnlockRequirements) ? "" : "locked"));
             string slotId = slot.Id;
             picker.SetItems(list, b.Prayers.TryGetValue(slotId, out string? have) ? have : "*");
             picker.Picked += p => { if (p.Id == "*") _s.Settings.B.Prayers.Remove(slotId); else _s.Settings.B.Prayers[slotId] = p.Id; _s.Save(); SetupNote(); };
-            _prayerSlots.AddChild(Kit.Label($"Prayer {++pn}", null, 14));
+            _prayerSlots.AddChild(Kit.Label($"祝祭 {++pn}", null, 14));
             _prayerSlots.AddChild(picker.Button);
         }
         var beltItems = all.Select(it => (it, cap: it.Capabilities.TryGet<ToolbeltCapability>(out ToolbeltCapability c) ? c : null)).Where(x => x.cap != null).ToList();
@@ -854,8 +862,8 @@ sealed class ChartWindow
         {
             if (!combat.Toolbelt.TryGetActiveSlot(slot, out IActiveToolbeltSlot? active)) continue;
             string now = active.Equipped?.Item.DisplayName.ToString() ?? "nothing";
-            var picker = new SearchPicker(240) { Placeholder = $"As you are ({now})" };
-            var list = new List<PickItem> { new("*", $"As you are ({now})", Kit.Icon(active.Equipped?.Item.Icon, 18)), new("", "Nothing") };
+            var picker = new SearchPicker(240) { Placeholder = $"保持现状（{now}）" };
+            var list = new List<PickItem> { new("*", $"保持现状（{now}）", Kit.Icon(active.Equipped?.Item.Icon, 18)), new("", "Nothing") };
             foreach (var (it, cap) in beltItems.Where(x => x.cap!.FitsInSlot == slot.FitsType).OrderByDescending(x => owned.Contains(x.it.Id)))
                 list.Add(new PickItem(it.Id, it.DisplayName.ToString(), Kit.Icon(it.Icon, 18), !owned.Contains(it.Id), owned.Contains(it.Id) ? "owned" : ""));
             string slotId = slot.Id;
@@ -866,7 +874,7 @@ sealed class ChartWindow
         }
 
         FillStances();
-        var spells = new List<PickItem> { new("*", "As you are") };
+        var spells = new List<PickItem> { new("*", "保持现状") };
         try
         {
             foreach (MagicSpell sp in g.Data.GetDataRegistryOutput<MagicSpell>().GetAllObjects())
@@ -874,7 +882,7 @@ sealed class ChartWindow
         }
         catch { }
         _spell.SetItems(spells, b.Spell.Length > 0 ? b.Spell : "*");
-        var foods = new List<PickItem> { new("*", "As you are") };
+        var foods = new List<PickItem> { new("*", "保持现状") };
         foreach (Item it in all)
             if (it.Capabilities.TryGet<FoodCapability>(out FoodCapability? _))
                 foods.Add(new PickItem(it.Id, it.DisplayName.ToString(), Kit.Icon(it.Icon, 18), false, owned.Contains(it.Id) ? "owned" : ""));
@@ -892,14 +900,14 @@ sealed class ChartWindow
     void SetupNote()
     {
         Setup b = _s.Settings.B;
-        _setupNote.Text = b.IsBlank ? "Setup B is the same as you are now." : $"Setup B changes: {Changes(KitGame.Current, b)}.";
+        _setupNote.Text = b.IsBlank ? "配装 B 与你现在完全一致。" : $"配装 B 的改动：{Changes(KitGame.Current, b)}。";
     }
 
     void FillStances()
     {
         _stance.Clear();
         _stanceList.Clear();
-        _stance.AddItem("As you are");
+        _stance.AddItem("保持现状");
         if (KitGame.Current is not Game g || Targets.Combat(g) is not { } combat) return;
         // B's weapon: the one B puts on, else the one you hold.
         WeaponCapability? weapon = combat.Equipment.CurrentWeapon.Weapon;
@@ -914,13 +922,13 @@ sealed class ChartWindow
     static string Changes(Game? g, Setup b)
     {
         var parts = new List<string>();
-        foreach (var (_, item) in b.Gear) parts.Add(item.Length == 0 ? "an empty slot" : ChartService.ItemName(g, item));
-        foreach (var (_, p) in b.Prayers) parts.Add(p.Length == 0 ? "no prayer" : "prayer " + Short(p));
-        foreach (var (_, item) in b.Belt) parts.Add(item.Length == 0 ? "an empty toolbelt slot" : ChartService.ItemName(g, item));
+        foreach (var (_, item) in b.Gear) parts.Add(item.Length == 0 ? "空栏位" : ChartService.ItemName(g, item));
+        foreach (var (_, p) in b.Prayers) parts.Add(p.Length == 0 ? "无祝祭" : "prayer " + Short(p));
+        foreach (var (_, item) in b.Belt) parts.Add(item.Length == 0 ? "空工具带栏位" : ChartService.ItemName(g, item));
         if (b.Stance.Length > 0) parts.Add("stance " + Short(b.Stance));
         if (b.Spell.Length > 0) parts.Add("spell " + Short(b.Spell));
         if (b.Food.Length > 0) parts.Add("food " + ChartService.ItemName(g, b.Food));
-        foreach (var (skill, lv) in b.Levels) parts.Add($"{Short(skill)} {lv}");
+        foreach (var (skill, lv) in b.Levels) parts.Add($"{ZhSkill(Short(skill))} {lv}");
         return string.Join(", ", parts);
     }
 
@@ -938,14 +946,14 @@ sealed class ChartWindow
     void SaveSetup()
     {
         string name = _saveName.Text.Trim();
-        if (name.Length == 0 || name == "A" || name == "B") { _setupNote.Text = "Type a name for it (not A or B) first."; return; }
+        if (name.Length == 0 || name == "A" || name == "B") { _setupNote.Text = "请先为它输入一个名称（不能是 A 或 B）。"; return; }
         Setup c = _s.Settings.B.Copy();
         c.Name = name;
         _s.Settings.Saved[name] = c;
         _s.Save();
         FillSetup();
         FillCompare();
-        _setupNote.Text = $"Saved as \"{name}\". Tick it next to \"Compare with\" on Fights to compare it too.";
+        _setupNote.Text = $"已保存为「{name}」。在「战斗」页的「对比」旁勾选它即可一并对比。";
     }
 
     void LoadSaved()
@@ -990,30 +998,30 @@ sealed class ChartWindow
     {
         if (KitGame.Current is not Game g) return;
         Target? t = _s.Targets.FirstOrDefault(x => x.Key == _statTarget.SelectedId);
-        if (t == null) { _statsNote.Text = "Choose an enemy to measure against."; return; }
-        if (!_s.StartPreview(g, t)) _statsNote.Text = "Chart is busy; try again when it's done.";
+        if (t == null) { _statsNote.Text = "请选择要作为对手测量的敌人。"; return; }
+        if (!_s.StartPreview(g, t)) _statsNote.Text = "海图正忙；等它完成后再试。";
     }
 
     void FillStats()
     {
-        _statsNote.Text = _s.PreviewNote.Length > 0 ? _s.PreviewNote : _s.Preview.Count == 0 ? "Choose an enemy and press Measure." : "From the game itself, without fighting. Hit chances are against the enemy chosen.";
+        _statsNote.Text = _s.PreviewNote.Length > 0 ? _s.PreviewNote : _s.Preview.Count == 0 ? "请选择敌人并点「测量」。" : "直接取自游戏本身，不进行战斗。命中率以所选敌人为准。";
         var l = _s.Preview;
         if (l.Count < 2) { _stats.Clear(); return; }
         StatLine a = l[0], b = l[1];
         var rows = new (string Name, double A, double B, bool HighGood, string Fmt)[]
         {
-            ("Damage a second", a.Dps, b.Dps, true, "0.#"),
-            ("Your hit chance", Pct(a.HitChance), Pct(b.HitChance), true, "P1"),
-            ("Max hit", a.MaxHit, b.MaxHit, true, "0"),
-            ("Min hit", a.MinHit, b.MinHit, true, "0"),
-            ("Attack interval (s)", Sec(a.Interval), Sec(b.Interval), false, "0.00"),
-            ("Accuracy rating", a.Accuracy, b.Accuracy, true, "N0"),
-            ("Its hit chance on you", Pct(a.EnemyHitChance), Pct(b.EnemyHitChance), false, "P1"),
-            ("Evasion rating", a.Evasion, b.Evasion, true, "N0"),
-            ("Max hitpoints", a.MaxHp, b.MaxHp, true, "N0"),
+            ("每秒伤害", a.Dps, b.Dps, true, "0.#"),
+            ("你的命中率", Pct(a.HitChance), Pct(b.HitChance), true, "P1"),
+            ("最大伤害", a.MaxHit, b.MaxHit, true, "0"),
+            ("最小伤害", a.MinHit, b.MinHit, true, "0"),
+            ("攻击间隔（秒）", Sec(a.Interval), Sec(b.Interval), false, "0.00"),
+            ("命中评级", a.Accuracy, b.Accuracy, true, "N0"),
+            ("它对您的命中率", Pct(a.EnemyHitChance), Pct(b.EnemyHitChance), false, "P1"),
+            ("闪避评级", a.Evasion, b.Evasion, true, "N0"),
+            ("最大生命值", a.MaxHp, b.MaxHp, true, "N0"),
             ("Armour", a.Armour, b.Armour, true, "N0"),
             ("Lifesteal", a.Lifesteal, b.Lifesteal, true, "0.##"),
-            ("Critical chance", a.Crit, b.Crit, true, "0.##"),
+            ("暴击率", a.Crit, b.Crit, true, "0.##"),
         };
         TreeItem[] items = Kit.Rows(_stats, rows.Length);
         for (int i = 0; i < rows.Length; i++)
@@ -1043,7 +1051,7 @@ sealed class ChartWindow
     {
         if (KitGame.Current is not Game g) return;
         Target? t = _s.Targets.FirstOrDefault(x => x.Key == _bestTarget.SelectedId);
-        var items = t == null ? new List<PickItem>() : ChartService.Drops(g, t).Select(d => new PickItem(d.Id, d.Name, null, false, $"1 in {ChartService.Num(1 / d.Chance)}")).ToList();
+        var items = t == null ? new List<PickItem>() : ChartService.Drops(g, t).Select(d => new PickItem(d.Id, d.Name, null, false, $"约 1/{ChartService.Num(1 / d.Chance)}")).ToList();
         _dropItem.SetItems(items, _s.Settings.DropItem.Length > 0 ? _s.Settings.DropItem : null);
     }
 
@@ -1051,9 +1059,9 @@ sealed class ChartWindow
     {
         if (KitGame.Current is not Game g) return;
         Target? t = _s.Targets.FirstOrDefault(x => x.Key == _bestTarget.SelectedId);
-        if (t == null) { _bestStatus.Text = "Choose a fight first."; return; }
-        if (_goal.Selected == s_goals.Length && _s.Settings.DropItem.Length == 0) { _bestStatus.Text = "Choose the drop you want first."; return; }
-        Setup start = _from.Selected == 1 ? _s.Settings.B : new Setup { Name = "As you are", Unlimited = _s.Settings.B.Unlimited };
+        if (t == null) { _bestStatus.Text = "请先选择一场战斗。"; return; }
+        if (_goal.Selected == s_goals.Length && _s.Settings.DropItem.Length == 0) { _bestStatus.Text = "请先选择你想要的掉落物。"; return; }
+        Setup start = _from.Selected == 1 ? _s.Settings.B : new Setup { Name = "保持现状", Unlimited = _s.Settings.B.Unlimited };
         _s.StartSearch(g, t, start);
         Refresh();
     }
@@ -1068,10 +1076,10 @@ sealed class ChartWindow
         _equipOwned.Disabled = a == null || (a.Owned ?? (a.Upgrades.Count == 0 ? a.Best : null)) == null;
         _bestToB.Disabled = a?.BestResult == null;
         _ownedToB.Disabled = a?.Owned == null;
-        _ownedToB.TooltipText = a?.Owned == null ? "Shown when the best setup needs something you don't own" : "Copy the best setup of only what you own into setup B";
+        _ownedToB.TooltipText = a?.Owned == null ? "当最优配装需要你尚未拥有的物品时显示" : "把你已拥有装备中的最优配装复制到配装 B";
         _saferToB.Disabled = a?.Safer == null;
-        _saferToB.TooltipText = a?.Safer == null ? "Shown when the best setup died or got low on hitpoints" : "Copy the safer setup into setup B";
-        if (q == null) { _bestTable.Clear(); _bestText.Text = "Choose a fight and a goal, then Find best setup. Every choice for each slot is first measured with the game's own numbers (no fighting); the ones beaten on every number are dropped, and the rest race on the same dice, short fights first. A slot only changes when the gain is more than luck."; FillUpgrades(null); return; }
+        _saferToB.TooltipText = a?.Safer == null ? "当最优配装死亡或生命值偏低时显示" : "把更稳妥的配装复制到配装 B";
+        if (q == null) { _bestTable.Clear(); _bestText.Text = "选择一场战斗和一个目标，然后点「查找最佳配装」。每个栏位的所有选项都会先用游戏自身数值测量（不进行战斗）；在每项数值上都被压制的选项会被淘汰，其余选项用相同的随机种子竞争，耗时短的优先。只有当提升超过运气波动时才会更换该栏位的装备。"; FillUpgrades(null); return; }
         Setup shown = a?.Best ?? _s.LiveBest ?? q.Base;
         TreeItem[] rows = Kit.Rows(_bestTable, q.Slots.Count);
         for (int i = 0; i < q.Slots.Count; i++)
@@ -1092,42 +1100,42 @@ sealed class ChartWindow
             if (a?.Owned != null) SetChoice(rows[i], 4, g, a.Owned, sl); else rows[i].SetText(4, "");
             string id = Value(shown, sl);
             SlotOption? opt = sl.Options.FirstOrDefault(o => o.ItemId == id);
-            rows[i].SetTooltipText(2, opt == null ? "" : opt.UpgradeId.Length > 0 ? $"Upgrade {opt.UpgradeFrom}: {opt.Cost}" : opt.Owned ? "" : "You don't own this yet");
+            rows[i].SetTooltipText(2, opt == null ? "" : opt.UpgradeId.Length > 0 ? $"升级 {opt.UpgradeFrom}：{opt.Cost}" : opt.Owned ? "" : "你尚未拥有这个");
         }
 
         var sb = new StringBuilder();
-        sb.Append($"[b]{q.Target.Name}[/b], most {q.GoalName}{(q.MaxDeaths <= 0 ? ", never dying" : "")}\n");
+        sb.Append($"[b]{q.Target.Name}[/b]，目标：最多{q.GoalName}{(q.MaxDeaths <= 0 ? "，且不会死亡" : "")}\n");
         if (a == null)
         {
-            if (_s.Searching) sb.Append("Searching. The best so far shows in the table, in gold where it differs from now.\n");
-            else if (problem.Length > 0) sb.Append($"[color=#ec7f6c]{(problem == "Cancelled" ? "Cancelled. The table shows the best found before it stopped; press Find best setup to search again." : problem)}[/color]\n");
+            if (_s.Searching) sb.Append("搜索中。目前找到的最优配装会显示在表格中，与当前不同的项以金色标出。\n");
+            else if (problem.Length > 0) sb.Append($"[color=#ec7f6c]{(problem == "Cancelled" ? "已取消。表格显示的是停止前找到的最优结果；再点「查找最佳配装」可重新搜索。" : problem)}[/color]\n");
             _bestText.Text = sb.ToString();
             FillUpgrades(null);
             return;
         }
         Line(sb, "Now", a.Current, null, q.Goal);
         Line(sb, "Best", a.BestResult, a.Current, q.Goal);
-        if (a.Owned != null) Line(sb, "Best you own", a.OwnedResult, a.Current, q.Goal);
+        if (a.Owned != null) Line(sb, "你拥有的最优", a.OwnedResult, a.Current, q.Goal);
         if (a.Safer != null) Line(sb, "Safer", a.SaferResult, a.Current, q.Goal);
         if (_s.Settings.DropItem.Length > 0 && a.BestResult != null && g != null)
         {
             var drop = ChartService.Drops(g, q.Target).FirstOrDefault(d => d.Id == _s.Settings.DropItem);
             double per = q.Goal == Metric.Runs ? a.BestResult.RateOf(Metric.Runs).Value : a.BestResult.RateOf(Metric.Kills).Value;
-            if (drop.Chance > 0 && per > 0) sb.Append($"{drop.Name}: about one every {ChartService.Duration(3600 / (per * drop.Chance))} with the best setup.\n");
+            if (drop.Chance > 0 && per > 0) sb.Append($"{drop.Name}：使用最优配装时大约每 {ChartService.Duration(3600 / (per * drop.Chance))} 一个。\n");
         }
         if (a.Upgrades.Count > 0)
         {
-            sb.Append("\n[b]Worth getting[/b] (over the best you own, per hour)\n");
+            sb.Append("\n[b]值得获取[/b]（相比你拥有的最优配装，每小时提升）\n");
             foreach (Upgrade u in a.Upgrades.Take(10))
             {
-                sb.Append($"{u.Name} ({u.SlotName}): +{ChartService.Num(u.Gain)} [color=#a7a49b](at least +{ChartService.Num(u.GainLow)})[/color]");
-                if (u.UpgradeId.Length > 0) sb.Append($"\n  [color=#a7a49b]upgrade {u.UpgradeFrom}: {u.Cost}{(u.CanAfford ? "" : " (not enough yet)")}[/color]");
+                sb.Append($"{u.Name}（{u.SlotName}）：+{ChartService.Num(u.Gain)} [color=#a7a49b]（至少 +{ChartService.Num(u.GainLow)}）[/color]");
+                if (u.UpgradeId.Length > 0) sb.Append($"\n  [color=#a7a49b]升级 {u.UpgradeFrom}：{u.Cost}{(u.CanAfford ? "" : "（材料还不够）")}[/color]");
                 sb.Append('\n');
             }
         }
         if (a.CloseCalls.Count > 0)
         {
-            sb.Append("\n[b]Too close to call[/b] (either is as good, within luck)\n");
+            sb.Append("\n[b]难分胜负[/b]（两者表现相当，差异在运气范围内）\n");
             foreach (string c in a.CloseCalls) sb.Append(c + "\n");
         }
         _bestText.Text = sb.ToString();
@@ -1141,7 +1149,7 @@ sealed class ChartWindow
         var ups = a?.Upgrades.Where(u => u.UpgradeId.Length > 0).ToList() ?? new();
         foreach (Upgrade u in ups)
         {
-            _upgradePick.AddItem($"{u.Name}{(u.CanAfford ? "" : " (not enough yet)")}");
+            _upgradePick.AddItem($"{u.Name}{(u.CanAfford ? "" : "（材料还不够）")}");
             _upgradePick.SetItemMetadata(_upgradePick.ItemCount - 1, u.UpgradeId);
             if (u.UpgradeId == keep) _upgradePick.Select(_upgradePick.ItemCount - 1);
         }
@@ -1173,15 +1181,15 @@ sealed class ChartWindow
     static void Line(StringBuilder sb, string name, FightResult? r, FightResult? now, Metric goal)
     {
         if (r == null) return;
-        if (r.Failed) { sb.Append($"{name}: [color=#ec7f6c]{r.Note}[/color]\n"); return; }
+        if (r.Failed) { sb.Append($"{name}：[color=#ec7f6c]{r.Note}[/color]\n"); return; }
         Rate g = r.RateOf(goal);
-        sb.Append($"{name}: [b]{ChartService.Num(g.Value)}[/b] {ChartService.MetricName(goal)}/h");
+        sb.Append($"{name}：[b]{ChartService.Num(g.Value)}[/b] {ChartService.MetricName(goal)}/时");
         if (now != null && !now.Failed)
         {
             double was = now.RateOf(goal).Value;
             if (was > 0) sb.Append($" ({(g.Value - was) / was:+0%;-0%;0%})");
         }
-        sb.Append($", {ChartService.Num(r.RateOf(Metric.Kills).Value)} kills, {r.RateOf(Metric.Deaths).Value:0.##} deaths, lowest HP {r.LowestHp:P0}\n");
+        sb.Append($"，击杀 {ChartService.Num(r.RateOf(Metric.Kills).Value)}，死亡 {r.RateOf(Metric.Deaths).Value:0.##} 次，最低生命值 {r.LowestHp:P0}\n");
     }
 
     void EquipOwned()

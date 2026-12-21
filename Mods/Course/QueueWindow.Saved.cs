@@ -38,23 +38,23 @@ sealed partial class QueueWindow
         _curName = Kit.Label("", null, 15);
         _curSteps = Kit.Label("", null, 13, "Dim");
         _curChanged = Kit.Label("", Kit.Gold, 13);
-        _curSave = Kit.Btn("Save", SaveCurrent, action: true);
-        box.AddChild(Kit.Row(Field("Now"), _curName, _curSteps, _curChanged, Kit.Spacer(), _curSave,
-            WithTip(Kit.Btn("Save as new", () => AskName("Save the current queue as", "", "Save", n => { _queue.SaveAs(n); _savedPick = n; Note($"Saved as \"{n}\"."); })),
-                "Keep it under a new name; the old saved queue stays as it was")));
+        _curSave = Kit.Btn("保存", SaveCurrent, action: true);
+        box.AddChild(Kit.Row(Field("当前"), _curName, _curSteps, _curChanged, Kit.Spacer(), _curSave,
+            WithTip(Kit.Btn("另存为新队列", () => AskName("将当前队列保存为", "", "保存", n => { _queue.SaveAs(n); _savedPick = n; Note($"已保存为「{n}」。"); })),
+                "用新名称另存一份；原来的已保存队列保持不变")));
 
         // One line for naming things: save as, rename, save a code.
         _nameAsk = Kit.Label("", null, 13, "Dim");
-        _nameEdit = new LineEdit { CustomMinimumSize = new Vector2(320, 0), PlaceholderText = "Name" };
+        _nameEdit = new LineEdit { CustomMinimumSize = new Vector2(320, 0), PlaceholderText = "名称" };
         _nameEdit.TextChanged += _ => NameCheck();
         _nameEdit.TextSubmitted += _ => NameOk();
-        _nameOk = Kit.Btn("Save", NameOk, action: true);
-        _nameRow = Kit.Row(_nameAsk, _nameEdit, _nameOk, Kit.Btn("Cancel", () => _nameRow.Visible = false));
+        _nameOk = Kit.Btn("保存", NameOk, action: true);
+        _nameRow = Kit.Row(_nameAsk, _nameEdit, _nameOk, Kit.Btn("取消", () => _nameRow.Visible = false));
         _nameRow.Visible = false;
         box.AddChild(Indent(_nameRow, 46));
 
         // Saved queues on the left, the picked one on the right.
-        _savedTable = MakeTable(new[] { "Your saved queues", "Steps", "Saved" }, new[] { 200, 56, 90 }, 0, 190,
+        _savedTable = MakeTable(new[] { "已保存的队列", "步骤", "保存时间" }, new[] { 200, 56, 90 }, 0, 190,
             expandCols: new[] { 0 }, ratios: new[] { 1, 0, 0 });
         _savedTable.CustomMinimumSize = new Vector2(380, 190);
         _savedTable.ItemSelected += () => { _savedPick = _savedTable.GetSelected()?.GetMetadata(0).AsString(); ShowSaved(); };
@@ -69,16 +69,16 @@ sealed partial class QueueWindow
         _savedMeta = Kit.Label("", null, 12, "Dim");
         _savedMeta.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         _savedMeta.CustomMinimumSize = new Vector2(420, 0);
-        _savedDelete = Ask("Delete", "Press again to delete", () => Picked(n => { _queue.DeleteSaved(n); _savedPick = null; Note($"Deleted \"{n}\"."); }));
+        _savedDelete = Ask("删除", "再按一次即删除", () => Picked(n => { _queue.DeleteSaved(n); _savedPick = null; Note($"已删除「{n}」。"); }));
         var buttons = new VBoxContainer();
         buttons.AddThemeConstantOverride("separation", 4);
         buttons.AddChild(Kit.Row(
-            WithTip(Kit.Btn("Load", LoadPicked, action: true), "Replace the current queue with this one (Undo brings yours back)"),
-            WithTip(Kit.Btn("Add to my queue", () => Picked(n => { _queue.AddSaved(n); Note($"Added the steps of \"{n}\" to the end of your queue. Undo takes them off."); })), "Put its steps after the ones in your queue now. Your queue keeps its name."),
-            WithTip(Kit.Btn("Copy code", () => Picked(CopySavedCode)), "Copy a share code for this saved queue"),
-            WithTip(Kit.Btn("Rename", () => Picked(n => AskName("Rename to", n, "Rename", to => { _queue.RenameSaved(n, to); _savedPick = to; Note($"Renamed to \"{to}\"."); }))), "Give it a new name"),
+            WithTip(Kit.Btn("载入", LoadPicked, action: true), "用这个队列替换当前队列（撤销可恢复你自己原来的队列）"),
+            WithTip(Kit.Btn("添加到我的队列", () => Picked(n => { _queue.AddSaved(n); Note($"已将「{n}」的步骤添加到当前队列末尾，撤销即可移除。"); })), "把它的步骤接在当前队列的步骤之后。当前队列的名称不变。"),
+            WithTip(Kit.Btn("复制代码", () => Picked(CopySavedCode)), "复制这个已保存队列的分享代码"),
+            WithTip(Kit.Btn("重命名", () => Picked(n => AskName("重命名为", n, "重命名", to => { _queue.RenameSaved(n, to); _savedPick = to; Note($"已重命名为「{to}」。"); }))), "给它起个新名字"),
             _savedDelete));
-        buttons.AddChild(Kit.Label("Load replaces the queue you have now and stops it. Undo brings yours back.", null, 12, "Dim"));
+        buttons.AddChild(Kit.Label("「载入」会替换当前队列并停止它。撤销可恢复你原来的队列。", null, 12, "Dim"));
         _savedButtons = buttons;
         detail.AddChild(_savedTitle);
         detail.AddChild(_savedSteps);
@@ -89,23 +89,23 @@ sealed partial class QueueWindow
         box.AddChild(split);
 
         // Share codes: paste one to see what's in it, then pick what to do with it.
-        box.AddChild(Kit.Label("Share codes", null, 15, "Heading"));
-        _codeEdit = new LineEdit { PlaceholderText = "Paste a code here (they start with CRS1:)", SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+        box.AddChild(Kit.Label("分享代码", null, 15, "Heading"));
+        _codeEdit = new LineEdit { PlaceholderText = "在此粘贴代码（以 CRS1: 开头）", SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
         _codeEdit.TextChanged += _ => ReadCode();
         box.AddChild(Kit.Row(_codeEdit,
-            WithTip(Kit.Btn("Paste", () => { _codeEdit.Text = DisplayServer.ClipboardGet().Trim(); ReadCode(); }), "Paste the code you copied"),
-            WithTip(Kit.Btn("Copy my queue as a code", CopyCode), "Copy a code for the queue you have now, to share or keep")));
+            WithTip(Kit.Btn("粘贴", () => { _codeEdit.Text = DisplayServer.ClipboardGet().Trim(); ReadCode(); }), "粘贴你复制的代码"),
+            WithTip(Kit.Btn("把当前队列复制为代码", CopyCode), "复制当前队列的代码，用于分享或留存")));
         _codePreview = Hint("");
         _codePreview.CustomMinimumSize = new Vector2(860, 0);
         box.AddChild(_codePreview);
         _codeButtons = Kit.Row(
-            WithTip(Kit.Btn("Add to my queue", () => UseCode(add: true)), "Put the code's steps after the ones in your queue now"),
-            WithTip(Kit.Btn("Replace my queue", () => UseCode(add: false)), "Use only the code's steps (Undo brings yours back)"),
-            WithTip(Kit.Btn("Save as new", () => AskName("Save the code as", "", "Save", n => { _queue.SaveStepsAs(n, _codeSteps); _savedPick = n; Note($"Saved the code as \"{n}\"."); })),
-                "Keep it with your saved queues without changing the queue you have now"));
+            WithTip(Kit.Btn("添加到我的队列", () => UseCode(add: true)), "把代码里的步骤接在当前队列之后"),
+            WithTip(Kit.Btn("替换我的队列", () => UseCode(add: false)), "只使用代码里的步骤（撤销可恢复你原来的队列）"),
+            WithTip(Kit.Btn("另存为新队列", () => AskName("将代码保存为", "", "保存", n => { _queue.SaveStepsAs(n, _codeSteps); _savedPick = n; Note($"已将代码保存为「{n}」。"); })),
+                "把它存入已保存队列，但不改动当前队列"));
         _codeButtons.Visible = false;
         box.AddChild(_codeButtons);
-        box.AddChild(Kit.Label("Codes also come from the planner on the Astrolabe wiki (Send to Course). Saved queues are shared by all your characters.", null, 12, "Dim"));
+        box.AddChild(Kit.Label("代码也可以来自星盘 wiki 上的规划器（「发送到航线」）。已保存的队列由你所有角色共享。", null, 12, "Dim"));
         _shareNote = Kit.Label("", Kit.Good, 13);
         box.AddChild(_shareNote);
     }
@@ -141,15 +141,15 @@ sealed partial class QueueWindow
 
     void Picked(Action<string> act) { if (_savedPick != null) act(_savedPick); }
 
-    void LoadPicked() => Picked(n => { _queue.LoadSaved(n); Note($"Loaded \"{n}\". Undo brings your last queue back."); });
+    void LoadPicked() => Picked(n => { _queue.LoadSaved(n); Note($"已载入「{n}」。撤销可恢复你上一个队列。"); });
 
     void SaveCurrent()
     {
-        if (_queue.State.Name.Length == 0) { AskName("Save the current queue as", "", "Save", n => { _queue.SaveAs(n); _savedPick = n; Note($"Saved as \"{n}\"."); }); return; }
+        if (_queue.State.Name.Length == 0) { AskName("将当前队列保存为", "", "保存", n => { _queue.SaveAs(n); _savedPick = n; Note($"已保存为「{n}」。"); }); return; }
         string n = _queue.State.Name;
         _queue.SaveAs(n);
         _savedPick = n;
-        Note($"Saved \"{n}\".");
+        Note($"已保存「{n}」。");
     }
 
     void AskName(string ask, string start, string ok, Action<string> done)
@@ -166,7 +166,7 @@ sealed partial class QueueWindow
     }
 
     bool _nameArmed;
-    string _nameOkText = "Save";
+    string _nameOkText = "保存";
 
     /// <summary>Saving over a saved queue with the same name takes a second press.</summary>
     void NameCheck()
@@ -175,7 +175,7 @@ sealed partial class QueueWindow
         string n = _nameEdit.Text.Trim();
         bool taken = n.Length > 0 && n != _nameKeep && _queue.SavedExists(n);
         _nameOk.Disabled = n.Length == 0 || (n == _nameKeep && _nameKeep.Length > 0);
-        _nameOk.TooltipText = taken ? $"There's already a saved queue called \"{n}\"" : "";
+        _nameOk.TooltipText = taken ? $"已经有一个名为「{n}」的已保存队列" : "";
         _nameOk.Text = _nameOkText;
     }
 
@@ -185,8 +185,8 @@ sealed partial class QueueWindow
         if (n.Length == 0 || _nameDone == null) return;
         if (n != _nameKeep && _queue.SavedExists(n))
         {
-            if (_nameAsk.Text.StartsWith("Rename")) { _nameOk.TooltipText = $"There's already a saved queue called \"{n}\": pick another name"; Warn($"There's already a saved queue called \"{n}\"."); return; }
-            if (!_nameArmed) { _nameArmed = true; _nameOk.Text = $"Replace \"{n}\""; return; }
+            if (_nameAsk.Text.StartsWith("重命名")) { _nameOk.TooltipText = $"已经有一个名为「{n}」的已保存队列：请换一个名称"; Warn($"已经有一个名为「{n}」的已保存队列。"); return; }
+            if (!_nameArmed) { _nameArmed = true; _nameOk.Text = $"替换「{n}」"; return; }
         }
         _nameRow.Visible = false;
         _nameDone(n);
@@ -203,12 +203,12 @@ sealed partial class QueueWindow
     {
         QueueState st = _queue.State;
         bool changed = _queue.ChangedSinceSaved;
-        _curName.Text = st.Name.Length > 0 ? st.Name : "Not saved yet";
-        _curSteps.Text = $"{st.Steps.Count} step{(st.Steps.Count == 1 ? "" : "s")}" + (st.Loop ? ", loops" : "");
-        _curChanged.Text = st.Name.Length > 0 && changed ? "changed since you saved it" : "";
-        _curSave.Text = st.Name.Length > 0 ? "Save" : "Save as";
+        _curName.Text = st.Name.Length > 0 ? st.Name : "尚未保存";
+        _curSteps.Text = $"{st.Steps.Count} 个步骤" + (st.Loop ? "，循环" : "");
+        _curChanged.Text = st.Name.Length > 0 && changed ? "保存后有改动" : "";
+        _curSave.Text = st.Name.Length > 0 ? "保存" : "另存为";
         _curSave.Disabled = st.Steps.Count == 0 || (st.Name.Length > 0 && !changed);
-        _curSave.TooltipText = st.Name.Length > 0 ? $"Save over \"{st.Name}\"" : "Give the queue a name and keep it";
+        _curSave.TooltipText = st.Name.Length > 0 ? $"覆盖保存「{st.Name}」" : "给队列起个名字并保存";
     }
 
     void RefreshSaved()
@@ -225,19 +225,19 @@ sealed partial class QueueWindow
             QueueState? q = _queue.PeekSaved(n);
             TreeItem r = _savedTable.CreateItem(root);
             r.SetMetadata(0, n);
-            r.SetText(0, n == st.Name ? $"{n}  (loaded)" : n);
+            r.SetText(0, n == st.Name ? $"{n}（已载入）" : n);
             if (n == st.Name) r.SetCustomColor(0, Kit.Good);
             r.SetText(1, q == null ? "?" : q.Steps.Count.ToString());
             r.SetTextAlignment(1, HorizontalAlignment.Right);
             DateTime t = _queue.SavedTime(n);
-            r.SetText(2, t == default ? "" : t.Date == DateTime.Today ? t.ToString("HH:mm") : t.ToString("MMM d"));
+            r.SetText(2, t == default ? "" : t.Date == DateTime.Today ? t.ToString("HH:mm") : t.ToString("M月d日"));
             r.SetCustomColor(2, Kit.Dim);
             if (n == _savedPick) r.Select(0);
         }
         if (names.Count == 0)
         {
             TreeItem r = _savedTable.CreateItem(root);
-            r.SetText(0, "None yet");
+            r.SetText(0, "还没有");
             r.SetCustomColor(0, Kit.Dim);
             for (int c = 0; c < 3; c++) r.SetSelectable(c, false);
         }
@@ -250,34 +250,34 @@ sealed partial class QueueWindow
         _savedButtons.Visible = q != null;
         if (q == null)
         {
-            _savedTitle.Text = "Nothing saved yet";
-            _savedSteps.Text = "Save the queue you have now to keep it, or paste a share code below and save that.";
+            _savedTitle.Text = "还没有保存任何队列";
+            _savedSteps.Text = "保存当前队列即可留存，或在下方粘贴分享代码后另存。";
             _savedMeta.Text = "";
             return;
         }
         _savedTitle.Text = _savedPick!;
         var lines = q.Steps.Take(8).Select((s, i) => $"{i + 1}. {Queue.Label(s)} {s.GoalText()}").ToList();
-        if (q.Steps.Count > 8) lines.Add($"and {q.Steps.Count - 8} more");
-        _savedSteps.Text = q.Steps.Count == 0 ? "No steps." : string.Join("\n", lines);
+        if (q.Steps.Count > 8) lines.Add($"……以及另外 {q.Steps.Count - 8} 步");
+        _savedSteps.Text = q.Steps.Count == 0 ? "没有步骤。" : string.Join("\n", lines);
         var meta = new List<string>();
-        if (q.Loop) meta.Add("Starts over when it ends.");
-        if (q.Idle != null) meta.Add($"When it waits or ends: {q.Idle.Label}.");
-        _savedMeta.Text = string.Join(" ", meta);
+        if (q.Loop) meta.Add("结束后会重新开始。");
+        if (q.Idle != null) meta.Add($"等待或结束时：{q.Idle.Label}。");
+        _savedMeta.Text = string.Join("", meta);
     }
 
     void CopySavedCode(string name)
     {
         QueueState? q = _queue.ReadSaved(name);
-        if (q == null || q.Steps.Count == 0) { Warn($"\"{name}\" has no steps to share."); return; }
+        if (q == null || q.Steps.Count == 0) { Warn($"「{name}」没有可分享的步骤。"); return; }
         DisplayServer.ClipboardSet(ShareCode.Export(q));
-        Note($"Copied a code for \"{name}\" ({q.Steps.Count} steps). Anyone can paste it here.");
+        Note($"已复制「{name}」的代码（{q.Steps.Count} 步）。任何人都可以在这里粘贴。");
     }
 
     void CopyCode()
     {
-        if (_queue.State.Steps.Count == 0) { Warn("The queue is empty: nothing to share."); return; }
+        if (_queue.State.Steps.Count == 0) { Warn("队列是空的，没有可分享的内容。"); return; }
         DisplayServer.ClipboardSet(ShareCode.Export(_queue.State));
-        Note($"Copied a code for your queue ({_queue.State.Steps.Count} steps). Anyone can paste it here.");
+        Note($"已复制当前队列的代码（{_queue.State.Steps.Count} 步）。任何人都可以在这里粘贴。");
     }
 
     /// <summary>Reads the pasted code and says what's in it; nothing changes until you pick what to do with it.</summary>
@@ -290,10 +290,10 @@ sealed partial class QueueWindow
         var (steps, problems) = ShareCode.Import(game, code);
         _codeSteps = steps;
         _codeButtons.Visible = steps.Count > 0;
-        string what = steps.Count == 0 ? "Nothing in this code can be added."
-            : $"{steps.Count} step{(steps.Count == 1 ? "" : "s")}: " + string.Join(", ", steps.Take(6).Select(s => $"{Queue.Label(s)} {s.GoalText()}"))
-              + (steps.Count > 6 ? $", and {steps.Count - 6} more." : ".");
-        string bad = problems.Count == 0 ? "" : " Left out: " + string.Join("; ", problems.Take(4)) + (problems.Count > 4 ? "; and more." : ".");
+        string what = steps.Count == 0 ? "这段代码里没有可添加的内容。"
+            : $"{steps.Count} 个步骤：" + string.Join("，", steps.Take(6).Select(s => $"{Queue.Label(s)} {s.GoalText()}"))
+              + (steps.Count > 6 ? $"，以及另外 {steps.Count - 6} 步。" : "。");
+        string bad = problems.Count == 0 ? "" : " 未纳入：" + string.Join("；", problems.Take(4)) + (problems.Count > 4 ? "；以及更多。" : "。");
         _codePreview.Text = what + bad;
         _codePreview.AddThemeColorOverride("font_color", steps.Count == 0 || problems.Count > 0 ? Kit.Gold : Kit.Text);
     }
@@ -304,7 +304,7 @@ sealed partial class QueueWindow
         int n = _codeSteps.Count;
         if (add) _queue.AddRange(_codeSteps.Select(s => s.Copy()));
         else _queue.ReplaceSteps(_codeSteps);
-        Note(add ? $"Added {n} step{(n == 1 ? "" : "s")} to the end of your queue. Undo takes them off." : $"Your queue is now the code's {n} step{(n == 1 ? "" : "s")}. Undo brings yours back.");
+        Note(add ? $"已向当前队列末尾添加 {n} 个步骤，撤销即可移除。" : $"当前队列现在就是代码里的这 {n} 个步骤，撤销可恢复你原来的队列。");
         _codeEdit.Text = "";
         ReadCode();
     }
@@ -314,24 +314,24 @@ sealed partial class QueueWindow
         QueueState st = _queue.State;
         bool changed = _queue.ChangedSinceSaved;
         _queuePick.Clear();
-        _queuePick.AddItem(st.Name.Length > 0 ? $"Queue: {st.Name}{(changed ? " *" : "")}" : "Queue: not saved");
+        _queuePick.AddItem(st.Name.Length > 0 ? $"队列：{st.Name}{(changed ? " *" : "")}" : "队列：未保存");
         _queuePick.SetItemMetadata(0, "");
         if (st.Name.Length > 0 && changed)
         {
-            _queuePick.AddItem($"Save changes to \"{st.Name}\"");
+            _queuePick.AddItem($"保存对「{st.Name}」的更改");
             _queuePick.SetItemMetadata(_queuePick.ItemCount - 1, "*save");
         }
         var names = _queue.SavedNames().ToList();
-        if (names.Count > 0) _queuePick.AddSeparator("Load a saved queue");
+        if (names.Count > 0) _queuePick.AddSeparator("载入已保存的队列");
         foreach (string n in names)
         {
             _queuePick.AddItem(n);
             _queuePick.SetItemMetadata(_queuePick.ItemCount - 1, n);
         }
         _queuePick.Select(0);
-        _queuePick.TooltipText = st.Name.Length == 0 ? "This queue isn't saved. Save it in Saved and shared, or load a saved one here."
-            : changed ? $"Changed since you saved \"{st.Name}\". Pick Save changes, or load a saved queue."
-            : $"Saved as \"{st.Name}\". Pick another to load it (Undo brings this one back).";
+        _queuePick.TooltipText = st.Name.Length == 0 ? "这个队列尚未保存。请在「保存与分享」中保存，或在这里载入一个已保存的队列。"
+            : changed ? $"「{st.Name}」保存后有改动。请选择「保存更改」，或载入一个已保存的队列。"
+            : $"已保存为「{st.Name}」。选择另一个即可载入（撤销可恢复这一个）。";
     }
 
     void OnQueuePicked(long i)

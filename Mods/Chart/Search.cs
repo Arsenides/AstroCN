@@ -151,11 +151,11 @@ sealed class Search
         try
         {
             Setup best = _q.Base.Copy();
-            best.Name = "Best";
+            best.Name = "最佳";
             if (full)
             {
-                _progress(new SearchProgress(0, 0, _q.Slots.Count, "your setup now", "fighting", 0, 1, 1, "", 0));
-                answer.Current = Fight(new[] { _q.Base }, s_rounds[^1].Hours, "current", "your setup now")?.FirstOrDefault();
+                _progress(new SearchProgress(0, 0, _q.Slots.Count, "你当前的配装", "fighting", 0, 1, 1, "", 0));
+                answer.Current = Fight(new[] { _q.Base }, s_rounds[^1].Hours, "current", "你当前的配装")?.FirstOrDefault();
                 if (answer.Current == null) { answer.Problem = "Cancelled"; return answer; }
             }
             FightResult? bestResult = answer.Current;
@@ -213,9 +213,9 @@ sealed class Search
                     if (!full) continue;
                     var winner = ranked.First(x => x.Setup.Key == best.Key);
                     var close = ranked.Where(y => y.Setup.Key != best.Key && y.Result.Hours >= winner.Result.Hours && Score(y.Result) > double.NegativeInfinity && !Clear(y.Result, winner.Result))
-                        .Select(y => y.Option.ItemId.Length == 0 ? "nothing" : y.Option.Name).Distinct().ToList();
+                        .Select(y => y.Option.ItemId.Length == 0 ? "无" : y.Option.Name).Distinct().ToList();
                     if (close.Count > 0)
-                        closeBySlot[slot.SlotId] = $"{slot.SlotName}: {winner.Option.Name}, or as good: {string.Join(", ", close.Take(4))}{(close.Count > 4 ? $" and {close.Count - 4} more" : "")}";
+                        closeBySlot[slot.SlotId] = $"{slot.SlotName}：{winner.Option.Name}，或同样优秀：{string.Join("、", close.Take(4))}{(close.Count > 4 ? $" 等另外 {close.Count - 4} 项" : "")}";
                     else closeBySlot.Remove(slot.SlotId);
                 }
                 if (!changed) break;
@@ -235,8 +235,8 @@ sealed class Search
             var changedSlots = _q.Slots.Where(sl => SlotValue(best, sl) != SlotValue(_q.Base, sl) || (sl.IsWeapon && best.Stance != _q.Base.Stance)).ToList();
             if (changedSlots.Count > 0)
             {
-                _progress(new SearchProgress(MaxPasses - 1, _q.Slots.Count - 1, _q.Slots.Count, "what each change adds", "fighting", 0, 1, changedSlots.Count + 1, "", 0));
-                var gains = GainFights(best, changedSlots, "gain", "what each change adds");
+                _progress(new SearchProgress(MaxPasses - 1, _q.Slots.Count - 1, _q.Slots.Count, "每项改动带来的提升", "fighting", 0, 1, changedSlots.Count + 1, "", 0));
+                var gains = GainFights(best, changedSlots, "gain", "每项改动带来的提升");
                 if (gains == null) { answer.Problem = "Cancelled"; return answer; }
 
                 // A change has to be clearly better than what you had. Once a slot switched, the old item had to win
@@ -259,13 +259,13 @@ sealed class Search
                         SlotOption chosen = Current(best, sl);
                         SlotOption back = Current(_q.Base, sl);
                         best = With(best, sl, back);
-                        string chosenName = chosen.ItemId.Length == 0 ? "nothing" : chosen.Name;
-                        closeBySlot[sl.SlotId] = $"{sl.SlotName}: {back.Name}, or as good: {chosenName} (not clearly better, so kept as it was)";
+                        string chosenName = chosen.ItemId.Length == 0 ? "无" : chosen.Name;
+                        closeBySlot[sl.SlotId] = $"{sl.SlotName}：{back.Name}，或同样优秀：{chosenName}（没有明显更好，因此保持原样）";
                     }
                     _bestSoFar(best.Copy());
                     changedSlots = changedSlots.Except(putBack).ToList();
-                    _progress(new SearchProgress(MaxPasses - 1, _q.Slots.Count - 1, _q.Slots.Count, "putting back what didn't clearly help", "fighting", 0, 1, changedSlots.Count + 1, "", 0));
-                    gains = GainFights(best, changedSlots, "kept", "putting back what didn't clearly help");
+                    _progress(new SearchProgress(MaxPasses - 1, _q.Slots.Count - 1, _q.Slots.Count, "还原没有明显帮助的改动", "fighting", 0, 1, changedSlots.Count + 1, "", 0));
+                    gains = GainFights(best, changedSlots, "kept", "还原没有明显帮助的改动");
                     if (gains == null) { answer.Problem = "Cancelled"; return answer; }
                     answer.Best = best;
                     // Everything went back: the best is what you have, and its numbers are yours (the same fight on
@@ -321,7 +321,7 @@ sealed class Search
                     dst.Fights += src.Fights; dst.Reused += src.Reused; dst.GameHours += src.GameHours;
                     dst.WorkerSeconds += src.WorkerSeconds; dst.WallSeconds += src.WallSeconds;
                 }
-                if (sub.Problem.Length == 0) { answer.Owned = sub.Best; answer.Owned.Name = "Best you own"; answer.OwnedResult = sub.BestResult; }
+                if (sub.Problem.Length == 0) { answer.Owned = sub.Best; answer.Owned.Name = "你拥有的最优"; answer.OwnedResult = sub.BestResult; }
                 else if (sub.Problem == "Cancelled") { answer.Problem = "Cancelled"; return answer; }
                 _fights += sub.Fights;
                 _screened += sub.Screened;
@@ -356,16 +356,16 @@ sealed class Search
             double wall = _time.Values.Sum(x => x.WallSeconds);
             var lines = new List<string>
             {
-                $"Search timing: {_q.Target.Name}, goal {_q.GoalName}, {answer.Seconds:0} s in all ({wall:0} s fighting), {_pool.Workers} workers, " +
-                $"{answer.Fights} fights, {answer.Screened} choices measured, {_q.Slots.Count} slots, {_q.Slots.Sum(s => s.Options.Count)} choices." +
-                (answer.Problem.Length > 0 ? $" Ended: {answer.Problem}." : ""),
+                $"搜索计时：{_q.Target.Name}，目标 {_q.GoalName}，总计 {answer.Seconds:0} 秒（其中战斗 {wall:0} 秒），{_pool.Workers} 个线程，" +
+                $"{answer.Fights} 场战斗，测量 {answer.Screened} 个选项，{_q.Slots.Count} 个栏位，共 {_q.Slots.Sum(s => s.Options.Count)} 个选项。" +
+                (answer.Problem.Length > 0 ? $" 结束原因：{answer.Problem}。" : ""),
             };
             foreach (string stage in _timeOrder)
             {
                 StageTime t = _time[stage];
-                lines.Add($"  {stage}: {t.WallSeconds:0.0} s ({(wall > 0 ? t.WallSeconds / wall : 0):P0}), {t.Fights} fights" +
-                    (t.Reused > 0 ? $" (+{t.Reused} reused)" : "") + $", {t.GameHours:0.##} game h, {t.WorkerSeconds:0} worker s" +
-                    (t.GameHours > 0 ? $", {t.WorkerSeconds / t.GameHours:0.0} s per game h" : ""));
+                lines.Add($"  {stage}：{t.WallSeconds:0.0} 秒（{(wall > 0 ? t.WallSeconds / wall : 0):P0}），{t.Fights} 场战斗" +
+                    (t.Reused > 0 ? $"（复用 {t.Reused} 次）" : "") + $"，{t.GameHours:0.##} 游戏小时，{t.WorkerSeconds:0} 线程秒" +
+                    (t.GameHours > 0 ? $"，每游戏小时 {t.WorkerSeconds / t.GameHours:0.0} 秒" : ""));
             }
             _log(string.Join(Environment.NewLine, lines));
         }
@@ -392,7 +392,7 @@ sealed class Search
         string id = SlotValue(s, slot);
         SlotOption? o = slot.Options.FirstOrDefault(x => x.ItemId == id && (!slot.IsWeapon || x.Stance == s.Stance));
         // Not among the slot's choices: its id without the namespace, rather than "MelvorBase:ThornedBuckle".
-        return o ?? new SlotOption(id, id.Length == 0 ? "as it is" : id[(id.LastIndexOf(':') + 1)..], s.Stance, true);
+        return o ?? new SlotOption(id, id.Length == 0 ? "保持现状" : id[(id.LastIndexOf(':') + 1)..], s.Stance, true);
     }
 
     static Setup With(Setup s, SlotChoices slot, SlotOption o)
@@ -425,7 +425,7 @@ sealed class Search
         var watch = Stopwatch.StartNew();
         var got = _pool.RunAndWait(jobs);
         if (got == null) return null;
-        StageTime st = TimeOf((_full ? "" : "best you own, ") + "measuring (no fights)");
+        StageTime st = TimeOf((_full ? "" : "你拥有的最优，") + "测量（不战斗）");
         st.WallSeconds += watch.Elapsed.TotalSeconds;
         st.WorkerSeconds += got.Sum(fr => fr.RealSeconds);
         var stats = new Dictionary<string, StatLine>();
@@ -483,7 +483,7 @@ sealed class Search
             string leadName = lead == null ? "" : field.FirstOrDefault(f => f.Setup.Key == lead.SetupKey).Option?.Name ?? "";
             _progress(new SearchProgress(pass, si, _q.Slots.Count, slotName, "racing", round, s_rounds.Length, left.Count, leadName, lead == null ? 0 : lead.RateOf(_q.Goal).Value));
             var results = Fight(left.Select(x => x.Setup).ToList(), hours, $"{salt}/r{round}",
-                $"{(_full ? "" : "best you own, ")}pass {pass + 1} round {round + 1} ({hours:0.##} h each)");
+                $"{(_full ? "" : "你拥有的最优，")}第 {pass + 1} 轮 第 {round + 1} 回合（每场 {hours:0.##} 小时）");
             if (results == null) return null;
             for (int i = 0; i < left.Count; i++) last[left[i].Setup.Key] = results[i];
             if (round == s_rounds.Length - 1) break;

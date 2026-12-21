@@ -59,12 +59,12 @@ sealed class HoldWindow
     public HoldWindow(Keeper k)
     {
         _k = k;
-        _win = new KitWindow("Hold", "what your bank is worth, what to keep, and what to buy", new Vector2(980, 0));
+        _win = new KitWindow("Hold", "仓库值多少、留什么、买什么", new Vector2(980, 0));
         _win.SetPage("tab0");   // each tab has its own size
         _win.SetHelp(Help.Text);
 
         var tabRow = new HBoxContainer();
-        string[] names = { "Bank", "Shop", "History", "Cleanup" };
+        string[] names = { "仓库", "商店", "历史", "清理" };
         for (int i = 0; i < names.Length; i++)
         {
             int at = i;
@@ -74,7 +74,7 @@ sealed class HoldWindow
             tabRow.AddChild(_tabButtons[i]);
         }
         tabRow.MoveChild(_tabButtons[3], 1);   // Cleanup sits next to Bank
-        _tabButtons[3].TooltipText = "What in your bank is safe to sell: spare gear, gear you've outgrown, and items nothing uses";
+        _tabButtons[3].TooltipText = "仓库里哪些可以放心出售：多余的装备、已淘汰的装备，以及没有任何用途的物品";
         _win.Body.AddChild(tabRow);
 
         // ---- bank ----
@@ -85,15 +85,15 @@ sealed class HoldWindow
         _tabs.AddThemeConstantOverride("h_separation", 6);
         bank.AddChild(_tabs);
 
-        _search = new LineEdit { PlaceholderText = "Search the bank", CustomMinimumSize = new Vector2(260, 0) };
+        _search = new LineEdit { PlaceholderText = "搜索仓库", CustomMinimumSize = new Vector2(260, 0) };
         _search.TextChanged += _ => Fill();
         _show = new OptionButton { CustomMinimumSize = new Vector2(220, 0) };
-        foreach (string s in new[] { "Everything, most valuable first", "Only items with a rule", "Only items without a rule", "Worth nothing to sell" }) _show.AddItem(s);
+        foreach (string s in new[] { "全部，价值最高的在前", "仅有规则的物品", "仅无规则的物品", "卖不出价钱的物品" }) _show.AddItem(s);
         _show.ItemSelected += _ => Fill();
         bank.AddChild(Kit.Row(_search, _show));
 
         _table = new Tree { Columns = 6, ColumnTitlesVisible = true, HideRoot = true, SelectMode = Tree.SelectModeEnum.Row, CustomMinimumSize = new Vector2(0, 300), SizeFlagsVertical = Control.SizeFlags.ExpandFill };
-        string[] cols = { "Item", "In the bank", "Sells for", "Worth", "Tab", "Rule" };
+        string[] cols = { "物品", "仓库中", "售价", "价值", "标签页", "规则" };
         int[] widths = { 260, 100, 90, 100, 130, 190 };
         for (int c = 0; c < cols.Length; c++)
         {
@@ -106,39 +106,39 @@ sealed class HoldWindow
         bank.AddChild(_table);
 
         // Rule for the selected item.
-        _ruleFor = Kit.Label("Pick an item to give it a rule or sell it.", null, 13, "Dim");
+        _ruleFor = Kit.Label("选择一个物品，为它设置规则或出售。", null, 13, "Dim");
         _ruleFor.CustomMinimumSize = new Vector2(250, 0);
         _rule = new OptionButton { CustomMinimumSize = new Vector2(230, 0) };
-        _rule.AddItem("No rule");
-        _rule.AddItem("Keep some, sell the rest");
-        _rule.AddItem("Junk: always sell all");
+        _rule.AddItem("无规则");
+        _rule.AddItem("保留一部分，其余出售");
+        _rule.AddItem("垃圾：全部出售");
         _rule.ItemSelected += _ => { _keep!.Visible = _rule.Selected == 1; };
-        _keep = Kit.Spin(new SpinBox { MinValue = 0, MaxValue = 100_000_000, Value = 100, Format = Kit.SpinText("keep"), CustomMinimumSize = new Vector2(150, 0), Visible = false });
-        _apply = Kit.Btn("Save rule", SaveRule, action: true);
-        _sellNow = Kit.Btn("Sell all now", () => SellSelected());
+        _keep = Kit.Spin(new SpinBox { MinValue = 0, MaxValue = 100_000_000, Value = 100, Format = Kit.SpinText("保留"), CustomMinimumSize = new Vector2(150, 0), Visible = false });
+        _apply = Kit.Btn("保存规则", SaveRule, action: true);
+        _sellNow = Kit.Btn("立即全部出售", () => SellSelected());
         bank.AddChild(Kit.Row(_ruleFor, _rule, _keep, _apply, _sellNow));
 
         _due = Kit.Label("", null, 13, "Dim");
         _due.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-        _sellRules = Kit.Btn("Sell by my rules now", () =>
+        _sellRules = Kit.Btn("立即按规则出售", () =>
         {
             if (KitGame.Current is not Game g) return;
             var due = _k.Due(g);
-            if (due.Count > 0) Messages.Publish("anchor.backup", $"before Hold sold by its rules ({due.Count} item{(due.Count == 1 ? "" : "s")})");
+            if (due.Count > 0) Messages.Publish("anchor.backup", $"货舱按规则出售前（{due.Count} 项物品）");
             _k.SellByRules(g, auto: false);
         }, action: true);
-        _auto = Kit.Check("Sell by my rules automatically", false, on => _k.SetAuto(on), "Checked every 10 seconds while you play. Locked bank stacks are never sold.");
+        _auto = Kit.Check("自动按我的规则出售", false, on => _k.SetAuto(on), "游戏时每 10 秒检查一次。被锁定的仓库堆叠永远不会出售。");
         bank.AddChild(Kit.Row(_due, _auto, _sellRules));
 
         // Bury all and Open all: a confirm line first, saying what they would use and give.
-        Button buryBtn = WithTip(Kit.Btn("Bury all", () => AskBulk(bury: true)), "Bury every buryable item (bones and the like) for its currency. Locked stacks and what your rules keep are left.");
-        Button openBtn = WithTip(Kit.Btn("Open all", () => AskBulk(bury: false)), "Open every chest and pack you can open. Locked stacks and what your rules keep are left; stops when the bank is full.");
+        Button buryBtn = WithTip(Kit.Btn("全部埋葬", () => AskBulk(bury: true)), "埋葬所有可埋葬的物品（骨头等）以换取其货币。被锁定的堆叠以及规则保留的数量不会动。");
+        Button openBtn = WithTip(Kit.Btn("全部打开", () => AskBulk(bury: false)), "打开所有能打开的宝箱和包裹。被锁定的堆叠以及规则保留的数量不会动；仓库满时停止。");
         _bulkMsg = Kit.Label("", null, 13, "Dim");
         _bulkMsg.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         _bulkMsg.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
         _bulkMsg.CustomMinimumSize = new Vector2(400, 0);
-        _bulkYes = Kit.Btn("Yes", DoBulk, action: true);
-        _bulkNo = Kit.Btn("Cancel", () => { _bulkLines = null; _bulkYes.Visible = _bulkNo.Visible = false; Say(_bulkMsg, ""); });
+        _bulkYes = Kit.Btn("确定", DoBulk, action: true);
+        _bulkNo = Kit.Btn("取消", () => { _bulkLines = null; _bulkYes.Visible = _bulkNo.Visible = false; Say(_bulkMsg, ""); });
         _bulkYes.Visible = _bulkNo.Visible = false;
         _bulkMsg.Visible = false;
         bank.AddChild(Kit.Row(buryBtn, openBtn, _bulkMsg, _bulkYes, _bulkNo));
@@ -147,10 +147,10 @@ sealed class HoldWindow
         var shop = Panel(1);
         _shopSummary = Kit.Label("", null, 14);
         shop.AddChild(_shopSummary);
-        _shopSearch = new LineEdit { PlaceholderText = "Search the shop", CustomMinimumSize = new Vector2(240, 0) };
+        _shopSearch = new LineEdit { PlaceholderText = "搜索商店", CustomMinimumSize = new Vector2(240, 0) };
         _shopSearch.TextChanged += _ => FillShop();
         _shopShow = new OptionButton { CustomMinimumSize = new Vector2(230, 0) };
-        foreach (string s in new[] { "Ready to buy now", "Everything you can see", "Never bought", "Upgrades (buy limit)", "Items (no buy limit)", "Only purchases with a rule", "Owned or bought before" }) _shopShow.AddItem(s);
+        foreach (string s in new[] { "现在可以购买", "所有可见内容", "从未购买", "升级（有购买上限）", "物品（无购买上限）", "仅有规则的购买", "已拥有或曾购买" }) _shopShow.AddItem(s);
         _shopShow.Select(1);
         _shopShow.ItemSelected += _ => FillShop();
         _shopCat = new OptionButton { CustomMinimumSize = new Vector2(200, 0) };
@@ -158,7 +158,7 @@ sealed class HoldWindow
         shop.AddChild(Kit.Row(_shopSearch, _shopShow, _shopCat));
 
         _shop = new Tree { Columns = 5, ColumnTitlesVisible = true, HideRoot = true, SelectMode = Tree.SelectModeEnum.Row, CustomMinimumSize = new Vector2(0, 280), SizeFlagsVertical = Control.SizeFlags.ExpandFill };
-        string[] shcols = { "Purchase", "Category", "Costs", "Status", "Rule" };
+        string[] shcols = { "购买项", "类别", "价格", "状态", "规则" };
         int[] shw = { 230, 110, 150, 210, 160 };
         for (int c = 0; c < shcols.Length; c++)
         {
@@ -172,70 +172,70 @@ sealed class HoldWindow
         shop.AddChild(_shop);
 
         // Rule and buy for the selected purchase. The rule list only offers what fits the purchase.
-        _offerFor = Kit.Label("Pick a purchase to give it a rule or buy it.", null, 13, "Dim");
+        _offerFor = Kit.Label("选择一个购买项，为它设置规则或购买。", null, 13, "Dim");
         _offerFor.CustomMinimumSize = new Vector2(240, 0);
         _buyRule = new OptionButton { CustomMinimumSize = new Vector2(220, 0) };
         _buyRule.ItemSelected += _ => _buyKeep!.Visible = _buyRule.GetSelectedId() == 3;
-        _buyKeep = Kit.Spin(new SpinBox { MinValue = 1, MaxValue = 100_000_000, Value = 100, Format = Kit.SpinText("keep"), CustomMinimumSize = new Vector2(170, 0), Visible = false });
-        _saveBuy = Kit.Btn("Save rule", SaveBuyRule, action: true);
-        _up = Kit.Btn("Earlier", () => Move(-1));
-        _up.TooltipText = "Buy this one before the rule above it.";
-        _down = Kit.Btn("Later", () => Move(1));
-        _down.TooltipText = "Buy this one after the rule below it.";
-        _buyQty = Kit.Spin(new SpinBox { MinValue = 1, MaxValue = 100_000, Value = 1, Format = Kit.SpinText("x"), CustomMinimumSize = new Vector2(110, 0) });
+        _buyKeep = Kit.Spin(new SpinBox { MinValue = 1, MaxValue = 100_000_000, Value = 100, Format = Kit.SpinText("保留"), CustomMinimumSize = new Vector2(170, 0), Visible = false });
+        _saveBuy = Kit.Btn("保存规则", SaveBuyRule, action: true);
+        _up = Kit.Btn("提前", () => Move(-1));
+        _up.TooltipText = "让这一项排在它上面的规则之前购买。";
+        _down = Kit.Btn("延后", () => Move(1));
+        _down.TooltipText = "让这一项排在它下面的规则之后购买。";
+        _buyQty = Kit.Spin(new SpinBox { MinValue = 1, MaxValue = 100_000, Value = 1, Format = Kit.SpinText("数量"), CustomMinimumSize = new Vector2(110, 0) });
         _buyQty.ValueChanged += _ =>
         {
             UpdateBuyButton();
             Offer? o = _offers.FirstOrDefault(x => x.P.Id == _offer);
             if (o != null) UpdateMake(o, _k.Book.Buy.GetValueOrDefault(o.P.Id));
         };
-        _buyNow = Kit.Btn("Buy", BuySelected);
+        _buyNow = Kit.Btn("购买", BuySelected);
         shop.AddChild(Kit.Row(_offerFor, _buyRule, _buyKeep, _saveBuy, _up, _down, Kit.Spacer(), _buyQty, _buyNow));
         _buyMsg = Kit.Label("", null, 13, "Dim");
         shop.AddChild(_buyMsg);
         _buyMsg.Visible = false;   // takes no room until there's something to say
         // An item a skill makes can be made instead of bought: Course plans it (shows only with Course installed).
         _makeNote = Kit.Label("", null, 13, "Dim");
-        _makeIt = Kit.Btn("Make them with Course", MakeSelected);
-        _makeIt.TooltipText = "Opens Course's planner on this item, with what your stock rule is short of (or what you'd buy). Add the steps there.";
+        _makeIt = Kit.Btn("用航线制作", MakeSelected);
+        _makeIt.TooltipText = "用该物品打开航线的规划器，数量为库存规则所缺的（或你正要购买的数量）。在那里添加步骤。";
         _makeRow = Kit.Row(_makeNote, _makeIt);
         _makeRow.Visible = false;
         shop.AddChild(_makeRow);
 
         _order = new OptionButton { CustomMinimumSize = new Vector2(300, 0) };
-        _order.AddItem("Cheapest first");
-        _order.AddItem("In my order, saving up for each");
-        _order.TooltipText = "Cheapest first: when money is short, the rules that take the smallest share of what you have go first.\n"
-            + "In my order: rules go in the order shown by #. One you can't afford yet makes later rules that cost the same currency or item wait, so it gets saved up for. Use Earlier and Later to change the order.";
+        _order.AddItem("最便宜优先");
+        _order.AddItem("按我的顺序，逐个攒钱购买");
+        _order.TooltipText = "最便宜优先：钱不够时，花费占你现有量比例最小的规则先买。\n"
+            + "按我的顺序：规则按 # 显示的顺序购买。暂时买不起的规则会让后面花费同种货币或物品的规则等待，以便为它攒钱。可以用「提前」和「延后」调整顺序。";
         _order.ItemSelected += i => _k.SetMyOrder(i == 1);
         _reserves = new HFlowContainer();
         _reserves.AddThemeConstantOverride("h_separation", 8);
-        shop.AddChild(Kit.Row(Kit.Label("Buy order:", null, 13), _order));
+        shop.AddChild(Kit.Row(Kit.Label("购买顺序：", null, 13), _order));
         shop.AddChild(_reserves);
 
         _buyDue = Kit.Label("", null, 13, "Dim");
         _buyDue.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
         _buyDue.AutowrapMode = TextServer.AutowrapMode.WordSmart;
-        _ruleAll = Kit.Ask("Add a buy rule to every upgrade shown", "Press again to add them", RuleAllUpgrades);
-        _ruleAll.TooltipText = "Gives every upgrade in the table above that you don't own yet the rule 'Buy as soon as I can'. Filter the table first to pick which.";
-        _autoBuy = Kit.Check("Buy by my shop rules automatically", false, on => _k.SetAutoBuy(on), "Checked every 10 seconds while you play. Never spends below your reserves or an item's keep amount.");
-        _buyRules = Kit.Btn("Buy by my rules now", () => { if (KitGame.Current is Game g) Report(_k.Shop.BuyByRules(g, auto: false)); }, action: true);
+        _ruleAll = Kit.Ask("为所有显示的升级添加购买规则", "再按一次确认添加", RuleAllUpgrades);
+        _ruleAll.TooltipText = "为上方表格中每个尚未拥有的升级添加「能买就立刻买」规则。先筛选表格以选择范围。";
+        _autoBuy = Kit.Check("自动按我的商店规则购买", false, on => _k.SetAutoBuy(on), "游戏时每 10 秒检查一次。绝不会花到低于你的保留额或物品的保留数量。");
+        _buyRules = Kit.Btn("立即按规则购买", () => { if (KitGame.Current is Game g) Report(_k.Shop.BuyByRules(g, auto: false)); }, action: true);
         shop.AddChild(Kit.Row(_buyDue, _ruleAll, _autoBuy, _buyRules));
 
         // ---- history ----
         var sold = Panel(2);
         _soldTotal = Kit.Label("", null, 14);
         _soldShow = new OptionButton { CustomMinimumSize = new Vector2(220, 0) };
-        foreach (string s in new[] { "Sales and purchases", "Only sales", "Only purchases" }) _soldShow.AddItem(s);
+        foreach (string s in new[] { "销售与购买", "仅销售", "仅购买" }) _soldShow.AddItem(s);
         _soldShow.ItemSelected += _ => FillSold();
-        _soldTop = Kit.Row(Kit.Label("Show", null, 13, "Dim"), _soldShow, Kit.Spacer(),
-            WithTip(Kit.Btn("Open all", () => Kit.FoldAll(_sold!, false)), "Open every day"),
-            WithTip(Kit.Btn("Fold all", () => Kit.FoldAll(_sold!, true)), "Fold every day"));
+        _soldTop = Kit.Row(Kit.Label("显示", null, 13, "Dim"), _soldShow, Kit.Spacer(),
+            WithTip(Kit.Btn("全部展开", () => Kit.FoldAll(_sold!, false)), "展开每一天"),
+            WithTip(Kit.Btn("全部折叠", () => Kit.FoldAll(_sold!, true)), "折叠每一天"));
         sold.AddChild(_soldTotal);
         sold.AddChild(_soldTop);
         _sold = new Tree { Columns = 5, ColumnTitlesVisible = true, HideRoot = true, SelectMode = Tree.SelectModeEnum.Row, CustomMinimumSize = new Vector2(0, 420), SizeFlagsVertical = Control.SizeFlags.ExpandFill };
         Kit.FoldDays(_sold, _soldOpen);
-        string[] scol = { "Time", "What", "Amount", "GP", "Paid with" };
+        string[] scol = { "时间", "内容", "数量", "金币", "支付方式" };
         int[] sw = { 90, 300, 90, 110, 220 };
         for (int c = 0; c < scol.Length; c++)
         {
@@ -253,7 +253,7 @@ sealed class HoldWindow
         _cleanSummary.CustomMinimumSize = new Vector2(900, 0);
         clean.AddChild(_cleanSummary);
         _clean = new Tree { Columns = 5, ColumnTitlesVisible = true, HideRoot = true, SelectMode = Tree.SelectModeEnum.Row, CustomMinimumSize = new Vector2(0, 280), SizeFlagsVertical = Control.SizeFlags.ExpandFill };
-        string[] ccol = { "Item", "Why", "In the bank", "Keep", "Sells for" };
+        string[] ccol = { "物品", "原因", "仓库中", "保留", "售价" };
         int[] cw = { 280, 260, 100, 70, 110 };
         for (int c = 0; c < ccol.Length; c++)
         {
@@ -279,13 +279,13 @@ sealed class HoldWindow
             UpdateCleanButtons();
         };
         clean.AddChild(_clean);
-        _cleanSell = Kit.Btn("Sell ticked", SellTicked, action: true);
-        _cleanSell.TooltipText = "Sell each ticked item down to its Keep amount, now";
-        _cleanRule = Kit.Btn("Give ticked a rule", RuleTicked);
-        _cleanRule.TooltipText = "Give each ticked item a Hold rule (keep that many, sell the rest), so Sell by my rules or the automatic sale takes care of it from now on";
+        _cleanSell = Kit.Btn("出售已勾选", SellTicked, action: true);
+        _cleanSell.TooltipText = "立即将每个已勾选的物品出售到其保留数量";
+        _cleanRule = Kit.Btn("为已勾选设置规则", RuleTicked);
+        _cleanRule.TooltipText = "为每个已勾选的物品添加货舱规则（保留这么多，其余出售），之后由「立即按规则出售」或自动出售处理";
         clean.AddChild(Kit.Row(
-            WithTip(Kit.Btn("Tick all", () => { bool all = _cleanRows.All(r => _cleanTicked.Contains(r.Bank.Item.Id)); _cleanTicked.Clear(); if (!all) foreach (CleanRow r in _cleanRows) _cleanTicked.Add(r.Bank.Item.Id); FillCleanup(); }), "Tick every item, or clear the ticks"),
-            _cleanRule, _cleanRetry = Kit.Btn("Try again", () => { Cleanup.Retry(now: true); FillCleanup(); }), Kit.Spacer(), _cleanSell));
+            WithTip(Kit.Btn("全选", () => { bool all = _cleanRows.All(r => _cleanTicked.Contains(r.Bank.Item.Id)); _cleanTicked.Clear(); if (!all) foreach (CleanRow r in _cleanRows) _cleanTicked.Add(r.Bank.Item.Id); FillCleanup(); }), "勾选全部物品，或清除所有勾选"),
+            _cleanRule, _cleanRetry = Kit.Btn("重试", () => { Cleanup.Retry(now: true); FillCleanup(); }), Kit.Spacer(), _cleanSell));
         _cleanRetry.Visible = false;
         _cleanMsg = Kit.Label("", null, 13, "Dim");
         _cleanMsg.AutowrapMode = TextServer.AutowrapMode.WordSmart;
@@ -307,44 +307,44 @@ sealed class HoldWindow
         _k.Changed += () => { if (_win.Visible) Refresh(); };
 
         _win.SetTours(
-            ("The basics (start here)", new[]
+            ("基础（从这里开始）", new[]
             {
-                new TourStep("What Hold does", "Hold shows what your bank is worth, sells what you don't need by rules you set, and buys shop upgrades and supplies when you can afford them. Each tab has its own tour under [b]Tour[/b]."),
-                new TourStep("Tabs", "[b]Bank[/b]: what you have and your keep-or-sell rules. [b]Cleanup[/b]: what's safe to sell. [b]Shop[/b]: buy rules. [b]History[/b]: everything Hold sold or bought.", () => _tabButtons[0].GetParent() as Control, () => Show(0)),
-                new TourStep("Your bank", "Every item, most valuable first. Pick a row to give it a rule or sell it.", () => _table, () => Show(0)),
-                new TourStep("Selling by rules", "[b]Sell by my rules now[/b] applies every rule once; tick the box to do it every 10 seconds while you play. Locked bank stacks are never sold.", () => _sellRules.GetParent() as Control, () => Show(0)),
+                new TourStep("货舱的作用", "货舱显示你的仓库值多少，按你设定的规则出售不需要的东西，并在你买得起时购买商店的升级和补给。每个标签页在 [b]导览[/b] 里都有各自的导览。"),
+                new TourStep("标签页", "[b]仓库[/b]：你有什么，以及留或卖的规则。[b]清理[/b]：哪些可以放心出售。[b]商店[/b]：购买规则。[b]历史[/b]：货舱售出或购买过的一切。", () => _tabButtons[0].GetParent() as Control, () => Show(0)),
+                new TourStep("你的仓库", "所有物品，价值最高的在前。选中一行即可为它设置规则或出售。", () => _table, () => Show(0)),
+                new TourStep("按规则出售", "[b]立即按规则出售[/b] 会执行一次所有规则；勾选复选框则会在游戏时每 10 秒执行一次。被锁定的仓库堆叠永远不会出售。", () => _sellRules.GetParent() as Control, () => Show(0)),
             }),
-            ("Bank", new[]
+            ("仓库", new[]
             {
-                new TourStep("Bank tabs", "Your bank's tabs, named as in the game, with what each is worth. Click one to see only that tab; rename a tab in the game and it changes here too.", () => _tabs, () => Show(0)),
-                new TourStep("Search and show", "Search by name, or show only items with a rule, without one, or worth nothing to sell.", () => _search.GetParent() as Control, () => Show(0)),
-                new TourStep("Your bank", "Every item with what it sells for, its worth, its tab and its rule. The top row starts picked.", () => _table, () => Show(0)),
-                new TourStep("Rules", "Give the picked item a rule: keep some and sell the rest, or junk (always sell it all). [b]Sell all[/b] sells it straight away.", () => _rule.GetParent() as Control, () => Show(0)),
-                new TourStep("Selling", "What your rules would sell now. [b]Sell by my rules now[/b] does it once; the box does it every 10 seconds while you play.", () => _sellRules.GetParent() as Control, () => Show(0)),
-                new TourStep("Bury all, Open all", "Bury every buryable item for its currency, or open every chest and pack. A line says what they'd use and give, and nothing happens until you confirm.", () => buryBtn.GetParent() as Control, () => Show(0)),
+                new TourStep("仓库标签页", "与游戏中同名的仓库标签页，以及各自的价值。点击某个标签页只显示它；在游戏里重命名标签页，这里也会跟着变。", () => _tabs, () => Show(0)),
+                new TourStep("搜索与筛选", "按名称搜索，或只显示有规则的、无规则的，或卖不出价钱的物品。", () => _search.GetParent() as Control, () => Show(0)),
+                new TourStep("你的仓库", "所有物品及其售价、价值、所在标签页和规则。默认选中第一行。", () => _table, () => Show(0)),
+                new TourStep("规则", "为选中的物品设置规则：保留一部分、其余出售，或垃圾（全部出售）。[b]立即全部出售[/b] 会立刻卖掉它。", () => _rule.GetParent() as Control, () => Show(0)),
+                new TourStep("出售", "你的规则现在会出售哪些内容。[b]立即按规则出售[/b] 执行一次；勾选复选框则在游戏时每 10 秒执行一次。", () => _sellRules.GetParent() as Control, () => Show(0)),
+                new TourStep("全部埋葬、全部打开", "埋葬所有可埋葬的物品以换取货币，或打开所有宝箱和包裹。会先显示将消耗和获得什么，确认后才会执行。", () => buryBtn.GetParent() as Control, () => Show(0)),
             }),
-            ("Cleanup", new[]
+            ("清理", new[]
             {
-                new TourStep("What's safe to sell", "Spare copies of gear, gear you've outgrown, and items nothing uses, in groups that fold (click one). Hover a group's name for exactly what it means. Locked stacks are never listed.", () => _clean, () => Show(3)),
-                new TourStep("Sell or make a rule", "Tick items, then sell them down to the Keep amount now, or give them a rule so selling by rules takes care of them from now on.", () => _cleanSell.GetParent() as Control, () => Show(3)),
+                new TourStep("哪些可以放心出售", "多余的装备、已淘汰的装备，以及没有任何用途的物品，按可折叠的分组列出（点击分组名）。悬停分组名可查看其确切含义。已锁定的堆叠从不列出。", () => _clean, () => Show(3)),
+                new TourStep("出售或设置规则", "勾选物品后，立即将它们出售到保留数量，或为它们设置规则，之后由按规则出售处理。", () => _cleanSell.GetParent() as Control, () => Show(3)),
             }),
-            ("Shop", new[]
+            ("商店", new[]
             {
-                new TourStep("Find a purchase", "Search, show what you can buy now, upgrades, items or what has a rule, and pick a category.", () => _shopSearch.GetParent() as Control, () => Show(1)),
-                new TourStep("The shop", "Every purchase you can see with its cost, whether you can buy it, and its rule. Hover a category for its section.", () => _shop, () => Show(1)),
-                new TourStep("Rules and buying", "Give the picked purchase a rule (buy as soon as I can, buy once, or keep some stocked), or buy it now.", () => _buyRule.GetParent() as Control, () => Show(1)),
-                new TourStep("Buy order and reserves", "Which rules buy first when money is short, and how much gold or other currency to always keep back.", () => _order.GetParent() as Control, () => Show(1)),
-                new TourStep("Buying by rules", "What your rules would buy now. [b]Buy by my rules now[/b] does it once; the box does it every 10 seconds. [b]Add a buy rule to every upgrade shown[/b] asks twice.", () => _buyRules.GetParent() as Control, () => Show(1)),
+                new TourStep("查找购买项", "搜索，筛选现在可买的、升级、物品或有规则的购买项，并选择类别。", () => _shopSearch.GetParent() as Control, () => Show(1)),
+                new TourStep("商店", "所有可见的购买项及其价格、是否可购买，以及规则。悬停类别可查看其所属分区。", () => _shop, () => Show(1)),
+                new TourStep("规则与购买", "为选中的购买项设置规则（能买就立刻买、只买一次，或保持一定库存），或立即购买。", () => _buyRule.GetParent() as Control, () => Show(1)),
+                new TourStep("购买顺序与保留额", "钱不够时哪些规则先买，以及每种货币至少要保留多少。", () => _order.GetParent() as Control, () => Show(1)),
+                new TourStep("按规则购买", "你的规则现在会购买什么。[b]立即按规则购买[/b] 执行一次；勾选复选框则每 10 秒执行一次。[b]为所有显示的升级添加购买规则[/b] 需要按两次确认。", () => _buyRules.GetParent() as Control, () => Show(1)),
             }),
-            ("History", new[]
+            ("历史", new[]
             {
-                new TourStep("Totals", "What Hold sold and spent today, and since you started using it. Show only sales or only purchases.", () => _soldTop, () => Show(2)),
-                new TourStep("By day", "Every sale and purchase, newest first. Each day folds (click it) and says what was sold and spent; today and yesterday start open.", () => _sold, () => Show(2)),
+                new TourStep("总计", "货舱今天以及开始使用以来售出和花费的金额。可以只显示销售或只显示购买。", () => _soldTop, () => Show(2)),
+                new TourStep("按天查看", "每一笔销售和购买，最新的在前。每天可折叠（点击日期），并汇总当天售出和花费了多少；今天和昨天默认展开。", () => _sold, () => Show(2)),
             }));
     }
 
     public void Toggle() => _win.Toggle();
-    public void SetKeyLabel(string key) => _win.CloseText = key.Length > 0 ? $"Close ({key})" : "Close";
+    public void SetKeyLabel(string key) => _win.CloseText = key.Length > 0 ? $"关闭 ({key})" : "关闭";
 
     VBoxContainer Panel(int index)
     {
@@ -371,18 +371,18 @@ sealed class HoldWindow
     static string Num(double v)
     {
         double a = Math.Abs(v);
-        return a >= 1e9 ? $"{v / 1e9:0.##}B" : a >= 1e6 ? $"{v / 1e6:0.##}M" : a >= 1e4 ? $"{v / 1e3:0.#}k" : $"{v:N0}";
+        return a >= 1e8 ? $"{v / 1e8:0.##}亿" : a >= 1e4 ? $"{v / 1e4:0.##}万" : $"{v:N0}";
     }
 
-    string TabName(int tab) => tab >= 0 && tab < _tabNames.Count ? _tabNames[tab] : $"Tab {tab + 1}";
+    string TabName(int tab) => tab >= 0 && tab < _tabNames.Count ? _tabNames[tab] : $"标签页 {tab + 1}";
 
     string RuleText(string id) =>
-        !_k.Book.Keep.TryGetValue(id, out long keep) ? "" : keep == 0 ? "junk: sell all" : $"keep {keep:N0}, sell the rest";
+        !_k.Book.Keep.TryGetValue(id, out long keep) ? "" : keep == 0 ? "垃圾：全部出售" : $"保留 {keep:N0}，其余出售";
 
     void Refresh()
     {
         Game? game = KitGame.Current;
-        if (game == null) { _summary.Text = "Load a character to see the bank."; return; }
+        if (game == null) { _summary.Text = "载入角色后即可查看仓库。"; return; }
         _auto.SetPressedNoSignal(_k.Book.Auto);
         _autoBuy.SetPressedNoSignal(_k.Book.AutoBuy);
         _order.Select(_k.Book.MyOrder ? 1 : 0);
@@ -392,12 +392,12 @@ sealed class HoldWindow
 
         _rows = _k.Rows(game);
         var (used, max) = _k.Slots(game);
-        _summary.Text = $"{used} of {max} slots used. The bank sells for {Num(_rows.Sum(r => r.Worth))} GP in all.";
+        _summary.Text = $"已用 {used} / {max} 个格子。仓库全部出售可得 {Num(_rows.Sum(r => r.Worth))} 金币。";
 
         // One button per bank tab, named as in the game, with what it is worth; click to show just that tab.
         _tabNames = _k.TabNames(game);
         foreach (Node n in _tabs.GetChildren()) { _tabs.RemoveChild(n); n.QueueFree(); }
-        var all = Kit.Btn("All tabs", () => { _tabFilter = -1; Refresh(); });
+        var all = Kit.Btn("全部标签页", () => { _tabFilter = -1; Refresh(); });
         all.ThemeTypeVariation = "Tab";
         all.ToggleMode = true;
         all.SetPressedNoSignal(_tabFilter < 0);
@@ -409,16 +409,16 @@ sealed class HoldWindow
             b.Icon = Kit.Icon(g.OrderByDescending(r => r.Worth).First().Item.Icon, 18);
             b.ThemeTypeVariation = "Tab";
             b.ToggleMode = true;
-            b.TooltipText = $"Tab {tab + 1}: {TabName(tab)}, {g.Count()} stacks worth {Num(g.Sum(r => r.Worth))} GP";
+            b.TooltipText = $"标签页 {tab + 1}：{TabName(tab)}，{g.Count()} 个堆叠，价值 {Num(g.Sum(r => r.Worth))} 金币";
             b.SetPressedNoSignal(_tabFilter == tab);
             _tabs.AddChild(b);
         }
 
         var due = _k.Due(game);
         _due.Text = _k.Book.Keep.Count == 0
-            ? "No rules yet. Pick an item below the table to give it one."
-            : due.Count == 0 ? $"{_k.Book.Keep.Count} {(_k.Book.Keep.Count == 1 ? "rule" : "rules")}. Nothing to sell right now."
-            : $"{_k.Book.Keep.Count} {(_k.Book.Keep.Count == 1 ? "rule" : "rules")}. Would sell {due.Count} {(due.Count == 1 ? "stack" : "stacks")} now for about {Num(due.Sum(d => d.Sell * d.Row.Price))} GP.";
+            ? "还没有规则。在表格下方选择物品来设置规则。"
+            : due.Count == 0 ? $"{_k.Book.Keep.Count} 条规则。当前没有需要出售的内容。"
+            : $"{_k.Book.Keep.Count} 条规则。现在将出售 {due.Count} 个堆叠，约得 {Num(due.Sum(d => d.Sell * d.Row.Price))} 金币。";
         _sellRules.Disabled = due.Count == 0;
         Fill();
     }
@@ -447,11 +447,11 @@ sealed class HoldWindow
             t.SetText(0, r.Name);
             t.SetIcon(0, Kit.Icon(r.Item.Icon, 18));
             t.SetText(1, r.Qty.ToString("N0"));
-            t.SetText(2, r.Price > 0 ? Num(r.Price) : "nothing");
+            t.SetText(2, r.Price > 0 ? Num(r.Price) : "无");
             t.SetText(3, r.Worth > 0 ? Num(r.Worth) : "");
             t.SetText(4, TabName(r.Tab));
-            t.SetTooltipText(4, $"Tab {r.Tab + 1}: {TabName(r.Tab)}");
-            t.SetText(5, r.Locked ? "locked, never sold" : RuleText(r.Item.Id));
+            t.SetTooltipText(4, $"标签页 {r.Tab + 1}：{TabName(r.Tab)}");
+            t.SetText(5, r.Locked ? "已锁定，永不出售" : RuleText(r.Item.Id));
             t.SetCustomColor(4, Kit.Dim);
             if (r.Locked) t.SetCustomColor(5, Kit.Dim);
             else if (_k.Book.Keep.TryGetValue(r.Item.Id, out long keep)) t.SetCustomColor(5, keep == 0 ? Kit.Gold : Kit.Link);
@@ -467,12 +467,12 @@ sealed class HoldWindow
         bool on = r != null;
         _rule.Disabled = _apply.Disabled = !on;
         _sellNow.Disabled = !on || r!.Locked || r.Qty == 0;
-        if (r == null) { _ruleFor.Text = "Pick an item to give it a rule or sell it."; _keep.Visible = false; return; }
-        _ruleFor.Text = $"{r.Name} ({r.Qty:N0}, {Num(r.Worth)} GP)";
+        if (r == null) { _ruleFor.Text = "选择一个物品，为它设置规则或出售。"; _keep.Visible = false; return; }
+        _ruleFor.Text = $"{r.Name}（{r.Qty:N0}，{Num(r.Worth)} 金币）";
         if (!_k.Book.Keep.TryGetValue(r.Item.Id, out long keep)) { _rule.Select(0); _keep.Visible = false; }
         else if (keep == 0) { _rule.Select(2); _keep.Visible = false; }
         else { _rule.Select(1); _keep.Value = keep; _keep.Visible = true; }
-        _sellNow.Text = r.Locked ? "Locked" : $"Sell all for {Num(r.Worth)} GP";
+        _sellNow.Text = r.Locked ? "已锁定" : $"全部出售，得 {Num(r.Worth)} 金币";
     }
 
     void SaveRule()
@@ -487,7 +487,7 @@ sealed class HoldWindow
         Row? r = _rows.FirstOrDefault(x => x.Item.Id == _selected);
         if (r == null || r.Locked || r.Qty <= 0) return;
         // Anchor (when installed) backs the save up first, so a sale can be undone.
-        Messages.Publish("anchor.backup", $"before Hold sold all {r.Qty:N0} {r.Name}");
+        Messages.Publish("anchor.backup", $"货舱全部出售 {r.Qty:N0} 个 {r.Name} 前");
         _k.Sell(game, r.Item, r.Qty);
     }
 
@@ -497,21 +497,21 @@ sealed class HoldWindow
         TreeItem root = _sold.CreateItem();
         var today = _k.Book.Sold.Where(s => s.Time.Date == DateTime.Today).ToList();
         var spent = _k.Book.Bought.Where(b => b.Time.Date == DateTime.Today).ToList();
-        _soldTotal.Text = $"Today: sold {Num(today.Sum(s => s.Gp))} GP, spent {Num(spent.Sum(b => b.Gp))} GP. "
-            + $"Since you started using Hold: sold {Num(_k.Book.Sold.Sum(s => s.Gp))} GP, spent {Num(_k.Book.Bought.Sum(b => b.Gp))} GP.";
+        _soldTotal.Text = $"今天：售出 {Num(today.Sum(s => s.Gp))} 金币，花费 {Num(spent.Sum(b => b.Gp))} 金币。"
+            + $"自开始使用货舱以来：售出 {Num(_k.Book.Sold.Sum(s => s.Gp))} 金币，花费 {Num(_k.Book.Bought.Sum(b => b.Gp))} 金币。";
         int show = _soldShow.Selected;
         var none = Enumerable.Empty<(DateTime Time, string What, long Qty, long Gp, string Paid)>();
-        var lines = (show == 2 ? none : _k.Book.Sold.Select(s => (s.Time, What: "Sold " + s.Name + (s.Auto ? " (by rule)" : ""), Qty: s.Qty, Gp: s.Gp, Paid: "")))
-            .Concat(show == 1 ? none : _k.Book.Bought.Select(b => (b.Time, What: "Bought " + b.Name + (b.Auto ? " (by rule)" : ""), Qty: (long)b.Qty, Gp: -b.Gp, Paid: b.Cost)))
+        var lines = (show == 2 ? none : _k.Book.Sold.Select(s => (s.Time, What: "出售 " + s.Name + (s.Auto ? "（按规则）" : ""), Qty: s.Qty, Gp: s.Gp, Paid: "")))
+            .Concat(show == 1 ? none : _k.Book.Bought.Select(b => (b.Time, What: "购买 " + b.Name + (b.Auto ? "（按规则）" : ""), Qty: (long)b.Qty, Gp: -b.Gp, Paid: b.Cost)))
             .OrderByDescending(l => l.Time).ToList();
         foreach (var day in lines.GroupBy(l => l.Time.Date))
         {
             long gotGp = day.Where(l => l.Gp > 0).Sum(l => l.Gp), paidGp = -day.Where(l => l.Gp < 0).Sum(l => l.Gp);
             var parts = new List<string>();
-            if (gotGp > 0) parts.Add($"sold {Num(gotGp)} GP");
-            if (paidGp > 0) parts.Add($"spent {Num(paidGp)} GP");
-            if (parts.Count == 0) parts.Add($"{day.Count()} line{(day.Count() == 1 ? "" : "s")}");
-            TreeItem d = Kit.Day(_sold, root, day.Key, string.Join(", ", parts), _soldOpen, col: 1);
+            if (gotGp > 0) parts.Add($"售出 {Num(gotGp)} 金币");
+            if (paidGp > 0) parts.Add($"花费 {Num(paidGp)} 金币");
+            if (parts.Count == 0) parts.Add($"{day.Count()} 条记录");
+            TreeItem d = Kit.Day(_sold, root, day.Key, string.Join("，", parts), _soldOpen, col: 1);
             foreach (var l in day)
             {
                 TreeItem t = _sold.CreateItem(d);
@@ -528,7 +528,7 @@ sealed class HoldWindow
         if (lines.Count == 0)
         {
             TreeItem t = _sold.CreateItem(root);
-            t.SetText(1, _k.Book.Sold.Count == 0 && _k.Book.Bought.Count == 0 ? "Nothing sold or bought through Hold yet." : "Nothing of that kind yet.");
+            t.SetText(1, _k.Book.Sold.Count == 0 && _k.Book.Bought.Count == 0 ? "货舱尚未售出或购买过任何东西。" : "还没有此类记录。");
             t.SetCustomColor(1, Kit.Dim);
         }
     }
@@ -536,24 +536,24 @@ sealed class HoldWindow
     // ---- shop ----
 
     static string RuleText(BuyRule r, Offer? o) =>
-        r.Item.Length == 0 ? "buy as soon as I can" : r.Once ? "buy once" : $"keep {r.Keep:N0}" + (o?.Gives != null ? $" {o.Gives.DisplayName}" : "");
+        r.Item.Length == 0 ? "能买就立刻买" : r.Once ? "只买一次" : $"保持 {r.Keep:N0}" + (o?.Gives != null ? $" {o.Gives.DisplayName}" : "");
 
     void RefreshShop(Game game)
     {
         _offers = _k.Shop.Offers(game);
-        if (_offers.Count == 0) { _shopSummary.Text = "The shop is not loaded yet."; return; }
+        if (_offers.Count == 0) { _shopSummary.Text = "商店尚未载入。"; return; }
         int ready = _offers.Count(o => o.State == State.Ready);
         int rules = _k.Book.Buy.Count;
-        _shopSummary.Text = $"{ready} purchase{(ready == 1 ? "" : "s")} you can buy now, {_offers.Count(o => o.State == State.Locked)} still locked. {rules} shop {(rules == 1 ? "rule" : "rules")}.";
+        _shopSummary.Text = $"现在可购买 {ready} 项，仍有 {_offers.Count(o => o.State == State.Locked)} 项未解锁。{rules} 条商店规则。";
 
         // Category list, keeping the current pick; rebuilt only when the categories change (an open list stays open).
         var cats = _offers.Select(o => o.Category).Distinct().ToList();
         if (!cats.SequenceEqual(_cats))
         {
             _cats = cats;
-            string cat = _shopCat.ItemCount > 0 ? _shopCat.GetItemText(_shopCat.Selected) : "All categories";
+            string cat = _shopCat.ItemCount > 0 ? _shopCat.GetItemText(_shopCat.Selected) : "全部类别";
             _shopCat.Clear();
-            _shopCat.AddItem("All categories");
+            _shopCat.AddItem("全部类别");
             foreach (string c in cats) _shopCat.AddItem(c);
             for (int i = 0; i < _shopCat.ItemCount; i++) if (_shopCat.GetItemText(i) == cat) _shopCat.Select(i);
         }
@@ -566,24 +566,24 @@ sealed class HoldWindow
         {
             _reserveKey = key;
             foreach (Node n in _reserves.GetChildren()) { _reserves.RemoveChild(n); n.QueueFree(); }
-            _reserves.AddChild(Kit.Label("Never spend below:", null, 13));
+            _reserves.AddChild(Kit.Label("保留不低于：", null, 13));
             foreach (Currency c in currencies)
             {
                 string id = c.Id;
                 var box = Kit.Spin(new SpinBox { MinValue = 0, MaxValue = 1e15, Value = _k.Shop.Reserve(id), CustomMinimumSize = new Vector2(150, 0) });
-                box.Format = Kit.SpinText(suffix: id == Shopper.Gold ? "GP" : c.DisplayNameShort.ToString());
-                box.TooltipText = $"Shop rules never take your {c.DisplayName} below this. Item costs never go below the item's keep amount in Rules.";
+                box.Format = Kit.SpinText(suffix: id == Shopper.Gold ? "金币" : c.DisplayNameShort.ToString());
+                box.TooltipText = $"商店规则绝不会让你的{c.DisplayName}低于此值。物品类花费绝不低于「规则」中该物品的保留数量。";
                 box.ValueChanged += v => _k.SetReserve(id, (long)v);
                 _reserves.AddChild(box);
             }
         }
 
         var (due, waiting) = _k.Shop.Plan(game);
-        string wait = waiting.Length > 0 ? $" Saving up for {waiting}." : "";
+        string wait = waiting.Length > 0 ? $" 正在为 {waiting} 攒钱。" : "";
         _buyDue.Text = _k.Book.Buy.Count == 0
-            ? "No shop rules yet. Pick a purchase to give it one."
-            : due.Count == 0 ? "Nothing to buy by your rules right now." + wait
-            : "Would buy now: " + string.Join(", ", due.Take(4).Select(d => d.Qty > 1 ? $"{d.Qty} x {d.P.DisplayName}" : d.P.DisplayName.ToString())) + (due.Count > 4 ? $" and {due.Count - 4} more" : "") + "." + wait;
+            ? "还没有商店规则。选择一个购买项来设置。"
+            : due.Count == 0 ? "当前没有需要按规则购买的内容。" + wait
+            : "现在将购买：" + string.Join("，", due.Take(4).Select(d => d.Qty > 1 ? $"{d.Qty} x {d.P.DisplayName}" : d.P.DisplayName.ToString())) + (due.Count > 4 ? $" 等另外 {due.Count - 4} 项" : "") + "。" + wait;
         _buyRules.Disabled = due.Count == 0;
         FillShop();
     }
@@ -639,7 +639,7 @@ sealed class HoldWindow
         if (shown.Count == 0)
         {
             TreeItem t = _shop.CreateItem(root);
-            t.SetText(0, _shopShow.Selected == 0 ? "Nothing you can buy right now." : "Nothing matches.");
+            t.SetText(0, _shopShow.Selected == 0 ? "当前没有可购买的内容。" : "没有匹配项。");
             t.SetCustomColor(0, Kit.Dim);
         }
         // The pick is always a row in the table, so the buttons never act on a row you cannot see.
@@ -654,7 +654,7 @@ sealed class HoldWindow
         // Some purchases have no icon of their own; the item they give always does.
         t.SetIcon(0, Kit.Icon(o.Gives?.Icon ?? o.P.Icon, 18));
         t.SetText(1, o.Category);
-        t.SetTooltipText(1, o.Section.Length > 0 ? $"{o.Category}: {o.Section}" : o.Category);
+        t.SetTooltipText(1, o.Section.Length > 0 ? $"{o.Category}：{o.Section}" : o.Category);
         t.SetCustomColor(1, Kit.Dim);
         t.SetText(2, o.State == State.Owned ? "" : o.Cost);
         t.SetText(3, o.Note);
@@ -677,10 +677,10 @@ sealed class HoldWindow
         _offer = id;
         Offer? o = _offers.FirstOrDefault(x => x.P.Id == id);
         _buyRule.Clear();
-        _buyRule.AddItem("No rule", 0);
+        _buyRule.AddItem("无规则", 0);
         if (o == null)
         {
-            _offerFor.Text = "Pick a purchase to give it a rule or buy it.";
+            _offerFor.Text = "选择一个购买项，为它设置规则或购买。";
             _buyRule.Disabled = _saveBuy.Disabled = _buyNow.Disabled = true;
             _up.Visible = _down.Visible = false;
             _buyKeep.Visible = false;
@@ -688,22 +688,22 @@ sealed class HoldWindow
             _makeRow.Visible = false;
             return;
         }
-        _offerFor.Text = o.Name + (o.Kind == Kind.Item && o.Gives != null && o.PerPack > 1 ? $" ({o.PerPack:N0} {o.Gives.DisplayName} each)" : "");
+        _offerFor.Text = o.Name + (o.Kind == Kind.Item && o.Gives != null && o.PerPack > 1 ? $"（每份 {o.PerPack:N0} 个{o.Gives.DisplayName}）" : "");
 
         // Only rules that fit: upgrades get "buy as soon as I can", items get "buy once" (not bought yet) or "keep N", others none.
         bool owned = o.State == State.Owned;
         _k.Book.Buy.TryGetValue(o.P.Id, out BuyRule? r);
-        if (o.Kind == Kind.Upgrade && (!owned || r != null)) _buyRule.AddItem("Buy as soon as I can", 1);
-        if (o.Kind == Kind.Item && o.Gives != null && (o.Times == 0 || r?.Once == true)) _buyRule.AddItem("Buy once as soon as I can", 2);
-        if (o.Kind == Kind.Item && o.Gives != null) _buyRule.AddItem($"Keep {o.Gives.DisplayName} stocked", 3);
+        if (o.Kind == Kind.Upgrade && (!owned || r != null)) _buyRule.AddItem("能买就立刻买", 1);
+        if (o.Kind == Kind.Item && o.Gives != null && (o.Times == 0 || r?.Once == true)) _buyRule.AddItem("能买时立刻买一次", 2);
+        if (o.Kind == Kind.Item && o.Gives != null) _buyRule.AddItem($"保持{o.Gives.DisplayName}库存", 3);
         _buyRule.Disabled = _buyRule.ItemCount == 1;
-        _buyRule.TooltipText = owned ? "Already owned." : o.Kind == Kind.Other ? "This purchase gives no item, so it can only be bought by hand." : "";
+        _buyRule.TooltipText = owned ? "已拥有。" : o.Kind == Kind.Other ? "此购买项不提供物品，只能手动购买。" : "";
         int sel = r == null ? 0 : r.Item.Length == 0 ? 1 : r.Once ? 2 : 3;
         int idx = _buyRule.GetItemIndex(sel);
         _buyRule.Select(idx < 0 ? 0 : idx);
         if (r != null && r.Item.Length > 0 && !r.Once) _buyKeep.Value = r.Keep;
         else if (o.Kind == Kind.Item) _buyKeep.Value = Math.Max(1, o.PerPack);
-        _buyKeep.Format = Kit.SpinText("keep", o.Gives?.DisplayName.ToString() ?? "");
+        _buyKeep.Format = Kit.SpinText("保留", o.Gives?.DisplayName.ToString() ?? "");
         _buyKeep.Visible = _buyRule.GetSelectedId() == 3;
         _saveBuy.Disabled = _buyRule.Disabled;
         var ord = _k.RuleOrder();
@@ -732,8 +732,8 @@ sealed class HoldWindow
             : Math.Max(1, (long)_buyQty.Value * Math.Max(1, o.PerPack));
         _makeAmount = (int)Math.Min(amount, 1_000_000);
         string rate = m.PerHour >= 100 ? $"{m.PerHour:N0}" : $"{m.PerHour:0.#}";
-        _makeNote.Text = $"{m.Skill} makes {o.Gives.DisplayName} (about {rate} an hour at base speed).";
-        _makeIt.Text = $"Make {_makeAmount:N0} with Course";
+        _makeNote.Text = $"{m.Skill}可制作{o.Gives.DisplayName}（基础速度约每小时 {rate} 个）。";
+        _makeIt.Text = $"用航线制作 {_makeAmount:N0} 个";
         _makeRow.Visible = true;
     }
 
@@ -754,9 +754,9 @@ sealed class HoldWindow
         int qty = (int)_buyQty.Value;
         int can = o.State is State.Owned or State.Locked ? 0 : _k.Shop.Affordable(shop, o.P);
         _buyNow.Disabled = can < qty;
-        _buyNow.Text = o.State == State.Owned ? "Owned" : o.State == State.Locked ? "Locked" : $"Buy for {Shopper.CostText(o.P, qty)}";
+        _buyNow.Text = o.State == State.Owned ? "已拥有" : o.State == State.Locked ? "未解锁" : $"购买：{Shopper.CostText(o.P, qty)}";
         _buyNow.TooltipText = can < qty && o.State is State.Ready or State.Short
-            ? (can == 0 ? "Can't afford it without going under your reserves or keep amounts." : $"You can afford {can} without going under your reserves.")
+            ? (can == 0 ? "买不起：购买后会低于你的保留额或保留数量。" : $"在不低于保留额的前提下，你最多买得起 {can} 个。")
             : "";
     }
 
@@ -783,7 +783,7 @@ sealed class HoldWindow
             n++;
         }
         _k.Commit();
-        Say(_buyMsg, n == 0 ? "Every upgrade shown already has a rule or is owned." : $"Added 'buy as soon as I can' to {n} upgrade{(n == 1 ? "" : "s")}.");
+        Say(_buyMsg, n == 0 ? "所有显示的升级都已有规则或已拥有。" : $"已为 {n} 项升级添加「能买就立刻买」规则。");
     }
 
     void Move(int by)
@@ -796,7 +796,7 @@ sealed class HoldWindow
         Offer? o = _offers.FirstOrDefault(x => x.P.Id == _offer);
         if (o == null || KitGame.Current is not Game game) return;
         string? err = _k.Shop.Buy(game, o.P, (int)_buyQty.Value);
-        Say(_buyMsg, err ?? $"Bought {o.Name}.");
+        Say(_buyMsg, err ?? $"已购买 {o.Name}。");
     }
 
     Button _cleanSell = null!, _cleanRule = null!, _cleanRetry = null!;
@@ -814,13 +814,13 @@ sealed class HoldWindow
         if (_bulkLines.Count == 0)
         {
             _bulkYes.Visible = _bulkNo.Visible = false;
-            Say(_bulkMsg, bury ? "Nothing to bury." : "Nothing to open.");
+            Say(_bulkMsg, bury ? "没有可埋葬的物品。" : "没有可打开的物品。");
             return;
         }
-        string names = string.Join(", ", _bulkLines.Take(5).Select(l => $"{l.Qty:N0} {l.Name}")) + (_bulkLines.Count > 5 ? $" and {_bulkLines.Count - 5} more" : "");
-        string gain = bury ? " for " + string.Join(", ", _bulkLines.GroupBy(l => l.Currency).Select(g => $"{g.Sum(l => l.Gain):N0} {g.Key}")) : "";
-        Say(_bulkMsg, (bury ? "Bury " : "Open ") + names + gain + "?");
-        _bulkYes.Text = bury ? "Bury" : "Open";
+        string names = string.Join("、", _bulkLines.Take(5).Select(l => $"{l.Qty:N0} 个{l.Name}")) + (_bulkLines.Count > 5 ? $" 等另外 {_bulkLines.Count - 5} 项" : "");
+        string gain = bury ? "，可获得 " + string.Join("、", _bulkLines.GroupBy(l => l.Currency).Select(g => $"{g.Sum(l => l.Gain):N0} {g.Key}")) : "";
+        Say(_bulkMsg, (bury ? "埋葬 " : "打开 ") + names + gain + "？");
+        _bulkYes.Text = bury ? "埋葬" : "打开";
         _bulkYes.Visible = _bulkNo.Visible = true;
     }
 
@@ -842,12 +842,12 @@ sealed class HoldWindow
         Game? game = KitGame.Current;
         _clean.Clear();
         TreeItem root = _clean.CreateItem();
-        if (game == null) { _cleanSummary.Text = "Load a character to see the bank."; _cleanRows.Clear(); UpdateCleanButtons(); return; }
+        if (game == null) { _cleanSummary.Text = "载入角色后即可查看仓库。"; _cleanRows.Clear(); UpdateCleanButtons(); return; }
         if (!Cleanup.Ready)
         {
             Cleanup.Retry(now: false);
-            _cleanSummary.Text = Cleanup.Loading ? $"Getting the item data ({Cleanup.State})..."
-                : "Couldn't get the item data. Cleanup needs Astrolabe Tools running on this PC, or the internet (it downloads cleanup.json from the wiki). It tries again every minute; Try again does it now.";
+            _cleanSummary.Text = Cleanup.Loading ? $"正在获取物品数据（{Cleanup.State}）…"
+                : "无法获取物品数据。清理功能需要本机运行星盘工具，或需要联网（从 Wiki 下载 cleanup.json）。每分钟会重试一次；点「重试」可立即重试。";
             _cleanRetry.Visible = !Cleanup.Loading;
             _cleanRows.Clear();
             UpdateCleanButtons();
@@ -857,8 +857,8 @@ sealed class HoldWindow
         _cleanRows = Cleanup.Rows(game, _k.Rows(game));
         _cleanTicked.IntersectWith(_cleanRows.Select(r => r.Bank.Item.Id));
         _cleanSummary.Text = _cleanRows.Count == 0
-            ? "Nothing to clean up: no spare or outgrown gear, and nothing unused."
-            : $"{_cleanRows.Count} items you could sell for {Num(_cleanRows.Sum(r => r.Worth))} GP. Click a group to fold it, hover its name for what it means; locked stacks are never listed.";
+            ? "没有可清理的内容：没有多余或已淘汰的装备，也没有闲置物品。"
+            : $"有 {_cleanRows.Count} 件物品可以出售，共 {Num(_cleanRows.Sum(r => r.Worth))} 金币。点击分组可折叠，悬停分组名可查看含义；已锁定的堆叠从不列出。";
         TreeItem head = root;
         foreach (CleanRow r in _cleanRows)
         {
@@ -867,15 +867,15 @@ sealed class HoldWindow
                 var members = _cleanRows.Where(x => x.Group == r.Group).ToList();
                 head = _clean.CreateItem(root);
                 head.SetMetadata(0, "group:" + r.Group);
-                head.SetText(0, (r.Group switch { "spare" => "Spare gear", "outgrown" => "Outgrown gear", _ => "Unused items" })
-                    + $"  ({members.Count}, {Num(members.Sum(x => x.Worth))} GP)");
+                head.SetText(0, (r.Group switch { "spare" => "多余装备", "outgrown" => "已淘汰装备", _ => "闲置物品" })
+                    + $"（{members.Count} 件，{Num(members.Sum(x => x.Worth))} 金币）");
                 head.SetCustomColor(0, Kit.Parchment);
                 head.Collapsed = _cleanOpen.TryGetValue("group:" + r.Group, out bool open) && !open;
                 head.SetTooltipText(0, r.Group switch
                 {
-                    "spare" => "More copies than you can wear at once (one, or two rings). Keeps what you can wear.",
-                    "outgrown" => "Another piece you own, in the bank or worn, is as good or better on every stat. Gear with bonuses or in a set is never listed.",
-                    _ => "No recipe, shop, upgrade, quest or task uses it, and it does nothing by itself.",
+                    "spare" => "份数超过你能同时穿戴的数量（一个，或两枚戒指）。只保留你能穿戴的数量。",
+                    "outgrown" => "你拥有的另一件装备（在仓库里或已穿戴）在每一项属性上都不逊色且至少一项更好。带有额外加成或属于套装的装备从不列出。",
+                    _ => "没有配方、商店、升级、任务或目标用到它，它本身也没有任何作用。",
                 });
                 for (int c = 1; c < 5; c++) head.SetSelectable(c, false);
             }
@@ -887,7 +887,7 @@ sealed class HoldWindow
             t.SetMetadata(0, r.Bank.Item.Id);
             t.SetIcon(0, Kit.Icon(r.Bank.Item.Icon, 18));
             string rule = RuleText(r.Bank.Item.Id);
-            t.SetText(1, r.Why + (rule.Length > 0 ? $" (rule: {rule})" : ""));
+            t.SetText(1, r.Why + (rule.Length > 0 ? $"（规则：{rule}）" : ""));
             t.SetCustomColor(1, Kit.Dim);
             t.SetText(2, r.Bank.Qty.ToString("N0"));
             t.SetText(3, r.Keep.ToString("N0"));
@@ -901,7 +901,7 @@ sealed class HoldWindow
     {
         var picked = _cleanRows.Where(r => _cleanTicked.Contains(r.Bank.Item.Id)).ToList();
         _cleanSell.Disabled = _cleanRule.Disabled = picked.Count == 0;
-        _cleanSell.Text = picked.Count == 0 ? "Sell ticked" : $"Sell {picked.Count} for {Num(picked.Sum(r => r.Worth))} GP";
+        _cleanSell.Text = picked.Count == 0 ? "出售已勾选" : $"出售 {picked.Count} 件，得 {Num(picked.Sum(r => r.Worth))} 金币";
     }
 
     void SellTicked()
@@ -910,7 +910,7 @@ sealed class HoldWindow
         int n = 0;
         long gp = 0;
         var picked = _cleanRows.Where(r => _cleanTicked.Contains(r.Bank.Item.Id)).ToList();
-        if (picked.Count > 0) Messages.Publish("anchor.backup", $"before Hold sold {picked.Count} Cleanup item{(picked.Count == 1 ? "" : "s")}");
+        if (picked.Count > 0) Messages.Publish("anchor.backup", $"货舱出售 {picked.Count} 项清理物品前");
         foreach (CleanRow r in picked)
         {
             long got = _k.Sell(game, r.Bank.Item, r.Sell);
@@ -918,7 +918,7 @@ sealed class HoldWindow
         }
         _cleanTicked.Clear();
         _cleanMsg.Visible = true;
-        _cleanMsg.Text = n == 0 ? "Nothing was sold." : $"Sold {n} item{(n == 1 ? "" : "s")} for {Num(gp)} GP. They're in History.";
+        _cleanMsg.Text = n == 0 ? "没有出售任何物品。" : $"已出售 {n} 件物品，得 {Num(gp)} 金币。可在「历史」页查看。";
         FillCleanup();
     }
 
@@ -927,10 +927,10 @@ sealed class HoldWindow
         var picked = _cleanRows.Where(r => _cleanTicked.Contains(r.Bank.Item.Id)).ToList();
         foreach (CleanRow r in picked) _k.SetRule(r.Bank.Item.Id, r.Keep);
         _cleanMsg.Visible = true;
-        _cleanMsg.Text = $"{picked.Count} rule{(picked.Count == 1 ? "" : "s")} saved. Sell by my rules (Bank tab) sells them; tick its box to have it done every 10 seconds.";
+        _cleanMsg.Text = $"已保存 {picked.Count} 条规则。在「仓库」页点「立即按规则出售」即可出售它们；勾选其复选框可每 10 秒自动执行。";
         FillCleanup();
     }
 
     void Report((int Bought, string Text) r) =>
-        Say(_buyMsg, r.Bought == 0 ? "Nothing was bought." : "Bought " + r.Text + ".");
+        Say(_buyMsg, r.Bought == 0 ? "没有购买任何物品。" : "已购买：" + r.Text + "。");
 }

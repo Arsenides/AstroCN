@@ -36,17 +36,17 @@ sealed class SlayerPanel
     {
         _q = q;
         _coins = Kit.Label("", null, 14);
-        _reserve = Kit.Spin(new SpinBox { MinValue = 0, MaxValue = 1e12, Format = Kit.SpinText(suffix: "coins"), CustomMinimumSize = new Vector2(200, 0) });
+        _reserve = Kit.Spin(new SpinBox { MinValue = 0, MaxValue = 1e12, Format = Kit.SpinText(suffix: "硬币"), CustomMinimumSize = new Vector2(200, 0) });
         _reserve.ValueChanged += v => { if (!_filling) _q.SetOption(s => s.SlayerReserve = (long)v); };
-        _reserve.TooltipText = "Rerolls and extensions by your rules never take slayer coins below this. The Extend and Reroll buttons ignore it.";
-        box.AddChild(Kit.Row(Kit.Label("You have", null, 13, "Dim"), _coins));
+        _reserve.TooltipText = "按规则进行的刷新与延长绝不会让屠杀者硬币低于此值。手动「延长」与「刷新」按钮不受此限制。";
+        box.AddChild(Kit.Row(Kit.Label("你拥有", null, 13, "Dim"), _coins));
 
         _table = new Tree
         {
             Columns = 6, ColumnTitlesVisible = true, HideRoot = true, SelectMode = Tree.SelectModeEnum.Row,
             CustomMinimumSize = new Vector2(0, 220), SizeFlagsVertical = Control.SizeFlags.ExpandFill,
         };
-        string[] cols = { "Master", "Task", "Kills", "Extend", "Reroll", "Rules" };
+        string[] cols = { "大师", "任务", "击杀", "延长", "刷新", "规则" };
         int[] widths = { 140, 280, 110, 150, 150, 220 };
         for (int c = 0; c < cols.Length; c++)
         {
@@ -60,38 +60,38 @@ sealed class SlayerPanel
 
         _sel = Kit.Label("", null, 14);
         _sel.CustomMinimumSize = new Vector2(140, 0);
-        _extend = Kit.Btn("Extend", () => Do(t => Slayer.Extend(KitGame.Current!, t), "extended"));
-        _reroll = Kit.Btn("Reroll", () => Do(t => Slayer.Reroll(KitGame.Current!, t), "rerolled"));
-        _fight = Kit.Btn("Fight it now", Fight);
-        _fight.TooltipText = "Start fighting this task's monster (outside the queue).";
-        _autoExtend = new CheckBox { Text = "Extend its tasks by rule" };
-        _autoExtend.TooltipText = "Extend each new task from this master as soon as it is given (keeping the coin reserve).";
+        _extend = Kit.Btn("延长", () => Do(t => Slayer.Extend(KitGame.Current!, t), "已延长"));
+        _reroll = Kit.Btn("刷新", () => Do(t => Slayer.Reroll(KitGame.Current!, t), "已刷新"));
+        _fight = Kit.Btn("立即开打", Fight);
+        _fight.TooltipText = "立即开始打该任务对应的怪物（不通过队列）。";
+        _autoExtend = new CheckBox { Text = "按规则延长其任务" };
+        _autoExtend.TooltipText = "该大师每派发一个新任务就立即延长（保留硬币储备）。";
         _autoExtend.Toggled += on => { if (!_filling && _master != null) _q.SetOption(s => { if (on) s.SlayerExtend.Add(_master); else s.SlayerExtend.Remove(_master); }); Fill(); };
-        _gameAuto = new CheckBox { Text = "Game's Auto Slayer" };
-        _gameAuto.TooltipText = "The game's own setting: when you finish this master's task while fighting it, the game moves on to the next one in the same place.";
+        _gameAuto = new CheckBox { Text = "游戏的自动屠杀者" };
+        _gameAuto.TooltipText = "游戏自身的设置：当你在战斗中完成该大师的任务时，游戏会在同一地点自动接下一个任务。";
         _gameAuto.Toggled += on => { if (!_filling && Current() is SlayerTask t) { t.Master.AutoSlayerEnabled = on; Fill(); } };
         _autoExtend.SizeFlagsHorizontal = _gameAuto.SizeFlagsHorizontal = Control.SizeFlags.ShrinkBegin;
         box.AddChild(Buttons = Kit.Row(_sel, _extend, _reroll, _fight, Kit.Spacer(), _autoExtend, _gameAuto));
 
         // The rules a Slayer tasks step follows, together.
-        box.AddChild(Kit.Label("Rules", null, 15, "Heading"));
+        box.AddChild(Kit.Label("规则", null, 15, "Heading"));
         var rules = new VBoxContainer();
         rules.AddThemeConstantOverride("separation", 8);
-        rules.AddChild(Kit.Row(Kit.Label("Never spend slayer coins below", null, 13), _reserve));
+        rules.AddChild(Kit.Row(Kit.Label("屠杀者硬币绝不低于", null, 13), _reserve));
 
         // Monsters to reroll whenever they come up.
-        _skipPick = new SearchPicker(280) { Placeholder = "Choose a monster", AutoSelect = false };
-        var add = Kit.Btn("Always reroll it", AddSkip);
-        add.TooltipText = "Whenever a master gives this monster as a task, reroll it (keeping the coin reserve). Slayer tasks steps never fight it.";
+        _skipPick = new SearchPicker(280) { Placeholder = "选择怪物", AutoSelect = false };
+        var add = Kit.Btn("总是刷新它", AddSkip);
+        add.TooltipText = "每当有大师派发此怪物作为任务时就刷新它（保留硬币储备）。屠杀者任务步骤绝不会去打它。";
         _skipPick.Button.SizeFlagsHorizontal = Control.SizeFlags.ShrinkBegin;
-        rules.AddChild(Kit.Row(Kit.Label("Always reroll", null, 13), _skipPick.Button, add));
+        rules.AddChild(Kit.Row(Kit.Label("总是刷新", null, 13), _skipPick.Button, add));
         _skipList = new HFlowContainer();
         _skipList.AddThemeConstantOverride("h_separation", 6);
         rules.AddChild(_skipList);
 
-        _rerollLocked = new CheckBox { Text = "Reroll tasks in areas I can't enter yet", SizeFlagsHorizontal = Control.SizeFlags.ShrinkBegin };
+        _rerollLocked = new CheckBox { Text = "刷新位于我尚无法进入区域的任务", SizeFlagsHorizontal = Control.SizeFlags.ShrinkBegin };
         _rerollLocked.Toggled += on => { if (!_filling) _q.SetOption(s => s.SlayerRerollLocked = on); };
-        _always = new CheckBox { Text = "Use these rules all the time, not only during a Slayer tasks step", SizeFlagsHorizontal = Control.SizeFlags.ShrinkBegin };
+        _always = new CheckBox { Text = "始终应用这些规则，而非仅在屠杀者任务步骤期间", SizeFlagsHorizontal = Control.SizeFlags.ShrinkBegin };
         _always.Toggled += on => { if (!_filling) _q.SetOption(s => s.SlayerAlways = on); };
         rules.AddChild(_rerollLocked);
         rules.AddChild(_always);
@@ -101,7 +101,7 @@ sealed class SlayerPanel
         box.AddChild(indent);
         Rules = indent;
 
-        _note = Kit.Label("A [i]Slayer tasks[/i] step (Add a step, then Combat, then Slayer tasks) fights the highest master's task you can fight, moves to the next task when one is done, and follows these rules. It does its own switching, so the game's Auto Slayer can stay on or off.", null, 12, "Dim");
+        _note = Kit.Label("「[i]屠杀者任务[/i]」步骤（添加步骤 → 战斗 → 屠杀者任务）会去打你能打的最高阶大师的任务，完成一个后转向下一个，并遵循这些规则。它自行切换任务，因此游戏的自动屠杀者开着或关着都可以。", null, 12, "Dim");
         _note.Text = _note.Text.Replace("[i]", "").Replace("[/i]", "");
         _note.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         _note.CustomMinimumSize = new Vector2(860, 0);
@@ -122,7 +122,7 @@ sealed class SlayerPanel
         var monsters = Catalog.Skills(game).Where(s => Gear.IsCombat(game, s.Id)).SelectMany(s => s.Actions)
             .Where(a => a.Ref.Area != a.Ref.Target)
             .GroupBy(a => a.Ref.Target).Select(g => g.First())
-            .Select(a => new PickItem(a.Ref.Target, a.Name[..(a.Name.LastIndexOf(" (") is int i && i > 0 ? i : a.Name.Length)], a.Icon))
+            .Select(a => new PickItem(a.Ref.Target, a.Name[..(a.Name.LastIndexOf("（") is int i && i > 0 ? i : a.Name.Length)], a.Icon))
             .OrderBy(p => p.Text).ToList();
         _skipPick.SetItems(monsters);
         Fill();
@@ -138,7 +138,7 @@ sealed class SlayerPanel
             var st = _q.State;
             _tasks = Slayer.Tasks(game);
             Currency? coin = _tasks.FirstOrDefault()?.Reroll.Currency;
-            _coins.Text = coin == null ? "No slayer masters unlocked yet." : $"{Slayer.Have(game, coin):N0} {coin.DisplayName}";
+            _coins.Text = coin == null ? "尚未解锁任何屠杀者大师。" : $"{Slayer.Have(game, coin):N0} {coin.DisplayName}";
             if (!_reserve.GetLineEdit().HasFocus()) _reserve.SetValueNoSignal(st.SlayerReserve);
             _rerollLocked.SetPressedNoSignal(st.SlayerRerollLocked);
             _always.SetPressedNoSignal(st.SlayerAlways);
@@ -158,23 +158,23 @@ sealed class SlayerPanel
                 r.SetMetadata(0, t.MasterId);
                 r.SetText(0, t.MasterName);
                 r.SetIcon(0, Kit.Icon(t.Master.Data.Icon, 18));
-                r.SetText(1, t.Enemy == null ? "no task" : $"{t.EnemyName} ({t.AreaName}){(t.Locked ? ", area locked" : "")}");
+                r.SetText(1, t.Enemy == null ? "无任务" : $"{t.EnemyName}（{t.AreaName}）{(t.Locked ? "，区域未解锁" : "")}");
                 if (t.Locked || (t.Enemy != null && st.SlayerSkip.Contains(t.Enemy.Id))) r.SetCustomColor(1, Kit.Gold); else r.ClearCustomColor(1);
                 r.SetText(2, t.Enemy == null ? "" : $"{t.Done:N0} / {t.Length:N0}");
-                r.SetText(3, t.Extended ? "extended" : Slayer.CostText(t.Extend));
+                r.SetText(3, t.Extended ? "已延长" : Slayer.CostText(t.Extend));
                 r.SetCustomColor(3, t.Extended ? Kit.Dim : Kit.Text);
                 r.SetText(4, Slayer.CostText(t.Reroll));
                 var rules = new List<string>();
-                if (st.SlayerExtend.Contains(t.MasterId)) rules.Add("extend by rule");
-                if (t.GameAuto) rules.Add("game's Auto Slayer on");
-                r.SetText(5, string.Join(", ", rules));
+                if (st.SlayerExtend.Contains(t.MasterId)) rules.Add("按规则延长");
+                if (t.GameAuto) rules.Add("已开启游戏自动屠杀者");
+                r.SetText(5, string.Join("，", rules));
                 r.SetCustomColor(5, Kit.Dim);
                 if (rebuild && t.MasterId == _master) r.Select(0);
             }
             if (rebuild && _tasks.Count == 0)
             {
                 TreeItem r = _table.CreateItem(root);
-                r.SetText(0, "No slayer masters unlocked yet.");
+                r.SetText(0, "尚未解锁任何屠杀者大师。");
                 r.SetCustomColor(0, Kit.Dim);
             }
 
@@ -187,14 +187,14 @@ sealed class SlayerPanel
                 .GroupBy(a => a.Ref.Target).ToDictionary(g => g.Key, g => g.First());
             foreach (string id in st.SlayerSkip.OrderBy(x => x))
             {
-                string name = names.TryGetValue(id, out var a) ? a.Name[..(a.Name.LastIndexOf(" (") is int i && i > 0 ? i : a.Name.Length)] : Catalog.Local(id);
+                string name = names.TryGetValue(id, out var a) ? a.Name[..(a.Name.LastIndexOf("（") is int i && i > 0 ? i : a.Name.Length)] : Catalog.Local(id);
                 string skip = id;
                 var b = Kit.Btn(name + "  ×", () => _q.SetOption(s => s.SlayerSkip.Remove(skip)));
-                b.TooltipText = "Stop rerolling this monster";
+                b.TooltipText = "停止刷新此怪物";
                 if (names.TryGetValue(id, out var a2)) b.Icon = Kit.Icon(a2.Icon, 18);
                 _skipList.AddChild(b);
             }
-            if (st.SlayerSkip.Count == 0) _skipList.AddChild(Kit.Label("No monsters yet. Pick one above to reroll it whenever a master gives it.", null, 12, "Dim"));
+            if (st.SlayerSkip.Count == 0) _skipList.AddChild(Kit.Label("还没有怪物。从上方选一个，每当有大师派发它就刷新。", null, 12, "Dim"));
             Select();
         }
         finally { _filling = false; }
@@ -210,8 +210,8 @@ sealed class SlayerPanel
         _reroll.Disabled = !on || t!.Enemy == null;
         _fight.Disabled = !on || t!.Fight == null || t.Locked;
         _autoExtend.Disabled = _gameAuto.Disabled = !on;
-        _extend.Text = on && !t!.Extended ? $"Extend ({Slayer.CostText(t.Extend)})" : "Extend";
-        _reroll.Text = on ? $"Reroll ({Slayer.CostText(t!.Reroll)})" : "Reroll";
+        _extend.Text = on && !t!.Extended ? $"延长（{Slayer.CostText(t.Extend)}）" : "延长";
+        _reroll.Text = on ? $"刷新（{Slayer.CostText(t!.Reroll)}）" : "刷新";
         _autoExtend.SetPressedNoSignal(on && _q.State.SlayerExtend.Contains(t!.MasterId));
         _gameAuto.SetPressedNoSignal(on && t!.GameAuto);
         _sel.Text = on ? t!.MasterName : "";
@@ -222,7 +222,7 @@ sealed class SlayerPanel
     {
         if (Current() is not SlayerTask t) return;
         string why = act(t);
-        _q.Note(why.Length == 0 ? $"Slayer: {done} {t.EnemyName} from {t.MasterName}" : $"Slayer: {t.MasterName}: {why}");
+        _q.Note(why.Length == 0 ? $"屠杀者：{done} {t.EnemyName}（来自 {t.MasterName}）" : $"屠杀者：{t.MasterName}：{why}");
         Fill();
     }
 
@@ -230,7 +230,7 @@ sealed class SlayerPanel
     {
         if (Current() is not SlayerTask t || t.Fight == null || KitGame.Current is not Game game) return;
         string why = Starter.Start(game, t.Fight);
-        if (why.Length > 0) _q.Note($"Slayer: can't fight {t.EnemyName}: {why}");
+        if (why.Length > 0) _q.Note($"屠杀者：无法去打 {t.EnemyName}：{why}");
     }
 
     void AddSkip()

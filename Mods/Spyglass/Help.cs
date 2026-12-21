@@ -3,16 +3,16 @@ namespace Astrolabe.Spyglass;
 static class Help
 {
     public const string Text = """
-[b]Spyglass[/b] looks up any item: where it comes from (recipes, monster and dungeon drops with their chances, chests, shops, quests), what uses it, and what it unlocks.
+[b]望远镜[/b] 可以查询任意物品：它从哪来（配方、怪物与地牢掉落及其概率、宝箱、商店、任务）、能用来做什么，以及能解锁什么。
 
-Search on the left, or show only what's in your bank (or isn't). A recipe line names what it takes ("1 Adamant Bar"). Double-click a blue line to look that item up; anything else opens in the wiki. [i]Back[/i] returns. [i]Plan it in Course[/i] opens Course's planner on the item with the amount you set.
+在左侧搜索，或只显示仓库里有的（或没有的）。配方行会列出所需材料（如「1 个精金锭」）。双击蓝色的行可以查询该物品；其他内容会在 Wiki 中打开。[i]返回[/i] 回到上一项。[i]在航线中规划[/i] 会用你设定的数量，在航线的规划器中打开该物品。
 
-Hover an item anywhere in the game (a bank slot, a shop, a drop list) and press the Spyglass key ([i]F10[/i]) to open it here. Press it again, or away from items, to close. [i]Shift+F10[/i] over an item opens Course's planner on it.
+在游戏中把鼠标悬停在任何物品上（仓库格子、商店、掉落列表），按望远镜快捷键（[i]F10[/i]）即可在这里打开它。再按一次，或在没有指向物品时按，会关闭窗口。在物品上按 [i]Shift+F10[/i] 会在航线的规划器中打开它。
 
-The game's item tooltips get a [i]How to get it[/i] panel under them: the first few ways to get the item, with the skill's icon. With Course installed, what you can do now comes first with about how many an hour it gives, and locked ways are dimmed with what they need. Open Mastery Guild tasks the item counts toward (gain it, or equip it) are listed in gold under them. Chances take the game's rarity colors (pale yellow 2.5% or less, cyan 1% or less, magenta 0.2% or less), here and in the window. Under the item list, pick when it shows: always, only while you hold Shift, or never.
+游戏的物品提示下方会追加一个 [i]获取途径[/i] 面板：列出前几种获取该物品的途径，并带有对应技能的图标。安装了航线时，你现在就能做的途径排在前面，并附上每小时大约的产量；未解锁的途径会变暗并注明所需条件。该物品相关的进行中精通等级任务（获得它或装备它）会以金色列在下方。概率使用游戏自身的稀有度颜色（浅黄色 2.5% 及以下，青色 1% 及以下，品红 0.2% 及以下），这里和窗口中都一样。在物品列表下方可以选择它何时显示：总是、仅按住 Shift 时，或从不。
 
-[b]Recipe rates[/b] (off at first; under the item list): on every recipe card of Smithing, Crafting, Fletching, Runecrafting, Beastcrafting, Cooking, Herblore and Firemaking, its XP, gold or profit per hour in the bottom corner, whichever you pick. The best one you can make now is in gold; a loss is red. Hover the card's XP for the whole hour under the game's tooltip: XP, what it makes (+) and uses (-), what that sells for, the profit over selling the ingredients, how long one takes (and how many succeed, for Cooking), and how long your bank lasts. The numbers come from the game's own stats for the recipe, so your gear, upgrades and mastery count, and they are the same ones Course plans with.
+[b]配方收益[/b]（默认关闭；位于物品列表下方）：在锻造、制造、弓匠、符文锻造、猎物加工、烹饪、草药学和生火的每张配方卡片上，按你的选择显示每小时经验、金币或利润。你现在能做的最优项以金色显示；亏损为红色。把鼠标悬停在卡片的经验上，可在游戏提示下方查看整小时的详情：经验、产出（+）与消耗（-）、产物能卖多少、扣除材料售价后的利润、单次耗时（烹饪还会显示成功率），以及你的仓库材料能用多久。数值来自游戏自身对该配方的统计，因此你的装备、升级和精通都会计入，与航线规划所用的数值一致。
 
-The data comes from Astrolabe Tools when it runs on this PC, otherwise from the wiki, and is kept for offline use.
+数据在星盘工具运行时从它获取，否则从 Wiki 获取，并会保留一份供离线使用。
 """;
 }

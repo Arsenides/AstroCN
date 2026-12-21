@@ -107,12 +107,12 @@ static class Belts
             {
                 if (si.Item is not Item was || !si.Unlocked) continue;
                 owner.ToolbeltEquipping.UnequipSlot(si.Slot);
-                said.Add(owner.Toolbelt.IsItemEquipped(was) ? $"could not take off {was.DisplayName} (bank full?)" : $"took off {was.DisplayName}");
+                said.Add(owner.Toolbelt.IsItemEquipped(was) ? $"无法卸下 {was.DisplayName}（仓库已满？）" : $"已卸下 {was.DisplayName}");
                 continue;
             }
             Item? item = Catalog.FindItem(game, bs.Item);
             if (si == null || item == null) continue;
-            if (!si.Unlocked) { said.Add($"{si.Slot.DisplayName} slot is locked"); continue; }
+            if (!si.Unlocked) { said.Add($"{si.Slot.DisplayName} 栏位已锁定"); continue; }
             long bank = Queue.BankCount(game, item.Id);
             bool consumable = Stacks(item);
             // The refill amount is the total wanted in the slot (EquipItem adds to a stack already there); 0 means all
@@ -127,15 +127,15 @@ static class Belts
                 {
                     int before = si.Quantity;
                     owner.ToolbeltEquipping.EquipItem(item, quantity, si.Slot);
-                    said.Add(si.Quantity > before ? $"topped up {item.DisplayName}" : $"could not top up {item.DisplayName}");
+                    said.Add(si.Quantity > before ? $"已补满 {item.DisplayName}" : $"无法补满 {item.DisplayName}");
                 }
                 continue;
             }
-            if (bank <= 0) { if (bs.Refill == 0) said.Add($"no {item.DisplayName} in the bank"); continue; }
+            if (bank <= 0) { if (bs.Refill == 0) said.Add($"仓库里没有 {item.DisplayName}"); continue; }
             owner.ToolbeltEquipping.EquipItem(item, Math.Max(1, quantity), si.Slot);
-            said.Add(owner.Toolbelt.IsItemEquipped(item) ? $"put on {item.DisplayName}" : $"could not put on {item.DisplayName}");
+            said.Add(owner.Toolbelt.IsItemEquipped(item) ? $"已装上 {item.DisplayName}" : $"无法装上 {item.DisplayName}");
         }
-        return string.Join(", ", said);
+        return string.Join("，", said);
     }
 
     /// <summary>A refill slot whose consumable is used up with none left in the bank: it has to be made or found.</summary>

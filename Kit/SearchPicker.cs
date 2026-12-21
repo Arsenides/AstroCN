@@ -31,7 +31,7 @@ sealed class SearchPicker
     /// <summary>Raised when the player picks an entry.</summary>
     public event Action<PickItem>? Picked;
 
-    public string Placeholder { get; set; } = "Choose...";
+    public string Placeholder { get; set; } = "请选择…";
 
     public SearchPicker(float minWidth = 220)
     {
@@ -48,7 +48,7 @@ sealed class SearchPicker
 
         _popup = new PopupPanel { Theme = Kit.Theme, Size = new Vector2I(380, 380) };
         var box = new VBoxContainer();
-        _search = new LineEdit { PlaceholderText = "Type to search...", ClearButtonEnabled = true };
+        _search = new LineEdit { PlaceholderText = "输入关键词搜索…", ClearButtonEnabled = true };
         _search.TextChanged += _ => Filter();
         _search.TextSubmitted += _ => { if (_shown.Count > 0) Choose(_shown[0]); };
         // Icons are drawn at a fixed small size, so callers can pass the game's full-size textures.
@@ -86,7 +86,7 @@ sealed class SearchPicker
     void Show()
     {
         PickItem? p = Selected;
-        Button.Text = p?.Text ?? (_items.Count == 0 ? "Nothing to choose" : Placeholder);
+        Button.Text = p?.Text ?? (_items.Count == 0 ? "无可选项" : Placeholder);
         Button.Icon = Kit.Icon(p?.Icon, 20);
         Button.TooltipText = p == null ? "" : p.Note.Length > 0 ? $"{p.Text} ({p.Note})" : p.Text;
     }

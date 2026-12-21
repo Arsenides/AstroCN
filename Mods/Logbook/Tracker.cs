@@ -133,6 +133,9 @@ public sealed class Tracker
 
     /// <summary>The game's own rarity tiers for a chance per roll, the ones its drop lists color by.</summary>
     public static string Tier(double p) => p > 0.1 ? "Common" : p > 0.025 ? "Uncommon" : p > 0.01 ? "Rare" : p > 0.002 ? "Very rare" : "Legendary";
+
+    /// <summary>稀有度等级的中文显示名（内部键仍用英文）。</summary>
+    public static string TierZh(string tier) => tier switch { "Common" => "普通", "Uncommon" => "罕见", "Rare" => "稀有", "Very rare" => "非常稀有", "Legendary" => "传说", _ => tier };
     const int MaxDrops = 400;
     const int KeepSessions = 60;
 
@@ -352,7 +355,7 @@ public sealed class Tracker
         if (_opened.TryGetValue(id, out var box) && box.P <= RareOpened)
         {
             tier = Tier(box.P);
-            odds = $"{box.P * 100:0.00}% from {box.Box}";
+            odds = $"来自 {box.Box} 的 {box.P * 100:0.00}%";
             shown = Math.Min(qty, box.Qty);
         }
         else if (_currentWhat != null && _fromAction.Contains(CurrentEntity + "|" + id)
@@ -360,20 +363,20 @@ public sealed class Tracker
         {
             tier = Tier(odd.P);
             if (tier is "Common" or "Uncommon") tier = "Rare";   // a rare table the game rolls often
-            string per = Session.NameOf(CurrentEntity) == "Combat" ? "kills" : "actions";
-            odds = $"about 1 in {Math.Max(1, Math.Round(1 / odd.P)):N0} {per}";
+            string per = Session.NameOf(CurrentEntity) == "Combat" ? "次击杀" : "次动作";
+            odds = $"约 1/{Math.Max(1, Math.Round(1 / odd.P)):N0} {per}";
         }
         bool rare = tier.Length > 0;
         if (!rare && !first) return;
         Session.Drops.Add(new DropEvent
         {
             Time = DateTime.Now, Item = id, Qty = shown, Rare = rare, Tier = tier,
-            Why = rare ? $"{tier.ToLowerInvariant()}: {odds}" : "first this session",
+            Why = rare ? $"{TierZh(tier)}：{odds}" : "本次会话首次获得",
         });
         if (Session.Drops.Count > MaxDrops) Session.Drops.RemoveRange(0, Session.Drops.Count - MaxDrops);
         // Beacon can alert on these; once per item per session so a lucky streak doesn't spam.
         if (rare && s_rareSent.Add(Session.Character + "|" + id))
-            Messages.Publish("logbook.rare", $"{tier} drop: {Session.NameOf(id)} x{shown:N0} ({odds})");
+            Messages.Publish("logbook.rare", $"{TierZh(tier)}掉落：{Session.NameOf(id)} ×{shown:N0}（{odds}）");
     }
 
     static readonly HashSet<string> s_rareSent = new();
@@ -610,7 +613,7 @@ public sealed class Tracker
     public void Restored(string character, DateTime to)
     {
         if (character.Length == 0) return;
-        string why = $"a restore to {to:MMM d HH:mm}";
+        string why = $"恢复到 {Kit.ShortDate(to)}";
         if (character == Session.Character)
         {
             Save();

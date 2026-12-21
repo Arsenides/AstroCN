@@ -58,11 +58,11 @@ static class ShareCode
         var problems = new List<string>();
         code = code.Trim();
         int skip = code.StartsWith(Prefix) ? Prefix.Length : code.StartsWith(OldPrefix) ? OldPrefix.Length : -1;
-        if (skip < 0) { problems.Add("That is not a Course code (they start with CRS1:)."); return (steps, problems); }
+        if (skip < 0) { problems.Add("这不是航线代码（应以 CRS1: 开头）。"); return (steps, problems); }
 
         JsonNode? root;
         try { root = JsonNode.Parse(Encoding.UTF8.GetString(Convert.FromBase64String(code[skip..]))); }
-        catch { problems.Add("The code is damaged or incomplete."); return (steps, problems); }
+        catch { problems.Add("代码已损坏或不完整。"); return (steps, problems); }
 
         var skills = Catalog.Skills(game);
         var items = Catalog.Items(game);
@@ -71,16 +71,16 @@ static class ShareCode
         SkillChoice? Skill(string local) => skills.FirstOrDefault(s => Catalog.Local(s.Id) == local || s.Name == local);
 
         var groups = new Dictionary<string, string>();   // the code's group ids to new ones, so they never clash with yours
-        if ((root as JsonObject)?["steps"] is not JsonArray list) { problems.Add("The code has no steps."); return (steps, problems); }
+        if ((root as JsonObject)?["steps"] is not JsonArray list) { problems.Add("代码中没有步骤。"); return (steps, problems); }
         for (int index = 0; index < list.Count; index++)
         {
             // One step that can't be read (a field of the wrong kind, say) is reported and the rest still load.
             try
             {
                 if (list[index] is JsonObject obj) ReadStep(obj);
-                else problems.Add($"Step {index + 1} could not be read");
+                else problems.Add($"第 {index + 1} 步无法读取");
             }
-            catch (Exception) { problems.Add($"Step {index + 1} could not be read"); }
+            catch (Exception) { problems.Add($"第 {index + 1} 步无法读取"); }
         }
         return (steps, problems);
 
@@ -114,7 +114,7 @@ static class ShareCode
                 var ev = opens == null ? null : Catalog.Groups(game, opens.Ref).SelectMany(grp => grp.Conditions)
                     .OfType<GamesByMalcs.Melvor2.Entities.Astrology.Statistics.AstrologyEventStatisticCondition>()
                     .FirstOrDefault(cond => Catalog.Local(cond.Event.Id) == itemLocal);
-                if (ev == null) { problems.Add($"Unknown observation {itemLocal}"); return; }
+                if (ev == null) { problems.Add($"未知的观测：{itemLocal}"); return; }
                 step.Item = ev.Event.Id;
                 step.ItemName = ev.Event.DisplayName.GetPluralText(1);
                 step.Opens = opens!.Ref;
@@ -122,21 +122,21 @@ static class ShareCode
             else if (itemLocal.Length > 0 && step.Goal is not (Goal.Technique or Goal.Knowledge or Goal.MinorNodes or Goal.MasteryRank))
             {
                 string? id = ItemId(itemLocal);
-                if (id == null) { problems.Add($"Unknown item {itemLocal}"); return; }
+                if (id == null) { problems.Add($"未知物品：{itemLocal}"); return; }
                 step.Item = id;
                 step.ItemName = ItemName(id);
             }
 
             if (a == Starter.OpenEntity)
             {
-                step.Action = new ActionRef { Entity = Starter.OpenEntity, Label = $"Open from bank: {step.ItemName}" };
+                step.Action = new ActionRef { Entity = Starter.OpenEntity, Label = $"从仓库打开：{step.ItemName}" };
                 steps.Add(step);
                 return;
             }
 
             if (a == Starter.SellEntity)
             {
-                step.Action = new ActionRef { Entity = Starter.SellEntity, Label = $"Sell from bank: {step.ItemName}" };
+                step.Action = new ActionRef { Entity = Starter.SellEntity, Label = $"从仓库出售：{step.ItemName}" };
                 steps.Add(step);
                 return;
             }
@@ -144,7 +144,7 @@ static class ShareCode
             if (a.StartsWith(ShopSource.Entity + ":"))
             {
                 var p = ShopSource.ById(game, a[(ShopSource.Entity.Length + 1)..]);
-                if (p == null) { problems.Add($"Unknown shop purchase in {a}"); return; }
+                if (p == null) { problems.Add($"未知的商店购买项：{a}"); return; }
                 step.Action = ShopSource.Ref(p);
                 steps.Add(step);
                 return;
@@ -153,27 +153,27 @@ static class ShareCode
             int colon = a.IndexOf(':');
             if (a == $"{Starter.AnyEntity}:{Starter.GoldTarget}")
             {
-                step.Action = new ActionRef { Entity = Starter.AnyEntity, Target = Starter.GoldTarget, Label = "Most GP: any skill" };
+                step.Action = new ActionRef { Entity = Starter.AnyEntity, Target = Starter.GoldTarget, Label = "最多金币：任意技能" };
                 steps.Add(step);
                 return;
             }
             SkillChoice? skill = colon > 0 ? Skill(a[..colon]) : null;
             string target = colon > 0 ? a[(colon + 1)..] : "";
-            if (skill == null) { problems.Add($"Unknown skill in {a}"); return; }
+            if (skill == null) { problems.Add($"未知技能：{a}"); return; }
 
             if (target == Starter.BestTarget)
-                step.Action = new ActionRef { Entity = skill.Id, Target = Starter.BestTarget, Label = $"Train {skill.Name}" };
+                step.Action = new ActionRef { Entity = skill.Id, Target = Starter.BestTarget, Label = $"训练 {skill.Name}" };
             else if (target == Slayer.Target)
-                step.Action = new ActionRef { Entity = skill.Id, Target = Slayer.Target, Label = "Slayer tasks" };
+                step.Action = new ActionRef { Entity = skill.Id, Target = Slayer.Target, Label = "屠杀者任务" };
             else if (target == Starter.GoldTarget)
-                step.Action = new ActionRef { Entity = skill.Id, Target = Starter.GoldTarget, Label = $"Most GP: {skill.Name}" };
+                step.Action = new ActionRef { Entity = skill.Id, Target = Starter.GoldTarget, Label = $"最多金币：{skill.Name}" };
             else if (target == Mastery.Target)
             {
-                step.Action = new ActionRef { Entity = skill.Id, Target = Mastery.Target, Label = $"{skill.Name}: Mastery Guild tasks" };
+                step.Action = new ActionRef { Entity = skill.Id, Target = Mastery.Target, Label = $"{skill.Name}：精通等级任务" };
                 if (step.Goal == Goal.MasteryRank)
                 {
                     var rank = Mastery.Guild(game, skill.Id) is { } guild ? Mastery.Ranks(guild).FirstOrDefault(r => Catalog.Local(r.Id) == itemLocal) : null;
-                    if (rank == null) { problems.Add($"Unknown Mastery Guild rank {itemLocal} for {a}"); return; }
+                    if (rank == null) { problems.Add($"未知的精通等级 {itemLocal}（{a}）"); return; }
                     step.Item = rank.Id;
                     step.ItemName = rank.DisplayName.ToString();
                 }
@@ -181,7 +181,7 @@ static class ShareCode
             else if (target.StartsWith(Finesse.TechPrefix))
             {
                 var tech = Finesse.Technique(game, target[Finesse.TechPrefix.Length..]);
-                if (tech == null) { problems.Add($"Unknown technique in {a}"); return; }
+                if (tech == null) { problems.Add($"未知技巧：{a}"); return; }
                 step.Action = Finesse.TechRef(skill.Id, tech);
                 if (step.Goal == Goal.Technique) { step.Item = tech.Technique.Id; step.ItemName = tech.Technique.DisplayName.ToString(); }
             }
@@ -189,7 +189,7 @@ static class ShareCode
             {
                 string area = Str(n, "area");
                 ActionChoice? act = skill.Actions.FirstOrDefault(x => Catalog.Local(x.Ref.Target) == target && (area.Length == 0 || Catalog.Local(x.Ref.Area) == area));
-                if (act == null) { problems.Add($"Unknown action {a}"); return; }
+                if (act == null) { problems.Add($"未知动作：{a}"); return; }
                 step.Action = act.Ref;
             }
 
@@ -197,7 +197,7 @@ static class ShareCode
             if (step.Goal == Goal.Technique && step.Item.Length == 0)
             {
                 var tech = Finesse.CourseTechniques(game, step.Action).FirstOrDefault(t => Catalog.Local(t.Technique.Id) == itemLocal);
-                if (tech == null) { problems.Add($"Unknown technique {itemLocal} for {a}"); return; }
+                if (tech == null) { problems.Add($"未知技巧 {itemLocal}（{a}）"); return; }
                 step.Item = tech.Technique.Id;
                 step.ItemName = tech.Technique.DisplayName.ToString();
             }
@@ -205,7 +205,7 @@ static class ShareCode
             if (step.Goal is Goal.Knowledge or Goal.MinorNodes)
             {
                 var con = Queue.Constellation(game, step.Action);
-                if (con == null) { problems.Add($"{a} is not a constellation to study"); return; }
+                if (con == null) { problems.Add($"{a} 不是可研究的星座"); return; }
                 step.Item = step.Action.Target;
                 step.ItemName = con.Constellation.DisplayName.ToString();
             }

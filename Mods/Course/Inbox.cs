@@ -47,16 +47,16 @@ sealed class Inbox
             catch (Exception ex)
             {
                 try { File.Move(taken, file + ".bad", overwrite: true); } catch { }
-                string why = $"Could not read {Path.GetFileName(file)} from the inbox ({ex.Message}); kept as {Path.GetFileName(file)}.bad";
+                string why = $"无法从收件箱读取 {Path.GetFileName(file)}（{ex.Message}）；已保留为 {Path.GetFileName(file)}.bad";
                 _queue.Raise(why);
                 _log(why);
                 continue;
             }
             try { File.Delete(taken); } catch { }
             if (steps.Count > 0) _queue.AddRange(steps);
-            string from = label.Length > 0 ? $"\"{label}\"" : "Astrolabe Tools";
-            string text = steps.Count > 0 ? $"Added {steps.Count} step{(steps.Count == 1 ? "" : "s")} from {from}" : $"Nothing added from {from}";
-            if (problems.Count > 0) text += ": " + string.Join("; ", problems.Take(3));
+            string from = label.Length > 0 ? $"「{label}」" : "星盘工具";
+            string text = steps.Count > 0 ? $"已从 {from} 添加 {steps.Count} 个步骤" : $"未从 {from} 添加任何内容";
+            if (problems.Count > 0) text += "：" + string.Join("；", problems.Take(3));
             _queue.Raise(text);
             _log(text);
         }

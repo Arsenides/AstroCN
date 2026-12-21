@@ -33,20 +33,20 @@ sealed class OfflineTicker : ITickingEntity
             if (typeof(Game).GetProperty("TickingEntities", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public)?.GetValue(game)
                 is not List<ITickingEntity> list)
             {
-                log("The queue can't run while the game is closed: this game version has no tick list to join.");
+                log("游戏关闭时队列无法运行：此游戏版本没有可加入的 tick 列表。");
                 return;
             }
             if (list.Exists(t => t is OfflineTicker)) return;
             list.Add(new OfflineTicker(game, queue, log));
         }
-        catch (Exception e) { log("The queue can't run while the game is closed: " + e.Message); }
+        catch (Exception e) { log("游戏关闭时队列无法运行：" + e.Message); }
     }
 
     public void Tick()
     {
         if (_failed) return;
         try { _queue.GameTick(_game); }
-        catch (Exception e) { _failed = true; _log("Stopped following game ticks: " + e.Message); }
+        catch (Exception e) { _failed = true; _log("已停止跟随游戏 tick：" + e.Message); }
     }
 
     // ITickingEntity asks for a whole entity; nothing reads these for a ticker.

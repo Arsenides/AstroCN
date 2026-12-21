@@ -69,7 +69,7 @@ static class Bulk
     public static string BuryAll(Game game, List<BulkLine> lines)
     {
         BankEntity? bank = Bank(game);
-        if (bank == null || lines.Count == 0) return "Nothing to bury.";
+        if (bank == null || lines.Count == 0) return "没有可埋葬的物品。";
         var gained = new Dictionary<string, long>();
         long items = 0;
         foreach (BulkLine l in lines)
@@ -89,15 +89,15 @@ static class Bulk
             catch { }
             finally { stats?.Destroy(); }
         }
-        return items == 0 ? "Nothing was buried."
-            : $"Buried {items:N0} items for " + string.Join(", ", gained.Select(g => $"{g.Value:N0} {g.Key}")) + ".";
+        return items == 0 ? "没有埋葬任何物品。"
+            : $"已埋葬 {items:N0} 件物品，获得 " + string.Join("、", gained.Select(g => $"{g.Value:N0} {g.Key}")) + "。";
     }
 
     /// <summary>Opens every line. Stops a stack early when the bank has no room for what comes out.</summary>
     public static string OpenAll(Game game, List<BulkLine> lines)
     {
         BankEntity? bank = Bank(game);
-        if (bank == null || lines.Count == 0) return "Nothing to open.";
+        if (bank == null || lines.Count == 0) return "没有可打开的物品。";
         long opened = 0;
         int kinds = 0;
         bool full = false;
@@ -114,9 +114,9 @@ static class Bulk
             }
             catch { }
         }
-        if (opened == 0) return full ? "The bank is full; nothing was opened." : "Nothing was opened.";
-        string top = string.Join(", ", got.OrderByDescending(g => g.Value).Take(6).Select(g => $"{g.Value:N0} {g.Key}"));
-        return $"Opened {opened:N0} from {kinds} stack{(kinds == 1 ? "" : "s")}: {top}{(got.Count > 6 ? ", ..." : "")}."
-            + (full ? " Stopped: the bank is full." : "");
+        if (opened == 0) return full ? "仓库已满，没有打开任何物品。" : "没有打开任何物品。";
+        string top = string.Join("、", got.OrderByDescending(g => g.Value).Take(6).Select(g => $"{g.Value:N0} {g.Key}"));
+        return $"已从 {kinds} 个堆叠中打开 {opened:N0} 个：{top}{(got.Count > 6 ? "，……" : "")}。"
+            + (full ? " 已停止：仓库已满。" : "");
     }
 }

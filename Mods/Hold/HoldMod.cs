@@ -20,7 +20,7 @@ public sealed class HoldMod : IMod
         // What each item is for (for the Cleanup tab); fetched fresh after a game update.
         Cleanup.Load(ctx.Directory, ctx.Log);
         Messages.Subscribe("loader.gameupdated", _ => Cleanup.Refresh(ctx.Directory, ctx.Log));
-        ctx.Log("Ready. F9 opens Hold.");
+        ctx.Log("已就绪。F9 打开货舱。");
     }
 
     void Toggle()

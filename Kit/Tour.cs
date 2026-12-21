@@ -46,7 +46,7 @@ sealed partial class KitWindow
         _tours = tours;
         _tour = tours.Length > 0 ? tours[0].Steps : Array.Empty<TourStep>();
         _tourBtn.Visible = _tour.Length > 0;
-        if (!_offered) _tourBtn.TooltipText = "Short walks through this window, one part at a time: pick one";
+        if (!_offered) _tourBtn.TooltipText = "分段游览本窗口，每次只看一部分：选一个";
     }
 
     /// <summary>The Tour button: the one tour, or a list to pick from when there are several.</summary>
@@ -73,9 +73,9 @@ sealed partial class KitWindow
         if (_tour.Length == 0 || _offered) return;
         if (WindowPrefs.Toured(_key)) return;
         _offered = true;
-        _tourBtn.Text = "Take the tour";
+        _tourBtn.Text = "开始导览";
         _tourBtn.ThemeTypeVariation = "ActionButton";
-        _tourBtn.TooltipText = $"New to {Title}? A short walk through this window, pointing at each part. After this the button just says Tour.";
+        _tourBtn.TooltipText = $"第一次用{Title}？用简短步骤走一遍本窗口，逐项指出各部分。之后按钮会一直显示「导览」。";
     }
 
     // Offered once: the first close (or starting the tour) puts the button back to plain "Tour".
@@ -84,9 +84,9 @@ sealed partial class KitWindow
         if (!_offered) return;
         _offered = false;
         WindowPrefs.MarkToured(_key);
-        _tourBtn.Text = "Tour";
+        _tourBtn.Text = "导览";
         _tourBtn.ThemeTypeVariation = "";
-        _tourBtn.TooltipText = _tours.Length > 1 ? "Short walks through this window, one part at a time: pick one" : "A short walk through this window, pointing at each part";
+        _tourBtn.TooltipText = _tours.Length > 1 ? "分段游览本窗口，每次只看一部分：选一个" : "用简短步骤走一遍本窗口，逐项指出各部分";
     }
 
     /// <summary>Starts the tour from the first step (opens the window if it is closed).</summary>
@@ -143,9 +143,9 @@ sealed partial class KitWindow
         _cardText.AddThemeFontSizeOverride("normal_font_size", 14);
         _cardText.AddThemeFontSizeOverride("bold_font_size", 14);
         col.AddChild(_cardText);
-        _back = Kit.Btn("Back", () => Go(_step - 1));
-        _next = Kit.Btn("Next", () => { if (_step + 1 >= _run.Length) EndTour(); else Go(_step + 1); }, action: true);
-        col.AddChild(Kit.Row(Kit.Btn("End tour", EndTour), Kit.Spacer(), _back, _next));
+        _back = Kit.Btn("上一步", () => Go(_step - 1));
+        _next = Kit.Btn("下一步", () => { if (_step + 1 >= _run.Length) EndTour(); else Go(_step + 1); }, action: true);
+        col.AddChild(Kit.Row(Kit.Btn("结束导览", EndTour), Kit.Spacer(), _back, _next));
         _card.AddChild(col);
         _overlay.AddChild(_card);
 
@@ -160,10 +160,10 @@ sealed partial class KitWindow
         TourStep s = _run[i];
         try { s.Before?.Invoke(); } catch (Exception e) { KitLog.Write($"Tour step '{s.Title}': {e.Message}"); }
         _cardTitle!.Text = s.Title;
-        _cardCount!.Text = $"{i + 1} of {_run.Length}";
+        _cardCount!.Text = $"第 {i + 1} / {_run.Length} 步";
         _cardText!.Text = s.Text;
         _back!.Disabled = i == 0;
-        _next!.Text = i + 1 >= _run.Length ? "Done" : "Next";
+        _next!.Text = i + 1 >= _run.Length ? "完成" : "下一步";
         _target = null;
         // Look the target up after Before's changes have settled.
         Callable.From(() =>

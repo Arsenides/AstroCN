@@ -63,11 +63,11 @@ sealed class ChartService
 
     public static readonly Accuracy[] Accuracies =
     {
-        new("Quick (1 hour)", 1, 0, "Each fight simulated for an hour of game time. Fast; gold from drops is rough."),
-        new("Good (4 hours)", 4, 0, "Four hours of game time each: drops average out better."),
-        new("Within ±5%", 1, 0.05, "Keeps fighting (up to 12 hours) until XP, kills and gold are known within 5%, 95 times in 100."),
-        new("Within ±2%", 2, 0.02, "Keeps fighting (up to 12 hours) until XP, kills and gold are known within 2%."),
-        new("Long (12 hours)", 12, 0, "Twelve hours each, for rare drops."),
+        new("快速（1 小时）", 1, 0, "每场战斗模拟 1 小时游戏时间。速度快；掉落金币只是粗略估计。"),
+        new("良好（4 小时）", 4, 0, "每场模拟 4 小时游戏时间：掉落平均下来更准确。"),
+        new("误差 ±5% 以内", 1, 0.05, "持续战斗（最多 12 小时），直到经验、击杀和金币的误差在 5% 以内（100 次中有 95 次）。"),
+        new("误差 ±2% 以内", 2, 0.02, "持续战斗（最多 12 小时），直到经验、击杀和金币的误差在 2% 以内。"),
+        new("长时（12 小时）", 12, 0, "每场模拟 12 小时，适合稀有掉落。"),
     };
 
     public List<Target> Targets { get; private set; } = new();
@@ -120,7 +120,7 @@ sealed class ChartService
     void Load()
     {
         try { if (File.Exists(SettingsFile)) Settings = JsonSerializer.Deserialize<ChartSettings>(File.ReadAllText(SettingsFile)) ?? new(); }
-        catch (Exception e) { _log("Settings could not be read, starting fresh: " + e.Message); Settings = new(); }
+        catch (Exception e) { _log("无法读取设置，已重新开始：" + e.Message); Settings = new(); }
         Settings.Accuracy = Math.Clamp(Settings.Accuracy, 0, Accuracies.Length - 1);
         Settings.B.Prayers ??= new();
         Settings.B.Belt ??= new();
@@ -129,7 +129,7 @@ sealed class ChartService
     public void Save()
     {
         try { Directory.CreateDirectory(_folder); File.WriteAllText(SettingsFile, JsonSerializer.Serialize(Settings, s_json)); }
-        catch (Exception e) { _log("Settings could not be saved: " + e.Message); }
+        catch (Exception e) { _log("无法保存设置：" + e.Message); }
     }
 
     public bool Busy => _mode != Mode.Idle || Pool.Running;
@@ -150,12 +150,12 @@ sealed class ChartService
 
     public bool Scan(Game game, IReadOnlyList<Target> which, bool compare)
     {
-        if (Busy) { Status = "Chart is busy; cancel first."; return false; }
-        if (GameAccess.IsComputingOffline) { Status = "Wait until the game has caught up on time away."; return false; }
-        if (which.Count == 0) { Status = "Tick at least one fight on the left."; return false; }
+        if (Busy) { Status = "海图正忙，请先取消。"; return false; }
+        if (GameAccess.IsComputingOffline) { Status = "请等待游戏结算完离线时间。"; return false; }
+        if (which.Count == 0) { Status = "请在左侧至少勾选一场战斗。"; return false; }
         Snapshot snap;
         try { snap = Snapshot.Take(game); }
-        catch (Exception e) { Status = "Could not take a snapshot of the character: " + e.Message; _log(e.ToString()); return false; }
+        catch (Exception e) { Status = "无法获取角色快照：" + e.Message; _log(e.ToString()); return false; }
         Results.Clear();
         Sides.Clear();
         Sides.Add(new Setup { Name = "A", Unlimited = Settings.B.Unlimited });
@@ -171,11 +171,11 @@ sealed class ChartService
             foreach (Setup side in Sides)
                 jobs.Add(new Job { Setup = side, Target = t, Options = o, Seed = seed, Tag = side.Name });
         }
-        if (!Pool.Begin(snap, Settings.Workers)) { Status = "Chart is busy."; return false; }
+        if (!Pool.Begin(snap, Settings.Workers)) { Status = "海图正忙。"; return false; }
         _mode = Mode.Scan;
         Pool.Submit(jobs);
         Pool.End();
-        Status = $"Simulating {which.Count} fight{(which.Count == 1 ? "" : "s")}{(Sides.Count > 1 ? $", {Sides.Count} setups each" : "")}...";
+        Status = $"正在模拟 {which.Count} 场战斗{(Sides.Count > 1 ? $"，每场 {Sides.Count} 个配装" : "")}…";
         Changed?.Invoke();
         return true;
     }
@@ -184,7 +184,7 @@ sealed class ChartService
     {
         Pool.Cancel();
         Status = "Cancelling...";
-        SearchStatus = "Cancelling...";
+        SearchStatus = "正在取消…";
     }
 
     /// <summary>Once a frame: collects results and moves runs along.</summary>
@@ -209,7 +209,7 @@ sealed class ChartService
             else
             {
                 _mode = Mode.Idle;
-                Status = Pool.Cancelled ? $"Stopped: {Pool.Done} of {Pool.Total} fights done." : $"Done: {Pool.Done} fights in {(DateTime.UtcNow - Pool.Started).TotalSeconds:0.0} s.";
+                Status = Pool.Cancelled ? $"已停止：完成 {Pool.Done}/{Pool.Total} 场战斗。" : $"完成：{Pool.Done} 场战斗，用时 {(DateTime.UtcNow - Pool.Started).TotalSeconds:0.0} 秒。";
                 if (Pool.Problem.Length > 0) Status += " Problem: " + Pool.Problem;
                 changed = true;
             }
@@ -226,7 +226,7 @@ sealed class ChartService
                 Pool.End();
                 Progress = null;
                 SearchStatus = done.Problem.Length > 0 ? done.Problem
-                    : $"Done in {done.Seconds:0} s: {done.Fights} fights, {done.Screened} choices measured first.";
+                    : $"完成，用时 {done.Seconds:0} 秒：{done.Fights} 场战斗，先测量了 {done.Screened} 个选项。";
                 changed = true;
             }
         }
@@ -236,7 +236,7 @@ sealed class ChartService
             _mode = Mode.Idle;
             _asking = null;
             try { ask.Reply(ask.Got.Count == ask.Expected ? ask.Got.OrderBy(x => x.Key).Select(x => x.Value).ToList() : null, Pool.Cancelled ? "cancelled" : ""); }
-            catch (Exception e) { _log($"Answering \"{ask.What}\" failed: {e.Message}"); }
+            catch (Exception e) { _log($"回答「{ask.What}」失败：{e.Message}"); }
         }
         if (_mode == Mode.Idle && !Pool.Running && _asks.Count > 0 && game != null && !GameAccess.IsComputingOffline) StartAsk(game, _asks.Dequeue());
         // Workers stop a moment after a run ends or is cancelled; the buttons come back then. While busy, the bar's
@@ -254,11 +254,11 @@ sealed class ChartService
     {
         string reuse = Pool.ReuseWorks switch
         {
-            true => "Fast mode: copies reused.",
-            false => "Slow mode: a fresh copy per fight" + (Pool.ReuseNote.Length > 0 ? $" ({Pool.ReuseNote})." : "."),
+            true => "快速模式：复用副本。",
+            false => "慢速模式：每场战斗使用全新副本" + (Pool.ReuseNote.Length > 0 ? $"（{Pool.ReuseNote}）。" : "。"),
             _ => "",
         };
-        string speed = Pool.SecondsPerGameHour > 0 ? $" An hour of fighting takes {Pool.SecondsPerGameHour:0.00} s." : "";
+        string speed = Pool.SecondsPerGameHour > 0 ? $" 模拟 1 小时战斗耗时 {Pool.SecondsPerGameHour:0.00} 秒。" : "";
         return (reuse + speed).Trim();
     }
 
@@ -270,7 +270,7 @@ sealed class ChartService
     /// </summary>
     public static Setup Explicit(Game game, Setup? over = null)
     {
-        var s = new Setup { Name = "As you are" };
+        var s = new Setup { Name = "保持现状" };
         if (Chart.Targets.Combat(game) is not { } c) return s;
         EquipmentComponent eq = c.Equipment;
         foreach (EquipmentSlot slot in eq.Config.EquipmentSlots)
@@ -334,7 +334,7 @@ sealed class ChartService
             {
                 bool afford;
                 try { afford = bank.ItemUpgrading.CanAfford(up.Up, 1); } catch { afford = false; }
-                return new SlotOption(it.Id, name + " (upgrade)", stance, false) { UpgradeId = up.Up.Id, UpgradeFrom = up.From.DisplayName.ToString(), Cost = CostText(up.Up), CanAfford = afford };
+                return new SlotOption(it.Id, name + "（升级）", stance, false) { UpgradeId = up.Up.Id, UpgradeFrom = up.From.DisplayName.ToString(), Cost = CostText(up.Up), CanAfford = afford };
             }
             return new SlotOption(it.Id, name, stance, own);
         }
@@ -372,7 +372,7 @@ sealed class ChartService
             foreach (var (slot, active) in combat.Prayer.ActiveSlots)
             {
                 if (!Met(active.UnlockRequirements)) continue;
-                var options = new List<SlotOption> { new("", "No prayer", "", true) };
+                var options = new List<SlotOption> { new("", "无祝祭", "", true) };
                 foreach (Prayer p in prayers.Where(q => q.FitsInSlot == active.FitsType))
                     options.Add(new SlotOption(p.Id, p.DisplayName.ToString(), "", true));
                 if (options.Count > 1) list.Add(new SlotChoices { SlotId = slot.Id, SlotName = "Prayer " + (list.Count(x => x.Kind == SlotKind.Prayer) + 1), Kind = SlotKind.Prayer, Options = options });
@@ -423,28 +423,28 @@ sealed class ChartService
 
     public bool StartSearch(Game game, Target target, Setup start)
     {
-        if (Busy) { SearchStatus = "Chart is busy; cancel first."; return false; }
-        if (GameAccess.IsComputingOffline) { SearchStatus = "Wait until the game has caught up on time away."; return false; }
+        if (Busy) { SearchStatus = "海图正忙，请先取消。"; return false; }
+        if (GameAccess.IsComputingOffline) { SearchStatus = "请等待游戏结算完离线时间。"; return false; }
         var slots = Choices(game, Settings.Items);
-        if (slots.Count == 0) { SearchStatus = "No gear to try."; return false; }
+        if (slots.Count == 0) { SearchStatus = "没有可尝试的装备。"; return false; }
         Snapshot snap;
         try { snap = Snapshot.Take(game); }
-        catch (Exception e) { SearchStatus = "Could not take a snapshot of the character: " + e.Message; return false; }
+        catch (Exception e) { SearchStatus = "无法获取角色快照：" + e.Message; return false; }
         Metric goal = Settings.Goal;
         string goalName = MetricName(goal);
         if (Settings.DropItem.Length > 0)
         {
             // A drop comes with each kill (or each run of a dungeon) at the same odds whatever you wear: most kills wins.
             goal = target.Kind == TargetKind.Dungeon ? Metric.Runs : Metric.Kills;
-            goalName = $"{goalName} (for {ItemName(game, Settings.DropItem)})";
+            goalName = $"{goalName}（针对 {ItemName(game, Settings.DropItem)}）";
         }
         var q = new SearchRequest
         {
             Target = target, Base = Explicit(game, start), Goal = goal, MaxDeaths = Settings.SafeOnly ? 0 : 1e9,
             Slots = slots, GoalName = goalName,
         };
-        q.Base.Name = start.IsBlank ? "As you are" : start.Name;
-        if (!Pool.Begin(snap, Settings.Workers)) { SearchStatus = "Chart is busy."; return false; }
+        q.Base.Name = start.IsBlank ? "保持现状" : start.Name;
+        if (!Pool.Begin(snap, Settings.Workers)) { SearchStatus = "海图正忙。"; return false; }
         Asked = q;
         Answer = null;
         LiveBest = null;
@@ -452,12 +452,12 @@ sealed class ChartService
         Progress = null;
         _progress = null;
         _mode = Mode.Search;
-        SearchStatus = $"Searching {slots.Sum(s => s.Options.Count)} choices over {slots.Count} slots...";
+        SearchStatus = $"正在 {slots.Count} 个栏位的 {slots.Sum(s => s.Options.Count)} 个选项中搜索…";
         var thread = new Thread(() =>
         {
             SearchAnswer a;
             try { a = new Search(Pool, q, p => _progress = p, b => _liveBest = b, _log).Run(); }
-            catch (Exception e) { a = new SearchAnswer { Problem = e.Message }; _log("Search failed: " + e); }
+            catch (Exception e) { a = new SearchAnswer { Problem = e.Message }; _log("搜索失败：" + e); }
             _searchDone = a;
         })
         { IsBackground = true, Name = "Chart search" };
@@ -491,8 +491,8 @@ sealed class ChartService
     /// </summary>
     public static string Equip(Game game, Setup s)
     {
-        if (GameAccess.IsComputingOffline) return "Wait until the game has caught up on time away.";
-        if (Chart.Targets.Combat(game) is not { } c) return "No combat.";
+        if (GameAccess.IsComputingOffline) return "请等待游戏结算完离线时间。";
+        if (Chart.Targets.Combat(game) is not { } c) return "无法战斗。";
         var done = new List<string>();
         var skipped = new List<string>();
         EquipmentComponent eq = c.Equipment;
@@ -533,20 +533,20 @@ sealed class ChartService
         }
         if (s.Spell.Length > 0 && game.Data.TryGetObject<MagicSpell>(s.Spell, out MagicSpell? spell) && c.MagicSpells.SelectedSpell?.Data != spell)
             try { c.MagicSpells.SelectSpell(spell); done.Add(spell.DisplayName.ToString()); } catch { }
-        string text = done.Count > 0 ? "Put on: " + string.Join(", ", done) + "." : "Nothing to change.";
-        if (skipped.Count > 0) text += " Not in your bank: " + string.Join(", ", skipped) + ".";
+        string text = done.Count > 0 ? "已穿上：" + string.Join("、", done) + "。" : "无需更换。";
+        if (skipped.Count > 0) text += " 不在仓库中：" + string.Join("、", skipped) + "。";
         return text;
     }
 
     /// <summary>Upgrades one item, as the bank's Upgrade Item button does. Returns what happened.</summary>
     public static string UpgradeNow(Game game, string upgradeId)
     {
-        if (GameAccess.IsComputingOffline) return "Wait until the game has caught up on time away.";
+        if (GameAccess.IsComputingOffline) return "请等待游戏结算完离线时间。";
         BankEntity? bank = game.Entities.GetAllObjects().OfType<BankEntity>().FirstOrDefault();
-        if (bank == null || !game.Data.TryGetObject<ItemUpgrade>(upgradeId, out ItemUpgrade? up)) return "Upgrade not found.";
-        if (!Met(up.Requirements)) return "You can't do this upgrade yet.";
-        if (!bank.ItemUpgrading.CanAfford(up, 1)) return $"Not enough for {up.UpgradedItem.DisplayName}: {CostText(up)}.";
-        return bank.ItemUpgrading.ExecuteUpgrade(up, 1) ? $"Made {up.UpgradedItem.DisplayName}." : "The game would not do the upgrade.";
+        if (bank == null || !game.Data.TryGetObject<ItemUpgrade>(upgradeId, out ItemUpgrade? up)) return "找不到该升级。";
+        if (!Met(up.Requirements)) return "你还不能进行此升级。";
+        if (!bank.ItemUpgrading.CanAfford(up, 1)) return $"材料不足，无法制作{up.UpgradedItem.DisplayName}：{CostText(up)}。";
+        return bank.ItemUpgrading.ExecuteUpgrade(up, 1) ? $"已制作 {up.UpgradedItem.DisplayName}。" : "游戏拒绝了此次升级。";
     }
 
     // ---- drops ----
@@ -566,7 +566,7 @@ sealed class ChartService
     /// <summary>Queues a question from another mod; it runs when Chart is free, and replies on the main thread.</summary>
     void Enqueue(Ask a)
     {
-        if (_asks.Count > 20) { a.Reply(null, "too many questions waiting"); return; }
+        if (_asks.Count > 20) { a.Reply(null, "等待中的问题过多"); return; }
         _asks.Enqueue(a);
     }
 
@@ -575,7 +575,7 @@ sealed class ChartService
         (Target? Target, List<Setup> Setups, string Why) plan;
         try { plan = a.Plan(game); }
         catch (Exception e) { a.Reply(null, e.Message); return; }
-        if (plan.Target == null || plan.Setups.Count == 0) { a.Reply(null, plan.Why.Length > 0 ? plan.Why : "nothing to simulate"); return; }
+        if (plan.Target == null || plan.Setups.Count == 0) { a.Reply(null, plan.Why.Length > 0 ? plan.Why : "没有可模拟的内容"); return; }
         Snapshot snap;
         try { snap = Snapshot.Take(game); }
         catch (Exception e) { a.Reply(null, e.Message); return; }
@@ -604,11 +604,11 @@ sealed class ChartService
             {
                 Refresh(game);
                 Target? t = targetKey.Length > 0 ? Targets.FirstOrDefault(x => x.Key == targetKey) : CurrentTarget;
-                if (t == null) return (null, new List<Setup>(), "not fighting anything to compare on");
+                if (t == null) return (null, new List<Setup>(), "当前没有战斗可供对比");
                 var setups = new List<Setup> { new() { Name = "now" } };
                 CombatEntity? combat = Chart.Targets.Combat(game);
                 if (combat == null || !game.Data.TryGetObject<Item>(itemId, out Item? item) || !item.Capabilities.TryGet<EquipmentCapability>(out EquipmentCapability cap))
-                    return (null, setups, "not an item that can be worn");
+                    return (null, setups, "不是可穿戴的物品");
                 foreach (EquipmentSlot slot in combat.Equipment.Config.EquipmentSlots)
                     if (slot.FitsType == cap.Type && combat.Equipment.TryGetActiveSlot(slot, out _))
                     {
@@ -616,11 +616,11 @@ sealed class ChartService
                         s.Gear[slot.Id] = itemId;
                         setups.Add(s);
                     }
-                return (t, setups, setups.Count > 1 ? "" : "no slot for it");
+                return (t, setups, setups.Count > 1 ? "" : "没有对应的栏位");
             },
             Reply = (results, why) =>
             {
-                if (results == null || results.Count < 2) { reply(false, "", why.Length > 0 ? why : "could not simulate"); return; }
+                if (results == null || results.Count < 2) { reply(false, "", why.Length > 0 ? why : "无法模拟"); return; }
                 FightResult now = results[0];
                 Metric goal = Settings.Goal;
                 FightResult? best = null;
@@ -631,8 +631,8 @@ sealed class ChartService
                     Difference d = Difference.Of(now, r, goal);
                     if (d.Clear && d.Value > 0 && (best == null || r.RateOf(goal).Value > best.RateOf(goal).Value)) best = r;
                 }
-                if (best == null) reply(false, "", $"not an upgrade on {now.Target.Name} ({MetricName(goal)} {Num(now.RateOf(goal).Value)}/h)");
-                else reply(true, best.SetupName, $"an upgrade on {now.Target.Name}: {MetricName(goal)} {Num(now.RateOf(goal).Value)} to {Num(best.RateOf(goal).Value)} an hour");
+                if (best == null) reply(false, "", $"不是 {now.Target.Name} 的升级（{MetricName(goal)} {Num(now.RateOf(goal).Value)}/时）");
+                else reply(true, best.SetupName, $"{now.Target.Name} 的升级：{MetricName(goal)} 每小时 {Num(now.RateOf(goal).Value)} 提升至 {Num(best.RateOf(goal).Value)}");
             },
         });
     }
@@ -650,11 +650,11 @@ sealed class ChartService
             {
                 Refresh(game);
                 Target? t = targetKey.Length > 0 ? Targets.FirstOrDefault(x => x.Key == targetKey) : CurrentTarget;
-                return t == null ? (null, new List<Setup>(), "no such fight") : (t, new List<Setup> { new() }, "");
+                return t == null ? (null, new List<Setup>(), "没有这场战斗") : (t, new List<Setup> { new() }, "");
             },
             Reply = (results, why) =>
             {
-                if (results is not { Count: 1 } || results[0].Failed) { reply(double.NaN, double.NaN, double.NaN, why.Length > 0 ? why : results?.FirstOrDefault()?.Note ?? "could not simulate"); return; }
+                if (results is not { Count: 1 } || results[0].Failed) { reply(double.NaN, double.NaN, double.NaN, why.Length > 0 ? why : results?.FirstOrDefault()?.Note ?? "无法模拟"); return; }
                 FightResult r = results[0];
                 reply(r.RateOf(Metric.Kills).Value, r.RateOf(Metric.StyleXp).Value, r.RateOf(Metric.Deaths).Value, r.Safe ? "safe" : "risky");
             },
@@ -668,43 +668,42 @@ sealed class ChartService
 
     public static string MetricName(Metric m) => m switch
     {
-        Metric.StyleXp => "Style XP",
-        Metric.CombatXp => "Combat XP",
-        Metric.Xp => "All XP",
-        Metric.Kills => "Kills",
-        Metric.Gold => "Gold",
-        Metric.Profit => "Profit",
-        Metric.SlayerCoins => "Slayer coins",
-        Metric.Deaths => "Deaths",
-        Metric.Runs => "Runs",
-        Metric.Eaten => "Food eaten",
-        Metric.DamageTaken => "Damage taken",
+        Metric.StyleXp => "风格经验",
+        Metric.CombatXp => "战斗经验",
+        Metric.Xp => "全部经验",
+        Metric.Kills => "击杀",
+        Metric.Gold => "金币",
+        Metric.Profit => "利润",
+        Metric.SlayerCoins => "屠杀者硬币",
+        Metric.Deaths => "死亡",
+        Metric.Runs => "通关",
+        Metric.Eaten => "食物消耗",
+        Metric.DamageTaken => "承受伤害",
         _ => m.ToString(),
     };
 
     /// <summary>Short column titles.</summary>
     public static string MetricShort(Metric m) => m switch
     {
-        Metric.StyleXp => "XP/h",
-        Metric.CombatXp => "Combat XP/h",
-        Metric.Xp => "All XP/h",
-        Metric.Kills => "Kills/h",
-        Metric.Gold => "GP/h",
-        Metric.Profit => "Profit/h",
-        Metric.SlayerCoins => "Slayer/h",
-        Metric.Deaths => "Deaths/h",
-        Metric.Runs => "Runs/h",
-        Metric.Eaten => "Food/h",
-        Metric.DamageTaken => "Damage/h",
+        Metric.StyleXp => "风格经验/时",
+        Metric.CombatXp => "战斗经验/时",
+        Metric.Xp => "全部经验/时",
+        Metric.Kills => "击杀/时",
+        Metric.Gold => "金币/时",
+        Metric.Profit => "利润/时",
+        Metric.SlayerCoins => "屠杀者/时",
+        Metric.Deaths => "死亡/时",
+        Metric.Runs => "通关/时",
+        Metric.Eaten => "食物/时",
+        Metric.DamageTaken => "承伤/时",
         _ => m.ToString(),
     };
 
     public static string Num(double v)
     {
         double a = Math.Abs(v);
-        if (a >= 1e9) return (v / 1e9).ToString("0.##") + "B";
-        if (a >= 1e6) return (v / 1e6).ToString("0.##") + "M";
-        if (a >= 1e4) return (v / 1e3).ToString("0.#") + "k";
+        if (a >= 1e8) return (v / 1e8).ToString("0.##") + "亿";
+        if (a >= 1e4) return (v / 1e4).ToString("0.##") + "万";
         if (a >= 100) return v.ToString("N0");
         if (a >= 10) return v.ToString("0.#");
         return v.ToString("0.##");
@@ -713,9 +712,9 @@ sealed class ChartService
     public static string Duration(double seconds)
     {
         if (double.IsNaN(seconds) || double.IsInfinity(seconds)) return "?";
-        if (seconds < 60) return $"{seconds:0} s";
-        if (seconds < 3600) return $"{seconds / 60:0} min";
-        if (seconds < 86400 * 2) return $"{seconds / 3600:0.#} h";
-        return $"{seconds / 86400:0.#} days";
+        if (seconds < 60) return $"{seconds:0} 秒";
+        if (seconds < 3600) return $"{seconds / 60:0} 分钟";
+        if (seconds < 86400 * 2) return $"{seconds / 3600:0.#} 小时";
+        return $"{seconds / 86400:0.#} 天";
     }
 }

@@ -1,6 +1,13 @@
-Extract the zips into the Melvor Idle 2 game folder (next to the game's program): the loader first, then any mods. `AstrolabeAll` has everything. Linux and Steam Deck: the `-Linux-` zips for the native game, the Windows zips under Proton; mod zips are the same on both. Mac with Apple Silicon: don't extract the zips; close the game and paste `curl -fsSL https://raw.githubusercontent.com/Astrolabe-Melvor/loader/main/Install-Release.sh | bash` into Terminal, which installs the `-Mac-` zips. Close the game first when updating; your settings are kept.
+Extract the zips into the Melvor Idle 2 game folder (next to the game's program): the loader first, then any mods. `AstrolabeAll` has everything. Linux and Steam Deck: the `-Linux-` zips for the native game, the Windows zips under Proton; mod zips are the same on both. Mac with Apple Silicon: don't extract the zips; close the game and paste `curl -fsSL https://raw.githubusercontent.com/Arsenides/AstroCN/main/Install-Release.sh | bash` into Terminal, which installs the `-Mac-` zips. Close the game first when updating; your settings are kept.
 
 Already using Melvor Mod Loader? Keep it and extract only the mod zips you want. Astrolabe mods now run on either loader. Update all Astrolabe mods together with this release.
+
+## 0.5.13.1
+第一版完整简体中文汉化版（基于上游 0.5.13）。把 zip 解压到 Melvor Idle 2 游戏目录即可，安装方式与上游相同；先关游戏。
+
+- 完整汉化：加载器（模组菜单、更新检查、问题报告、主题预览）、通用界面组件，以及锚点、信标、海图、航线、水手、货舱、航海日志、望远镜八个模组的界面文本、帮助与导览。术语遵循游戏官方简体中文翻译。
+- 更新检查改为查询本仓库（Arsenides/AstroCN）的发布；「获取更新」打开本仓库的发布页。
+- 版本号采用「上游版本.汉化修订」：本次为 0.5.13.1；之后仅汉化修订时第 4 段递增（0.5.13.2…），跟进上游新版本时重置为 0.5.14.1 之类。
 
 ## 0.5.13
 - Spyglass 0.5.5: recipe rates (turn on under Spyglass's item list). Every recipe card of Smithing, Crafting, Fletching, Runecrafting, Beastcrafting, Cooking, Herblore and Firemaking shows its XP, gold or profit per hour, whichever you pick; the best one you can make is in gold. Hover the card's XP for the whole hour: XP, what it makes and uses, what that sells for, the profit over selling the ingredients, how long one takes, and how long your bank lasts. Your gear, upgrades and mastery count.

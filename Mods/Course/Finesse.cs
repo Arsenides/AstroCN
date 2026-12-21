@@ -106,7 +106,7 @@ static class Finesse
             ActionRef WithPath(ActionRef r)
             {
                 var c = ag.Courses.FirstOrDefault(kv => kv.Key.Id == r.Target).Value;
-                return c != null && BestPath(c) is { } p ? new ActionRef { Entity = r.Entity, Target = r.Target, Area = p.Path.Id, Label = $"{r.Label} ({p.Path.DisplayName})" } : r;
+                return c != null && BestPath(c) is { } p ? new ActionRef { Entity = r.Entity, Target = r.Target, Area = p.Path.Id, Label = $"{r.Label}（{p.Path.DisplayName}）" } : r;
             }
             return open.Select(a => (a, x: Rate(a))).Where(t => t.x > 0).OrderByDescending(t => t.x).Select(t => WithPath(t.a.Ref)).ToList();
         }
@@ -129,7 +129,7 @@ static class Finesse
     public const string TechPrefix = "*tech:";
 
     public static ActionRef TechRef(string skillId, ActiveAgilityTechnique t) =>
-        new() { Entity = skillId, Target = TechPrefix + t.Technique.Id, Label = $"Train {t.Technique.DisplayName} technique" };
+        new() { Entity = skillId, Target = TechPrefix + t.Technique.Id, Label = $"训练{t.Technique.DisplayName}技巧" };
 
     public static List<ActiveAgilityTechnique> Techniques(Game game) =>
         Agility(game)?.TechniquesComponent.ActiveTechniques.Values.Where(t => t.Technique.UnlockRequirements?.AreMet ?? true).ToList() ?? new();
@@ -194,7 +194,7 @@ static class Finesse
             if (c.Course.EntryCost != null && ag.GetRecipeIngrendientsTransaction(c.Course.EntryCost).Validate() != GamesByMalcs.Melvor2.Core.InventoryWalletTransactions.InventoryWalletTransactionResult.Success) continue;
             var best = c.ActivePaths.Values.Select(p => (p, x: TechXpHour(p, tech))).OrderByDescending(t => t.x).FirstOrDefault();
             if (best.p == null || best.x <= 0) continue;
-            list.Add((new ActionRef { Entity = a.Ref.Entity, Target = a.Ref.Target, Area = best.p.Path.Id, Label = $"{a.Ref.Label} ({best.p.Path.DisplayName})" }, best.x));
+            list.Add((new ActionRef { Entity = a.Ref.Entity, Target = a.Ref.Target, Area = best.p.Path.Id, Label = $"{a.Ref.Label}（{best.p.Path.DisplayName}）" }, best.x));
         }
         return list.OrderByDescending(t => t.Item2).Select(t => t.Item1).ToList();
     }
@@ -203,18 +203,18 @@ static class Finesse
     public static string RateNote(Game game, ActionRef r)
     {
         if (Thieving(game) is { } th && th.ActiveRecipes.FirstOrDefault(kv => kv.Key.Id == r.Target).Value is { } t)
-            return $"about {Num(ThieveXpHour(t))} XP/h at {t.Stats.SuccessChance.Value:P0} success";
+            return $"约 {Num(ThieveXpHour(t))} 经验/时，成功率 {t.Stats.SuccessChance.Value:P0}";
         if (Agility(game) is { } ag && ag.Courses.FirstOrDefault(kv => kv.Key.Id == r.Target).Value is { } c
             && (c.ActivePaths.Values.FirstOrDefault(x => x.Path.Id == r.Area) ?? BestPath(c)) is { } p)
         {
             var techs = Techniques(game).Select(t => (t, x: TechXpHour(p, t))).Where(t => t.x > 0).Select(t => $"{t.t.Technique.DisplayName} {Num(t.x)}").ToList();
-            return $"{p.Path.DisplayName}: about {Num(PathXpHour(p))} XP/h at {p.GetTotalSuccessChance():P0} per run"
-                + (techs.Count > 0 ? $"; technique XP/h: {string.Join(", ", techs)}" : "");
+            return $"{p.Path.DisplayName}：约 {Num(PathXpHour(p))} 经验/时，每次完成概率 {p.GetTotalSuccessChance():P0}"
+                + (techs.Count > 0 ? $"；技巧经验/时：{string.Join("，", techs)}" : "");
         }
         return "";
     }
 
-    static string Num(double v) => v >= 1e6 ? $"{v / 1e6:0.##}M" : v >= 1e4 ? $"{v / 1e3:0.#}k" : $"{v:N0}";
+    static string Num(double v) => v >= 1e8 ? $"{v / 1e8:0.##}亿" : v >= 1e4 ? $"{v / 1e4:0.##}万" : $"{v:N0}";
 
     // ---- scoring what you wear and eat ----
 
@@ -265,7 +265,7 @@ static class Finesse
             else if (best == null && now?.Item != null) owner.ToolbeltEquipping.UnequipSlot(slot);
             if (best != start && best != null) changed.Add($"{best.DisplayName}");
         }
-        return changed.Count == 0 ? "" : "put on " + string.Join(", ", changed);
+        return changed.Count == 0 ? "" : "已穿上 " + string.Join("、", changed);
     }
 
     // ---- food ----
@@ -292,9 +292,9 @@ static class Finesse
                 var parts = f.Bonuses.Modifiers.Component.Select(m => m.GetDescription(1.0))
                     .Concat(f.Bonuses.Modifiers.Global.Select(m => m.GetDescription(1.0)))
                     .Select(t => System.Text.RegularExpressions.Regex.Replace(t, @"\[[^\]]*\]", "").Trim()).Where(t => t.Length > 0);
-                bonus = string.Join(", ", parts);
+                bonus = string.Join("，", parts);
                 skill = f.Bonuses.Component?.Entity?.DisplayName.ToString() ?? "";
-                if (skill.Length > 0) bonus = bonus.Length > 0 ? $"{bonus} ({skill})" : skill;
+                if (skill.Length > 0) bonus = bonus.Length > 0 ? $"{bonus}（{skill}）" : skill;
             }
             catch { }
         }
@@ -420,7 +420,7 @@ static class Finesse
         if (hp.Current <= low)
         {
             Item? heal = HealFood(game, rules);
-            if (heal == null) return buff != null ? $"no healing food in the bank, so the game will eat {buff.DisplayName}" : "no healing food in the bank";
+            if (heal == null) return buff != null ? $"仓库中没有治疗食物，游戏将自行吃 {buff.DisplayName}" : "仓库中没有治疗食物";
             int ate = 0, before = hp.Current;
             var names = new List<string>();
             // Eat up to near full, in the order from Options (moving to the next food when one runs out); stop when
@@ -435,7 +435,7 @@ static class Finesse
                 if (!names.Contains(n)) names.Add(n);
                 if (Queue.BankCount(game, heal.Id) <= 0) heal = HealFood(game, rules);
             }
-            if (ate > 0) did = $"ate {ate} {string.Join(" and ", names)} ({before} to {hp.Current} HP)";
+            if (ate > 0) did = $"吃了 {ate} 个{string.Join("、", names)}（生命值 {before} → {hp.Current}）";
         }
         Item? want = buff != null && Queue.BankCount(game, buff.Id) > 0 ? buff : null;
         if (want != null && fc.SelectedFood?.Item != want) fc.SelectFood(want);

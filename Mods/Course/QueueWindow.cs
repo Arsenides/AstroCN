@@ -18,7 +18,7 @@ namespace Astrolabe.Course;
 /// </summary>
 sealed partial class QueueWindow
 {
-    static readonly string[] s_tabNames = { "Add a step", "Plan an item", "Saved and shared", "History", "Options", "Toolbelts", "Slayer", "Mastery" };
+    static readonly string[] s_tabNames = { "添加步骤", "规划物品", "保存与分享", "历史", "选项", "工具带", "屠杀者", "精通" };
     static readonly Color s_currentRow = new(0.18f, 0.43f, 0.18f, 0.35f);
 
     readonly Queue _queue;
@@ -117,14 +117,14 @@ sealed partial class QueueWindow
     {
         _queue = queue;
         _ticked = new TickSet(() => _queue.State.Steps);
-        _win = new KitWindow("Course", "queue your actions: this, then that, then that", new Vector2(940, 0));
+        _win = new KitWindow("Course", "编排你的行动：先做这个，再做那个，再做那个", new Vector2(940, 0));
         _win.SetPage("tab0");   // each tab has its own size
         _win.SetHelp(Help.Text);
 
         // ---- header ----
-        _queuePick = new OptionButton { CustomMinimumSize = new Vector2(190, 0), TooltipText = "Load a saved queue" };
+        _queuePick = new OptionButton { CustomMinimumSize = new Vector2(190, 0), TooltipText = "载入已保存的队列" };
         _queuePick.ItemSelected += OnQueuePicked;
-        _run = Kit.Btn("Start", () =>
+        _run = Kit.Btn("开始", () =>
         {
             if (_queue.State.Running) _queue.Pause();
             else if (_queue.CanResume) { _tabPinned = false; _queue.Resume(); }
@@ -147,7 +147,7 @@ sealed partial class QueueWindow
         tabRow.MoveChild(_tabs[5], 3);   // Toolbelts, Slayer and Mastery sit before History
         tabRow.MoveChild(_tabs[6], 4);
         tabRow.MoveChild(_tabs[7], 5);
-        _foldTabs = WithTip(Kit.Btn("Fold", () => { _tabPinned = true; ShowTab(-1); }), "Fold this tab away to see more of the list. Click any tab to open it again (clicking the open tab folds it too).");
+        _foldTabs = WithTip(Kit.Btn("收起", () => { _tabPinned = true; ShowTab(-1); }), "收起此标签页以看到更多列表内容。点击任意标签页可再次展开（点击已展开的标签页也会收起）。");
         tabRow.AddChild(Kit.Spacer());
         tabRow.AddChild(_foldTabs);
         _win.Body.AddChild(tabRow);
@@ -156,15 +156,15 @@ sealed partial class QueueWindow
         var addBox = Panel(0);
         _do = new ActionPicker(allowSell: true, allowBest: true);
         _do.Changed += OnActionPicked;
-        var copyNow = Kit.Btn("Copy what I'm doing", () => _do.UseCurrent());
-        copyNow.TooltipText = "Fill in the action your character is doing right now";
-        HBoxContainer doRow = Kit.Row(Field("Do"), _do.SkillBox, _do.ActionPick.Button, copyNow);
+        var copyNow = Kit.Btn("复制我正在做的", () => _do.UseCurrent());
+        copyNow.TooltipText = "填入你角色当前正在进行的动作";
+        HBoxContainer doRow = Kit.Row(Field("动作"), _do.SkillBox, _do.ActionPick.Button, copyNow);
         addBox.AddChild(doRow);
 
-        _untilLabel = Field("Until");
+        _untilLabel = Field("直到");
         _goal = new OptionButton { CustomMinimumSize = new Vector2(230, 0) };
         _goal.ItemSelected += _ => { RefreshTargets(); Suggest(); };
-        _keep = Kit.Label("keep", null, 13, "Dim");
+        _keep = Kit.Label("保留", null, 13, "Dim");
         _amount = Kit.Spin(new SpinBox { MinValue = 1, MaxValue = 10_000_000, Value = 100, CustomMinimumSize = new Vector2(130, 0) });
         // Typing "20" goes through "2" first. With the minimum at the next level (6), each first digit would become 6,
         // so the box takes lower numbers while you type and goes up to the minimum when you leave it or press Enter.
@@ -177,50 +177,50 @@ sealed partial class QueueWindow
             SyncTimeFromAmount();
             UpdateSummary();
         };
-        _hours = Kit.Spin(new SpinBox { MinValue = 0, MaxValue = 1666, Format = Kit.SpinText(suffix: "h"), CustomMinimumSize = new Vector2(100, 0), Visible = false });
-        _minutes = Kit.Spin(new SpinBox { MinValue = 0, MaxValue = 59, Format = Kit.SpinText(suffix: "min"), CustomMinimumSize = new Vector2(110, 0), Visible = false });
+        _hours = Kit.Spin(new SpinBox { MinValue = 0, MaxValue = 1666, Format = Kit.SpinText(suffix: "小时"), CustomMinimumSize = new Vector2(100, 0), Visible = false });
+        _minutes = Kit.Spin(new SpinBox { MinValue = 0, MaxValue = 59, Format = Kit.SpinText(suffix: "分钟"), CustomMinimumSize = new Vector2(110, 0), Visible = false });
         _hours.ValueChanged += _ => SyncAmountFromTime();
         _minutes.ValueChanged += _ => SyncAmountFromTime();
-        _target = new SearchPicker(300) { Placeholder = "Choose an item" };
+        _target = new SearchPicker(300) { Placeholder = "选择物品" };
         _target.Button.SizeFlagsHorizontal = Control.SizeFlags.ShrinkBegin;
         _target.Picked += _ => { Suggest(); };
-        _add = Kit.Btn("Add step", AddStep, action: true);
+        _add = Kit.Btn("添加步骤", AddStep, action: true);
         _add.CustomMinimumSize = new Vector2(150, 0);
-        _cancelEdit = Kit.Btn("Cancel", StopEditing);
+        _cancelEdit = Kit.Btn("取消", StopEditing);
         _cancelEdit.Visible = false;
         _goalRow = Kit.Row(_untilLabel, _goal, _keep, _amount, _hours, _minutes, _target.Button);
         addBox.AddChild(_goalRow);
-        _gear = new OptionButton { CustomMinimumSize = new Vector2(230, 0), TooltipText = "Which combat loadout to wear for this step. Set up loadouts in the game's equipment screen." };
+        _gear = new OptionButton { CustomMinimumSize = new Vector2(230, 0), TooltipText = "此步骤要穿的战斗配装。可在游戏的装备界面中设置配装。" };
         _gear.ItemSelected += _ => RefreshCombat();
-        _weapon = new OptionButton { CustomMinimumSize = new Vector2(260, 0), TooltipText = "The weapon decides which stances you can use. \"Best\" compares every weapon you own in the loadout's style against this monster." };
+        _weapon = new OptionButton { CustomMinimumSize = new Vector2(260, 0), TooltipText = "武器决定你可用的姿态。「最佳」会用你拥有的该配装风格下的每把武器与此怪物逐一比较。" };
         _weapon.ItemSelected += _ => RefreshCombat();
-        _stance = new OptionButton { CustomMinimumSize = new Vector2(190, 0), TooltipText = "Stab, Slash, Crush and the rest each hit a different defence bonus on the monster. Lower defence means more hits." };
+        _stance = new OptionButton { CustomMinimumSize = new Vector2(190, 0), TooltipText = "戳刺、劈砍、打击等每种攻击分别对应怪物的不同防御加成。防御越低，命中越多。" };
         _stance.ItemSelected += _ => UpdateSummary();
-        _gearRow = Kit.Row(Field("Wearing"), _gear, Kit.Label("weapon", null, 13, "Dim"), _weapon, Kit.Label("stance", null, 13, "Dim"), _stance);
+        _gearRow = Kit.Row(Field("穿戴"), _gear, Kit.Label("武器", null, 13, "Dim"), _weapon, Kit.Label("姿态", null, 13, "Dim"), _stance);
         addBox.AddChild(_gearRow);
-        _belt = new OptionButton { CustomMinimumSize = new Vector2(300, 0), TooltipText = "A toolbelt set to put on when this step starts. Make sets in the Toolbelts tab." };
+        _belt = new OptionButton { CustomMinimumSize = new Vector2(300, 0), TooltipText = "此步骤开始时装备的工具带套装。可在「工具带」标签页中制作套装。" };
         _belt.ItemSelected += _ => UpdateSummary();
-        _sellOut = new CheckBox { Text = "Sell what it makes as it comes in (never locked bank stacks)", ButtonPressed = true };
+        _sellOut = new CheckBox { Text = "产出后立即出售（绝不触碰已锁定的仓库堆叠）", ButtonPressed = true };
         _sellOut.Toggled += _ => UpdateSummary();
-        _goldRow = Kit.Row(Field("Gold"), _sellOut);
+        _goldRow = Kit.Row(Field("金币"), _sellOut);
         addBox.AddChild(_goldRow);
         _funding = new OptionButton { CustomMinimumSize = new Vector2(460, 0),
-            TooltipText = "What Most GP and Fastest XP may use. Gathering keeps what you had: it stops making when only your old stock is left and gathers more first." };
-        _funding.AddItem("Use what's in the bank");
-        _funding.AddItem("Only actions that use nothing from the bank");
-        _funding.AddItem("Gather the ingredients itself (your bank stock is left alone)");
+            TooltipText = "「最多金币」和「最快经验」可以使用的材料。「自行采集」会保留你原有的库存：当只剩原有库存时停止制作，先去采集更多。" };
+        _funding.AddItem("使用仓库中现有的");
+        _funding.AddItem("只使用不从仓库取用任何东西的动作");
+        _funding.AddItem("自行采集材料（不动用你的仓库库存）");
         _funding.ItemSelected += _ => UpdateSummary();
-        _fundRow = Kit.Row(Field("Materials"), _funding);
+        _fundRow = Kit.Row(Field("材料"), _funding);
         addBox.AddChild(_fundRow);
-        _reward = new CheckBox { Text = "Use the Sacrificial Anvil" };
+        _reward = new CheckBox { Text = "使用献祭砧台" };
         _reward.Toggled += _ => UpdateSummary();
         _rewardHint = Kit.Label("", null, 12, "Dim");
-        _rewardRow = Kit.Row(Field("Mode"), _reward, _rewardHint);
+        _rewardRow = Kit.Row(Field("模式"), _reward, _rewardHint);
         addBox.AddChild(_rewardRow);
-        _beltEdit = WithTip(Kit.Btn("Edit sets", () => OpenBelts()), "Open the Toolbelts tab on this skill");
+        _beltEdit = WithTip(Kit.Btn("编辑套装", () => OpenBelts()), "打开「工具带」标签页并定位到此技能");
         _beltNone = Kit.Label("", null, 13, "Dim");
-        _beltMake = WithTip(Kit.Btn("Make a set", () => OpenBelts()), "Open the Toolbelts tab on this skill to make one");
-        _beltRow = Kit.Row(Field("Toolbelt"), _belt, _beltEdit, _beltNone, _beltMake);
+        _beltMake = WithTip(Kit.Btn("新建套装", () => OpenBelts()), "打开「工具带」标签页并为此技能新建套装");
+        _beltRow = Kit.Row(Field("工具带"), _belt, _beltEdit, _beltNone, _beltMake);
         addBox.AddChild(_beltRow);
         _combatNote = Wrapped("");
         addBox.AddChild(_combatNote);
@@ -228,10 +228,10 @@ sealed partial class QueueWindow
         _summary.AddThemeFontSizeOverride("font_size", 14);
         addBox.AddChild(_summary);
         _now = Kit.Label("", null, 12, "Dim");
-        _where = new OptionButton { CustomMinimumSize = new Vector2(230, 0), TooltipText = "Where the new step goes. After the selected step goes at the end when no step is selected." };
-        _where.AddItem("at the end of the list");
-        _where.AddItem("after the selected step");
-        _where.AddItem("at the top of the list");
+        _where = new OptionButton { CustomMinimumSize = new Vector2(230, 0), TooltipText = "新步骤的插入位置。未选中任何步骤时，「所选步骤之后」等同于末尾。" };
+        _where.AddItem("列表末尾");
+        _where.AddItem("所选步骤之后");
+        _where.AddItem("列表顶部");
         // Where it goes decides what's before it, and so whether a locked step needs what opens it.
         _where.ItemSelected += _ => UpdateSummary();
         _addRow = Kit.Row(_now, Kit.Spacer(), _where, _cancelEdit, _add);
@@ -240,25 +240,25 @@ sealed partial class QueueWindow
         // ---- plan an item ----
         var planBox = Panel(1);
         _planMode = new OptionButton { CustomMinimumSize = new Vector2(150, 0) };
-        _planMode.AddItem("Get this many more");
-        _planMode.AddItem("Have this many in total");
+        _planMode.AddItem("再获得这么多");
+        _planMode.AddItem("总共拥有这么多");
         _planMode.ItemSelected += _ => MakePlan();
         _planAmount = Kit.Spin(new SpinBox { MinValue = 1, MaxValue = 10_000_000, Value = 100, CustomMinimumSize = new Vector2(110, 0) });
         _planAmount.ValueChanged += _ => MakePlan();
-        _planItem = new SearchPicker(260) { Placeholder = "Choose an item to plan", AutoSelect = false };
+        _planItem = new SearchPicker(260) { Placeholder = "选择要规划的物品", AutoSelect = false };
         _planItem.Picked += _ => MakePlan();
-        _planAdd = Kit.Btn("Add these steps to the queue", AddPlan, action: true);
-        Control planWhat = Kit.Row(Field("Plan"), _planMode, _planAmount, Kit.Label("of", null, 13, "Dim"), _planItem.Button);
+        _planAdd = Kit.Btn("把这些步骤添加到队列", AddPlan, action: true);
+        Control planWhat = Kit.Row(Field("规划"), _planMode, _planAmount, Kit.Label("个", null, 13, "Dim"), _planItem.Button);
         planBox.AddChild(planWhat);
         _planFrom = new OptionButton { CustomMinimumSize = new Vector2(380, 0),
-            TooltipText = "Gathering them all leaves what you already have in the bank: each step gathers on top of your stock." };
-        _planFrom.AddItem("Use what's in the bank first");
-        _planFrom.AddItem("Gather them all (leave my bank stock alone)");
+            TooltipText = "全部采集会保留你仓库里已有的东西：每个步骤都在你的库存之上另行采集。" };
+        _planFrom.AddItem("优先使用仓库中现有的");
+        _planFrom.AddItem("全部采集（保留我的仓库库存不动）");
         _planFrom.ItemSelected += _ => MakePlan();
-        Control planFrom = Kit.Row(Field("Ingredients"), _planFrom);
+        Control planFrom = Kit.Row(Field("材料"), _planFrom);
         planBox.AddChild(planFrom);
         // Ways the plan doesn't use: Apple Pie by Cooking, not by thieving it from a chef.
-        var avoidRow = Kit.Row(Field("Avoid"));
+        var avoidRow = Kit.Row(Field("避免"));
         foreach (var (key, label) in Planner.AvoidKinds)
         {
             string k = key;
@@ -268,15 +268,15 @@ sealed partial class QueueWindow
                 MakePlan();
             }, k switch
             {
-                "Thieving" => "Never thieve for an ingredient: make or gather it another way",
-                "Combat" => "Never fight for a monster drop",
-                "Shops" => "Never buy from the shop (no \"Most GP for the shop\" step either)",
-                _ => "Never get an ingredient by opening chests, packs or clumps",
+                "Thieving" => "绝不通过扒窃获取材料：改用其他方式制作或采集",
+                "Combat" => "绝不为怪物掉落而战斗",
+                "Shops" => "绝不从商店购买（也不添加「为商店赚取最多金币」的步骤）",
+                _ => "绝不通过打开宝箱、卡包或矿团获取材料",
             }));
         }
-        avoidRow.AddChild(Kit.Label("also used by \"Make what it needs first\"", null, 12, "Dim"));
+        avoidRow.AddChild(Kit.Label("「先制作所需材料」同样使用这些选项", null, 12, "Dim"));
         planBox.AddChild(avoidRow);
-        _planTable = MakeTable(new[] { "Step", "Until the bank holds", "In the bank", "Takes about" }, new[] { 340, 210, 100, 130 }, 2, 150,
+        _planTable = MakeTable(new[] { "步骤", "直到仓库拥有", "仓库现有", "约需时间" }, new[] { 340, 210, 100, 130 }, 2, 150,
             expandCols: new[] { 0, 1 }, ratios: new[] { 3, 2, 0, 0 });
         planBox.AddChild(_planTable);
         _planTotal = Kit.Label("", null, 14);
@@ -286,12 +286,12 @@ sealed partial class QueueWindow
         _planNote = Wrapped("");
         planBox.AddChild(_planTotal);
         planBox.AddChild(_planKey);
-        _planWhere = new OptionButton { CustomMinimumSize = new Vector2(230, 0), TooltipText = "Where the steps go. After the selected step goes at the end when no step is selected." };
-        _planWhere.AddItem("at the end of the list");
-        _planWhere.AddItem("after the selected step");
-        _planWhere.AddItem("at the top of the list");
+        _planWhere = new OptionButton { CustomMinimumSize = new Vector2(230, 0), TooltipText = "步骤的插入位置。未选中任何步骤时，「所选步骤之后」等同于末尾。" };
+        _planWhere.AddItem("列表末尾");
+        _planWhere.AddItem("所选步骤之后");
+        _planWhere.AddItem("列表顶部");
         // Astrolabe Tools is the separate desktop app that reads the save for your own rates: say so with a link.
-        _toolsLink = new LinkButton { Text = "Get Astrolabe Tools", Uri = ToolsPage, Visible = false, TooltipText = "The free desktop app (not a mod): it reads your save so the planner uses your own rates instead of the base game's." };
+        _toolsLink = new LinkButton { Text = "获取星盘工具", Uri = ToolsPage, Visible = false, TooltipText = "免费的桌面应用（不是模组）：读取你的存档，让规划器使用你自己的速率，而非游戏基础速率。" };
         _toolsLink.AddThemeColorOverride("font_color", Kit.Gold);
         Control planAddRow = Kit.Row(_planNote, _toolsLink, Kit.Spacer(), _planWhere, _planAdd);
         planBox.AddChild(planAddRow);
@@ -332,30 +332,30 @@ sealed partial class QueueWindow
             if (it.GetMetadata(0).VariantType == Variant.Type.String) _historyOpen[it.GetMetadata(0).AsString()] = !it.Collapsed;
         };
         _historyShow = new OptionButton { CustomMinimumSize = new Vector2(260, 0) };
-        _historyShow.AddItem("Everything");
-        _historyShow.AddItem("Only highlighted lines");
+        _historyShow.AddItem("全部内容");
+        _historyShow.AddItem("仅高亮行");
         _historyShow.ItemSelected += _ => RefreshHistory(force: true);
-        Control historyTop = Kit.Row(Kit.Label("Show", null, 13, "Dim"), _historyShow, Kit.Spacer(),
-            _historySeeAll = WithTip(Kit.Btn("Mark all seen", () => { _queue.MarkSeen(_queue.History); RefreshHistory(force: true); }), "Stop counting every highlighted line"),
-            _historyFlags = WithTip(Kit.Btn("Highlight", HighlightMenu), "Pick what History highlights in yellow"),
-            WithTip(Kit.Btn("Open all", () => FoldHistory(false)), "Open every day"),
-            WithTip(Kit.Btn("Fold all", () => FoldHistory(true)), "Fold every day"),
-            WithTip(Kit.Btn("Copy", CopyHistory), "Copy what's shown, to paste in a bug report or a message"));
+        Control historyTop = Kit.Row(Kit.Label("显示", null, 13, "Dim"), _historyShow, Kit.Spacer(),
+            _historySeeAll = WithTip(Kit.Btn("全部标为已读", () => { _queue.MarkSeen(_queue.History); RefreshHistory(force: true); }), "停止对高亮行计数"),
+            _historyFlags = WithTip(Kit.Btn("高亮", HighlightMenu), "选择历史中用黄色高亮的内容"),
+            WithTip(Kit.Btn("全部展开", () => FoldHistory(false)), "展开每一天"),
+            WithTip(Kit.Btn("全部折叠", () => FoldHistory(true)), "折叠每一天"),
+            WithTip(Kit.Btn("复制", CopyHistory), "复制当前显示的内容，便于粘贴到错误报告或消息中"));
         historyBox.AddChild(historyTop);
         historyBox.AddChild(_history);
         _historyKeep = new OptionButton { CustomMinimumSize = new Vector2(150, 0),
-            TooltipText = "How much history to keep for this character. Older lines are dropped, in the tab and on disk." };
-        foreach (int n in s_historyKeep) _historyKeep.AddItem($"{n:N0} lines");
+            TooltipText = "此角色保留多少历史记录。更早的行会从标签页与磁盘中删除。" };
+        foreach (int n in s_historyKeep) _historyKeep.AddItem($"{n:N0} 行");
         _historyKeep.ItemSelected += i => _queue.SetHistoryLimit(s_historyKeep[(int)i]);
-        _historyClear = WithTip(Kit.Btn("Clear", HistoryClearMenu), "Clear older days, or everything");
-        historyBox.AddChild(Kit.Row(Kit.Label("Yellow lines need a look: click one to mark it seen. Keep the last", null, 12, "Dim"), _historyKeep, Kit.Spacer(), _historyClear));
+        _historyClear = WithTip(Kit.Btn("清除", HistoryClearMenu), "清除更早的天数，或清除全部");
+        historyBox.AddChild(Kit.Row(Kit.Label("黄色行需要查看：点击可标为已读。保留最后", null, 12, "Dim"), _historyKeep, Kit.Spacer(), _historyClear));
 
         // ---- options ----
         BuildOptions(Panel(4));
 
         // ---- the steps ----
         // State grows with the window too (it holds the time left), so widening the window shows all of it.
-        _table = MakeTable(new[] { "#", "Do", "Until", "State" }, new[] { 62, 280, 260, 340 }, 1, 230, expandCols: new[] { 1, 2, 3 }, ratios: new[] { 1, 4, 4, 3 });
+        _table = MakeTable(new[] { "#", "动作", "直到", "状态" }, new[] { 62, 280, 260, 340 }, 1, 230, expandCols: new[] { 1, 2, 3 }, ratios: new[] { 1, 4, 4, 3 });
         _table.SizeFlagsVertical = Control.SizeFlags.ExpandFill;
         _table.ItemSelected += () =>
         {
@@ -387,34 +387,34 @@ sealed partial class QueueWindow
         _win.Body.AddChild(_table);
 
         _win.Body.AddChild(Kit.Row(
-            WithTip(Kit.Btn("Edit", () => { if (_selectedGroup.Length == 0) WithStep(Edit); }), "Change the selected step (or double-click it)"),
-            WithTip(Kit.Btn("Up", () => MoveRows(-1)), "Move the ticked steps (or the selected one) up one place. A step in a group moves inside it, and out past its first or last step; select the group's line to move the whole group"),
-            WithTip(Kit.Btn("Down", () => MoveRows(1)), "Move the ticked steps (or the selected one) down one place. A step in a group moves inside it, and out past its first or last step; select the group's line to move the whole group"),
-            WithTip(Kit.Btn("Remove", RemoveRows), "Remove the ticked steps (or the selected one)"),
-            WithTip(Kit.Btn("Duplicate", DuplicateRows), "Put a copy of the ticked steps (or the selected one) right after them"),
-            WithTip(Kit.Btn("Run from here", () => WithStep(i => { _tabPinned = false; _queue.Start(i); })), "Start the queue at the selected step; steps above it are passed over (not run, not marked done)"),
-            _undo = Kit.Btn("Undo", () => _queue.Undo()),
+            WithTip(Kit.Btn("编辑", () => { if (_selectedGroup.Length == 0) WithStep(Edit); }), "修改所选步骤（也可双击它）"),
+            WithTip(Kit.Btn("上移", () => MoveRows(-1)), "将已勾选的步骤（或所选步骤）上移一位。组内步骤在组内移动，越过首步或末步则移到组外；选中组标题行可移动整组"),
+            WithTip(Kit.Btn("下移", () => MoveRows(1)), "将已勾选的步骤（或所选步骤）下移一位。组内步骤在组内移动，越过首步或末步则移到组外；选中组标题行可移动整组"),
+            WithTip(Kit.Btn("移除", RemoveRows), "移除已勾选的步骤（或所选步骤）"),
+            WithTip(Kit.Btn("复制", DuplicateRows), "在已勾选步骤（或所选步骤）之后紧接放一份副本"),
+            WithTip(Kit.Btn("从此处开始", () => WithStep(i => { _tabPinned = false; _queue.Start(i); })), "从所选步骤开始运行队列；它上面的步骤会被略过（不运行，也不标记为已完成）"),
+            _undo = Kit.Btn("撤销", () => _queue.Undo()),
             Kit.Spacer(),
             _stepHint = Kit.Label("", null, 12, "Dim"),
-            WithTip(Kit.Btn("Tick all", ToggleTicks), "Tick every step, or clear the ticks"),
-            WithTip(Kit.Btn("Remove finished", _queue.RemoveDone), "Take every finished or skipped step off the list"),
-            WithTip(Ask("Remove all", "Press again to remove all", _queue.Clear), "Empty the queue (Undo brings it back)")));
+            WithTip(Kit.Btn("全部勾选", ToggleTicks), "勾选所有步骤，或清除所有勾选"),
+            WithTip(Kit.Btn("移除已完成", _queue.RemoveDone), "将所有已完成或已跳过的步骤从列表中移除"),
+            WithTip(Ask("移除全部", "再按一次即全部移除", _queue.Clear), "清空队列（撤销可恢复）")));
         var stepRow = (Control)_win.Body.GetChild(_win.Body.GetChildCount() - 1);
 
         // Naming a group (making one, or renaming): a line under the list, shown only while you type the name.
-        _groupName = new LineEdit { CustomMinimumSize = new Vector2(420, 0), PlaceholderText = "Group name" };
+        _groupName = new LineEdit { CustomMinimumSize = new Vector2(420, 0), PlaceholderText = "分组名称" };
         _groupName.TextChanged += t => _groupNameOk.Disabled = t.Trim().Length == 0;
         _groupName.TextSubmitted += _ => GroupNameOk();
         _groupNameAsk = Kit.Label("", null, 13, "Dim");
-        _groupNameOk = Kit.Btn("Save", GroupNameOk, action: true);
-        _groupNameRow = Kit.Row(_groupNameAsk, _groupName, _groupNameOk, Kit.Btn("Cancel", () => { _groupNameRow.Visible = false; _groupNameDone = null; }));
+        _groupNameOk = Kit.Btn("保存", GroupNameOk, action: true);
+        _groupNameRow = Kit.Row(_groupNameAsk, _groupName, _groupNameOk, Kit.Btn("取消", () => { _groupNameRow.Visible = false; _groupNameDone = null; }));
         _groupNameRow.Visible = false;
         _win.Body.AddChild(_groupNameRow);
 
         _idle = new ActionPicker(allowNone: true);
         _idle.Changed += () => _queue.SetIdle(_idle.Selected);
-        _win.Body.AddChild(Kit.Row(Kit.Label("When the queue waits or ends, do", null, 13, "Dim"), _idle.SkillBox, _idle.ActionPick.Button,
-            WithTip(Kit.Btn("Copy what I'm doing", () => _idle.UseCurrent()), "Set the idle action to what your character is doing right now")));
+        _win.Body.AddChild(Kit.Row(Kit.Label("当队列等待或结束时，执行", null, 13, "Dim"), _idle.SkillBox, _idle.ActionPick.Button,
+            WithTip(Kit.Btn("复制我正在做的", () => _idle.UseCurrent()), "将空闲动作设为角色当前正在进行的动作")));
         var idleRow = (Control)_win.Body.GetChild(_win.Body.GetChildCount() - 1);
         _idleNote = Kit.Label("", null, 12, "Dim");
         _win.Body.AddChild(_idleNote);
@@ -422,8 +422,8 @@ sealed partial class QueueWindow
         _status.ClipText = true;
         _win.Body.AddChild(_status);
         _finish = Kit.Label("", null, 13, "Dim");
-        _finish.TooltipText = "The running step goes by its pace so far; the rest by the planner's rates (your own for the making skills, the rest the game's base speeds or your own from Astrolabe Tools), "
-            + "with levels and bank counts carried from step to step. Where base speeds are used, your bonuses make it quicker.";
+        _finish.TooltipText = "正在进行的步骤按目前的速度估算；其余步骤按规划器的速率（制作类技能用你自己的速率，其余为游戏基础速率或来自星盘工具的你自己的速率），"
+            + "并逐步骤结转等级与仓库数量。使用基础速率时，你的加成会让它更快。";
         _finish.MouseFilter = Control.MouseFilterEnum.Pass;
         _win.Body.AddChild(_finish);
 
@@ -434,72 +434,72 @@ sealed partial class QueueWindow
         void Opt(int i) { Tab(4); ShowOptPage(i); }
         Control addBoxCard = _panels[0];
         _win.SetTours(
-            ("The basics (start here)", new[]
+            ("基础入门（从这里开始）", new[]
             {
-                new TourStep("What Course does", "Course runs your actions one after another: cut 500 logs, then burn them, then fight until level 40. Build the list, press [b]Start[/b], and it keeps going while you play, idle or are away."),
-                new TourStep("Tabs", "Each tab opens above the list. [b]Add a step[/b] and [b]Plan an item[/b] make steps, [b]Saved and shared[/b] keeps queues, [b]Toolbelts[/b] and [b]Slayer[/b] set up gear and tasks, [b]History[/b] shows what happened, [b]Options[/b] changes how it behaves. Every tab has its own tour under the [b]Tour[/b] button.", () => tabRow, () => Tab(0)),
-                new TourStep("Fold", "Folds the open tab away so the list gets the room. Click any tab to open it again; clicking the open tab folds it too. While the queue runs, tabs fold by themselves until you open one.", () => _foldTabs, () => Tab(0)),
-                new TourStep("Make a step", "Pick a skill and an action, say when it ends, then [b]Add step[/b]. The [b]Add a step[/b] tour covers every choice.", () => addBoxCard, () => Tab(0)),
-                new TourStep("The list", "Steps run top to bottom. [b]State[/b] shows progress and time left. Drag rows to reorder, double-click to edit, right-click for Edit, Duplicate, Run from here, Move and Remove. Tick boxes to work on several at once.", () => _table),
-                new TourStep("Edit the list", "These work on the ticked steps, or the selected one if none are ticked. [b]Undo[/b] takes back the last change, even [b]Remove all[/b] or loading a saved queue. [b]Remove all[/b] asks for a second press.", () => stepRow),
-                new TourStep("Start", "Runs the queue. While it runs this button pauses it; [b]Resume[/b] then carries on with the same step, keeping its count and timer. [b]Run from here[/b] starts at the selected step (on step 1, the queue starts over).", () => _run),
-                new TourStep("When it waits or ends", "What your character does while the queue waits (for food, a refill) or after the last step, so it's never idle.", () => idleRow),
-                new TourStep("Your queues", "Shows the queue's name, with * when it changed since you saved it. Pick Save changes here, or pick a saved queue to load it.", () => _queuePick),
-                new TourStep("That's it", "Open Course with its key from anywhere (the Mods menu shows and changes keys). [b]Help[/b] has the details, and [b]Tour[/b] has a walk through each tab.", null, () => Tab(0)),
+                new TourStep("航线能做什么", "航线会按顺序执行你的动作：砍 500 根原木，然后把它们烧掉，再战斗到 40 级。建好列表，按 [b]开始[/b]，它就会在你游玩、空闲或离开时持续运行。"),
+                new TourStep("标签页", "每个标签页都在列表上方展开。[b]添加步骤[/b] 和 [b]规划物品[/b] 用来创建步骤，[b]保存与分享[/b] 保存队列，[b]工具带[/b] 和 [b]屠杀者[/b] 用来配置装备与任务，[b]历史[/b] 显示发生过的事，[b]选项[/b] 改变它的行为。每个标签页在 [b]导览[/b] 按钮下都有各自的导览。", () => tabRow, () => Tab(0)),
+                new TourStep("收起", "收起当前打开的标签页，让列表获得更多空间。点击任意标签页可再次展开；点击已展开的标签页也会收起。队列运行期间，标签页会自动收起，直到你手动展开一个。", () => _foldTabs, () => Tab(0)),
+                new TourStep("创建步骤", "选择技能和动作，设定结束条件，然后按 [b]添加步骤[/b]。[b]添加步骤[/b] 导览会介绍所有选项。", () => addBoxCard, () => Tab(0)),
+                new TourStep("步骤列表", "步骤从上到下依次运行。[b]状态[/b] 显示进度与剩余时间。拖动行可重新排序，双击可编辑，右键可编辑、复制、从此处开始、移动和移除。勾选复选框可同时操作多个步骤。", () => _table),
+                new TourStep("编辑列表", "这些按钮作用于已勾选的步骤，若没有勾选则作用于所选步骤。[b]撤销[/b] 可撤回上一次更改，包括 [b]移除全部[/b] 或载入已保存的队列。[b]移除全部[/b] 需要再按一次确认。", () => stepRow),
+                new TourStep("开始", "运行队列。运行期间此按钮变为暂停；按 [b]继续[/b] 会以同一步骤继续，保留其计数与计时。[b]从此处开始[/b] 从所选步骤开始（在第 1 步时即从头重新开始）。", () => _run),
+                new TourStep("当它等待或结束时", "队列等待（食物、补充）期间或最后一步完成之后，你的角色要做什么，这样它永远不会闲着。", () => idleRow),
+                new TourStep("你的队列", "显示队列名称；自保存以来有改动时会带有 *。在这里选择「保存更改」，或选择一个已保存的队列来载入。", () => _queuePick),
+                new TourStep("就这些", "用快捷键可在任何地方打开航线（模组菜单可查看和修改快捷键）。[b]帮助[/b] 有详细说明，[b]导览[/b] 会逐个标签页带你走一遍。", null, () => Tab(0)),
             }),
-            ("Add a step", new[]
+            ("添加步骤", new[]
             {
-                new TourStep("Do", "Pick the skill, then the action. Besides single actions there are [b]Fastest XP[/b] and [b]Most GP[/b] (they pick the best action and switch as you level), [b]Sell from bank[/b], and for Agility each path or \"(best path)\". [b]Copy what I'm doing[/b] fills in your character's current action.", () => doRow, () => Tab(0)),
-                new TourStep("Until", "When the step ends: a skill reaches a level, the bank holds some of an item, you gain some, it's done N times, time passes, or until it stops by itself. The amount starts from where you are now.", () => _goalRow, () => Tab(0)),
-                new TourStep("Extra choices", "Rows appear for the action you pick: [b]Wearing[/b], weapon and stance for combat; [b]Materials[/b] for Fastest XP and Most GP (use the bank, use nothing, or gather it all); [b]Mode[/b] for the Sacrificial Anvil or Astral Offerings; [b]Toolbelt[/b] for a set from the Toolbelts tab.", () => addBoxCard, () => Tab(0)),
-                new TourStep("The summary", "Says exactly what the step will do and about how fast. Yellow means something needs a look first: a level you don't have, a bank that already holds enough, a missing toolbelt item.", () => _summary, () => Tab(0)),
-                new TourStep("Add it", "Pick where it goes (the end, after the selected step, or the top), then [b]Add step[/b]. Editing a step (double-click it) shows [b]Save changes[/b] and [b]Cancel[/b] here instead.", () => _addRow, () => Tab(0)),
+                new TourStep("动作", "选择技能，再选择动作。除了单个动作，还有 [b]最快经验[/b] 和 [b]最多金币[/b]（它们会挑选最佳动作并随等级切换）、[b]从仓库出售[/b]，以及灵巧的每条路径或「（最佳路径）」。[b]复制我正在做的[/b] 会填入角色当前的动作。", () => doRow, () => Tab(0)),
+                new TourStep("直到", "步骤何时结束：技能达到某等级、仓库拥有某物品若干、获得若干、完成 N 次、经过一段时间，或直到它自行停止。数量从你当前的状态开始计算。", () => _goalRow, () => Tab(0)),
+                new TourStep("更多选项", "选择动作后会出现对应的行：战斗步骤有 [b]穿戴[/b]、武器与姿态；[b]最快经验[/b] 和 [b]最多金币[/b] 有 [b]材料[/b]（使用仓库、不使用，或全部采集）；[b]模式[/b] 用于献祭砧台或星象祭品；[b]工具带[/b] 用于选择「工具带」标签页里的套装。", () => addBoxCard, () => Tab(0)),
+                new TourStep("摘要", "准确说明此步骤将做什么以及大约多快。黄色表示有内容需要先看一眼：你还没有的等级、仓库已经足够的数量、缺少的工具带物品。", () => _summary, () => Tab(0)),
+                new TourStep("添加", "选择插入位置（末尾、所选步骤之后或顶部），然后按 [b]添加步骤[/b]。编辑步骤（双击它）时，这里会改为显示 [b]保存更改[/b] 和 [b]取消[/b]。", () => _addRow, () => Tab(0)),
             }),
-            ("Plan an item", new[]
+            ("规划物品", new[]
             {
-                new TourStep("What to plan", "Get N more of an item, or have N in total. Course works out every step to get it: the cheapest way to make it with your levels, then the same for each ingredient.", () => planWhat, () => Tab(1)),
-                new TourStep("Ingredients", "[b]Use what's in the bank first[/b] only gathers what's missing. [b]Gather them all[/b] leaves your stock alone and gathers on top of it.", () => planFrom, () => Tab(1)),
-                new TourStep("The plan", "One line per step, ingredients first: what it does, until the bank holds how many, what you have now, and about how long. Blue lines come by themselves (Farming, Ranching, the mill); yellow ones need you, hover them for why.", () => _planTable, () => Tab(1)),
-                new TourStep("Add the steps", "Puts every step in the queue at once, where you pick. Each counts \"until the bank holds\", so steps already done are skipped quickly.", () => planAddRow, () => Tab(1)),
+                new TourStep("规划什么", "再获得 N 个某物品，或总共拥有 N 个。航线会算出获取它的全部步骤：以你当前等级最省成本的制作方式，然后对每种材料依此类推。", () => planWhat, () => Tab(1)),
+                new TourStep("材料", "[b]优先使用仓库中现有的[/b] 只采集缺少的部分。[b]全部采集[/b] 会保留你的库存，并在其上另行采集。", () => planFrom, () => Tab(1)),
+                new TourStep("规划结果", "每个步骤一行，材料在前：做什么、直到仓库拥有多少、你现在有多少、约需多久。蓝色行会自行完成（农务、畜牧、磨坊）；黄色行需要你亲自处理，悬停可查看原因。", () => _planTable, () => Tab(1)),
+                new TourStep("添加步骤", "一次把所有步骤放入队列中你选的位置。每个步骤都以「直到仓库拥有」计数，因此已完成的步骤会被快速跳过。", () => planAddRow, () => Tab(1)),
             }),
-            ("Saved and shared", new[]
+            ("保存与分享", new[]
             {
-                new TourStep("Now", "The queue you have now: its name, and \"changed since you saved it\" when it differs from the saved copy. [b]Save[/b] writes over that copy; [b]Save as new[/b] keeps it under another name.", () => _curName.GetParent() as Control, () => Tab(2)),
-                new TourStep("Your saved queues", "Every saved queue, with its step count and when it was saved. They're shared by all your characters. Click one to see its steps on the right; double-click loads it.", () => _savedTable, () => Tab(2)),
-                new TourStep("What to do with it", "[b]Load[/b] replaces your queue (and stops it; Undo brings yours back). [b]Add to my queue[/b] keeps yours and puts its steps after them. [b]Copy code[/b] makes a share code. Rename and Delete (which asks twice) are here too.", () => _savedButtons, () => Tab(2)),
-                new TourStep("Share codes", "Paste a code (from a friend, or the wiki's planner) and Course shows what's in it before anything changes. Then add it to your queue, replace your queue with it, or save it as a new queue. [b]Copy my queue as a code[/b] makes one to share.", () => _codeEdit.GetParent() as Control, () => Tab(2)),
+                new TourStep("当前", "你当前的队列：它的名称，以及它与已保存副本不同时显示的「保存后有改动」。[b]保存[/b] 会覆盖那个副本；[b]另存为新队列[/b] 会用另一个名称保留一份。", () => _curName.GetParent() as Control, () => Tab(2)),
+                new TourStep("已保存的队列", "所有已保存的队列，含步骤数与保存时间。它们由你所有角色共享。点击一个可在右侧查看其步骤；双击即可载入。", () => _savedTable, () => Tab(2)),
+                new TourStep("可执行的操作", "[b]载入[/b] 会替换你的队列（并停止它；撤销可恢复你的队列）。[b]添加到我的队列[/b] 保留你的队列并把它的步骤接在后面。[b]复制代码[/b] 生成分享代码。重命名和删除（需按两次）也在这里。", () => _savedButtons, () => Tab(2)),
+                new TourStep("分享代码", "粘贴代码（来自朋友或 wiki 规划器），航线会在做任何改动之前显示其中的内容。然后可把它加入你的队列、用它替换你的队列，或另存为新队列。[b]把当前队列复制为代码[/b] 可生成一段用于分享的代码。", () => _codeEdit.GetParent() as Control, () => Tab(2)),
             }),
-            ("Toolbelts", new[]
+            ("工具带", new[]
             {
-                new TourStep("Sets", "A toolbelt set is the tools, clothes and consumables a skill should have on. Pick the skill, then a set, or start one empty or from what's on now.", () => _beltEditor.Top, () => Tab(5)),
-                new TourStep("Name and save", "Name it and [b]Save set[/b] (a * means unsaved changes). It shows how many steps use it. [b]Put it on now[/b] equips it straight away.", () => _beltEditor.NameRow, () => Tab(5)),
-                new TourStep("Slots", "For each slot: what to put in (or leave as is), what's on now (yellow where the set would change it), how many you have, and for consumables a refill amount. When a refilled item runs out mid-step, the queue takes more from the bank or makes it first, then carries on.", () => _beltEditor.Grid, () => Tab(5)),
-                new TourStep("Use it", "On Add a step, pick the set on the [b]Toolbelt[/b] row. It goes on when the step starts. Options has the switch for putting gear on.", null, () => Tab(5)),
+                new TourStep("套装", "工具带套装是某个技能应当装配的工具、服装与消耗品。选择技能，再选择一个套装，或从空白开始，或按当前配置开始。", () => _beltEditor.Top, () => Tab(5)),
+                new TourStep("命名与保存", "给它起名并按 [b]保存套装[/b]（* 表示有未保存的更改）。它会显示有多少步骤使用该套装。[b]立即装上[/b] 会马上装备它。", () => _beltEditor.NameRow, () => Tab(5)),
+                new TourStep("栏位", "每个栏位：装入什么（或保持原样）、当前状态（套装会改变的地方显示为黄色）、你有多少，以及消耗品的补满数量。补满的物品在步骤进行中用尽时，队列会从仓库再取或先制作它，然后继续。", () => _beltEditor.Grid, () => Tab(5)),
+                new TourStep("使用套装", "在「添加步骤」中，于 [b]工具带[/b] 一栏选择套装。步骤开始时就会装上。选项里有穿戴装备的开关。", null, () => Tab(5)),
             }),
-            ("Slayer", new[]
+            ("屠杀者", new[]
             {
-                new TourStep("Masters", "Every slayer master's current task, kills so far, and what extending or rerolling costs. Click a master to work with their task.", () => _slayer.Table, () => Tab(6)),
-                new TourStep("The picked master", "Extend or reroll the task now, fight it outside the queue, have Course extend this master's tasks by rule, or switch the game's own Auto Slayer.", () => _slayer.Buttons, () => Tab(6)),
-                new TourStep("Rules", "What a [b]Slayer tasks[/b] step does by itself: never spend coins below the reserve, always reroll monsters you list, reroll tasks in areas you can't enter, and (if you tick it) follow these rules even outside a Slayer tasks step.", () => _slayer.Rules, () => Tab(6)),
-                new TourStep("Slayer tasks step", "On Add a step pick Combat, then Slayer tasks. It fights the highest master's task it can, moves to the next when one is done, and stops after the number of tasks you set. With the gauntlet option on (Options, Gear and combat) it wears your slayer gauntlet.", null, () => Tab(6)),
+                new TourStep("大师", "每位屠杀者大师当前的任务、目前击杀数，以及延长或刷新的花费。点击某位大师以处理其任务。", () => _slayer.Table, () => Tab(6)),
+                new TourStep("所选大师", "立即延长或刷新任务、在队列之外直接开打、让航线按规则延长该大师的任务，或切换游戏自带的自动屠杀者。", () => _slayer.Buttons, () => Tab(6)),
+                new TourStep("规则", "[b]屠杀者任务[/b] 步骤会自动做什么：绝不花掉低于储备线的硬币、总是刷新你列出的怪物、刷新位于你无法进入区域的任务，以及（若勾选）即使在屠杀者任务步骤之外也应用这些规则。", () => _slayer.Rules, () => Tab(6)),
+                new TourStep("屠杀者任务步骤", "在「添加步骤」中选择战斗，再选屠杀者任务。它会去打能接的最高阶大师的任务，完成一个后转向下一个，达到你设定的任务数后停止。开启护手选项（选项 > 装备与战斗）时会戴上你的屠杀者护手。", null, () => Tab(6)),
             }),
-            ("History", new[]
+            ("历史", new[]
             {
-                new TourStep("What happened", "Every step started, finished or skipped, food eaten, gear changed, newest first. Each day folds: click it. Today and yesterday start open. Yellow lines need a look: click one to mark it seen. The tab shows how many are left.", () => _history, () => Tab(3)),
-                new TourStep("Filter and copy", "[b]Highlight[/b] picks what turns yellow (skips, pauses, things that didn't work, running out, the queue finishing). [b]Mark all seen[/b] clears the count. Show only highlighted lines, open or fold every day, and copy what's shown for a bug report.", () => historyTop, () => Tab(3)),
-                new TourStep("How much to keep", "Each character keeps the last 500, 2,000 or 10,000 lines. [b]Clear[/b] clears days before today, days older than a week, or all of it.", () => _historyClear.GetParent() as Control, () => Tab(3)),
+                new TourStep("发生过的事", "每个步骤的开始、完成或跳过、进食、装备更换，最新的在前。每一天可折叠：点击即可。今天和昨天默认展开。黄色行需要查看：点击可标为已读。标签页上会显示剩余数量。", () => _history, () => Tab(3)),
+                new TourStep("筛选与复制", "[b]高亮[/b] 选择哪些内容变黄（跳过的步骤、暂停、未成功的事情、耗尽、队列完成）。[b]全部标为已读[/b] 会清空计数。可只看高亮行、展开或折叠每一天，并复制显示的内容用于错误报告。", () => historyTop, () => Tab(3)),
+                new TourStep("保留多少", "每个角色保留最后 500、2,000 或 10,000 行。[b]清除[/b] 可清除今天之前的天数、早于一周的天数，或全部内容。", () => _historyClear.GetParent() as Control, () => Tab(3)),
             }),
-            ("Options", new[]
+            ("选项", new[]
             {
-                new TourStep("Sections", "Options are in four sections. Pick one on the left. Settings that depend on another sit under it and dim when it's off.", () => _optNav[0].GetParent() as Control, () => Opt(0)),
-                new TourStep("Queue", "Start over when it ends, take finished steps off, pause when the bank is full, and a sound and taskbar flash when it needs you.", () => _optPages[0], () => Opt(0)),
-                new TourStep("Gear and combat", "Put on each step's gear when it starts. Under it: the default combat loadout and the slayer gauntlet. And stopping a combat step when its food runs out.", () => _optPages[1], () => Opt(1)),
-                new TourStep("Thieving and agility", "Best XP gear, and food: keeps the bonus food (sushi, soup) on and heals with plain food before a failure could knock you out. Your food list folds by group; untick a food to keep it out. Pick what a step does when healing food runs out; Make more shows what it would make and how.", () => _optPages[2], () => Opt(2)),
-                new TourStep("Display", "The small panel that shows the current step while the queue runs, and the Queue button on the game's skill and combat pages.", () => _optPages[3], () => Opt(3)),
+                new TourStep("分区", "选项分为四个分区，在左侧选择一个。依赖其他设置的项位于其下方，在该项关闭时变灰。", () => _optNav[0].GetParent() as Control, () => Opt(0)),
+                new TourStep("队列", "结束后重新开始、移除已完成步骤、仓库满时暂停，以及需要你处理时发出声音并闪烁任务栏。", () => _optPages[0], () => Opt(0)),
+                new TourStep("装备与战斗", "步骤开始时穿上其装备。其下还有：默认战斗配装与屠杀者护手。以及战斗食物耗尽时停止战斗步骤。", () => _optPages[1], () => Opt(1)),
+                new TourStep("扒窃与灵巧", "最佳经验装备，以及食物：保留加成食物（寿司、汤）选中，并在一次失败可能将你击倒之前先用普通食物治疗。你的食物列表按组折叠；取消勾选某种食物即可将其排除。可选择治疗食物用完时步骤要做什么；「制作一些」会显示将制作什么以及如何制作。", () => _optPages[2], () => Opt(2)),
+                new TourStep("显示", "队列运行时显示当前步骤的小面板，以及游戏技能与战斗页面上的「队列」按钮。", () => _optPages[3], () => Opt(3)),
             }));
     }
 
-    public void SetKeyLabel(string key) => _win.CloseText = key.Length > 0 ? $"Close ({key})" : "Close";
+    public void SetKeyLabel(string key) => _win.CloseText = key.Length > 0 ? $"关闭（{key}）" : "关闭";
     public void Toggle() => _win.Toggle();
     public void Open() => _win.Open();
 
@@ -662,54 +662,54 @@ sealed partial class QueueWindow
         if (a == null) return list;
         // A planned "until you observe" step keeps its goal while edited (it can't be made by hand).
         if (EditingStep is { Goal: Goal.Observed } obs && obs.Action.Target == a.Target)
-            list.Add((Goal.Observed, $"I observe {obs.ItemName}"));
+            list.Add((Goal.Observed, $"我观测到{obs.ItemName}"));
         if (_do.IsSlayer)
         {
-            list.Add((Goal.Times, "this many tasks are done"));
-            list.Add((Goal.Level, "a skill reaches"));
-            list.Add((Goal.Minutes, "time passes"));
+            list.Add((Goal.Times, "完成这么多任务"));
+            list.Add((Goal.Level, "技能达到"));
+            list.Add((Goal.Minutes, "经过一段时间"));
             return list;
         }
         if (_do.IsTech)
         {
-            list.Add((Goal.Technique, "the technique reaches level"));
-            list.Add((Goal.Level, "a skill reaches"));
-            list.Add((Goal.Minutes, "time passes"));
+            list.Add((Goal.Technique, "技巧达到"));
+            list.Add((Goal.Level, "技能达到"));
+            list.Add((Goal.Minutes, "经过一段时间"));
             return list;
         }
         if (_do.IsMastery)
         {
-            list.Add((Goal.MasteryRank, "the guild reaches rank"));
-            list.Add((Goal.Minutes, "time passes"));
+            list.Add((Goal.MasteryRank, "达到精通等级"));
+            list.Add((Goal.Minutes, "经过一段时间"));
             return list;
         }
         if (_do.IsBest)
         {
-            if (_do.IsGold) list.Add((Goal.Gold, "I have this much GP"));
-            if (!_do.IsAny) list.Add((Goal.Level, "a skill reaches"));
-            list.Add((Goal.Minutes, "time passes"));
+            if (_do.IsGold) list.Add((Goal.Gold, "我拥有这么多金币"));
+            if (!_do.IsAny) list.Add((Goal.Level, "技能达到"));
+            list.Add((Goal.Minutes, "经过一段时间"));
             return list;
         }
         if (Catalog.Outputs(game, a).Count > 0)
         {
-            list.Add((Goal.BankCount, "the bank holds"));
-            list.Add((Goal.MoreItems, "I gain"));
+            list.Add((Goal.BankCount, "仓库中拥有"));
+            list.Add((Goal.MoreItems, "获得"));
         }
-        list.Add((Goal.Level, "a skill reaches"));
+        list.Add((Goal.Level, "技能达到"));
         // An agility course: the technique its paths train (Evade trains Evading).
-        if (Finesse.CourseTechniques(game, a).Count > 0) list.Add((Goal.Technique, "a technique reaches"));
+        if (Finesse.CourseTechniques(game, a).Count > 0) list.Add((Goal.Technique, "技巧达到"));
         // Hunting an animal: its own journal level.
-        if (Hunting.Animal(game, a) != null) list.Add((Goal.JournalLevel, "its journal reaches"));
+        if (Hunting.Animal(game, a) != null) list.Add((Goal.JournalLevel, "日志达到"));
         // Studying a constellation: its knowledge, or enough of it for the next minor node.
         if (Queue.Constellation(game, a) != null)
         {
-            list.Add((Goal.MinorNodes, "it can unlock minor node"));
-            list.Add((Goal.Knowledge, "it has this much knowledge"));
+            list.Add((Goal.MinorNodes, "可解锁次级节点"));
+            list.Add((Goal.Knowledge, "知识达到"));
         }
-        list.Add((Goal.Times, IsDungeon(game, a) ? "this many runs are done" : Gear.IsCombat(game, a.Entity) ? "this many kills are done" : "it is done"));
-        list.Add((Goal.Minutes, "time passes"));
-        if (IsDungeon(game, a)) list.Add((Goal.UntilStops, "the dungeon run ends"));
-        else if (Catalog.NeedsInput(game, a)) list.Add((Goal.UntilStops, "materials run out"));
+        list.Add((Goal.Times, IsDungeon(game, a) ? "完成这么多次" : Gear.IsCombat(game, a.Entity) ? "完成这么多次击杀" : "完成这么多次"));
+        list.Add((Goal.Minutes, "经过一段时间"));
+        if (IsDungeon(game, a)) list.Add((Goal.UntilStops, "本轮地牢结束"));
+        else if (Catalog.NeedsInput(game, a)) list.Add((Goal.UntilStops, "材料耗尽"));
         return list;
     }
 
@@ -742,15 +742,15 @@ sealed partial class QueueWindow
         ActionRef? a = _do.Selected;
 
         _goal.Visible = !sell && _goal.ItemCount > 0;
-        _untilLabel.Text = _do.IsOpen ? "Open" : sell ? "Sell" : "Until";
+        _untilLabel.Text = _do.IsOpen ? "打开" : sell ? "出售" : "直到";
         _keep.Visible = sell;
         bool timed = !sell && g == Goal.Minutes;
         _amount.Visible = !timed && (sell || g is not (Goal.UntilStops or Goal.Observed or Goal.MasteryRank));
         _hours.Visible = _minutes.Visible = timed;
         bool courseTech = !sell && g == Goal.Technique && !_do.IsTech;
         _target.Visible = sell || g is Goal.BankCount or Goal.MoreItems or Goal.Level or Goal.MasteryRank || courseTech;
-        _amount.Format = Kit.SpinText(g is Goal.Level or Goal.Technique or Goal.JournalLevel && !sell ? "level" : "",
-            sell ? "" : g switch { Goal.Minutes => "min", Goal.Times => _do.IsSlayer ? "tasks" : a != null && game != null && IsDungeon(game, a) ? "runs" : "times", Goal.Gold => "GP", Goal.Knowledge => "knowledge", _ => "" });
+        _amount.Format = Kit.SpinText(g is Goal.Level or Goal.Technique or Goal.JournalLevel && !sell ? "等级" : "",
+            sell ? "" : g switch { Goal.Minutes => "分钟", Goal.Times => _do.IsSlayer ? "个任务" : a != null && game != null && IsDungeon(game, a) ? "次" : "次", Goal.Gold => "金币", Goal.Knowledge => "点", _ => "" });
         // "sell [item] keep [n]", "a skill reaches [skill] [level n]", "a technique reaches [technique] [level n]", "the bank holds [n] [item]"
         bool targetFirst = sell || g is Goal.Level or Goal.MasteryRank || courseTech;
         _goalRow.MoveChild(_target.Button, targetFirst ? 2 : 6);
@@ -758,15 +758,15 @@ sealed partial class QueueWindow
         if (game != null && sell)
         {
             string? cur = select ?? _target.SelectedId;
-            _target.Placeholder = _do.IsOpen ? "Choose a chest or pack in the bank" : "Choose an item in the bank";
+            _target.Placeholder = _do.IsOpen ? "在仓库中选择宝箱或卡包" : "在仓库中选择物品";
             _target.SetItems(BankPicks(game, _do.IsOpen), cur);
         }
         else if (game != null && a != null && g == Goal.Level)
         {
             string? cur = select ?? _target.SelectedId;
             var skills = Catalog.LevelSkills(game, a.Entity)
-                .Select(e => new PickItem(e.Id, e.DisplayName.ToString(), e.Icon, Note: $"level {Queue.Level(game, e.Id)}")).ToList();
-            _target.Placeholder = "Choose a skill";
+                .Select(e => new PickItem(e.Id, e.DisplayName.ToString(), e.Icon, Note: $"等级 {Queue.Level(game, e.Id)}")).ToList();
+            _target.Placeholder = "选择技能";
             _target.SetItems(skills, skills.Any(x => x.Id == cur) ? cur : skills.FirstOrDefault()?.Id);
             _target.Disabled = skills.Count <= 1;
         }
@@ -775,28 +775,28 @@ sealed partial class QueueWindow
             // The ranks still to reach, with the points each needs.
             string? cur = select ?? _target.SelectedId;
             var ranks = Mastery.Ranks(guild).Where(r => guild.GetPointsForRank(r) > guild.CurrentPoints)
-                .Select(r => new PickItem(r.Id, r.DisplayName.ToString(), null, Note: $"{guild.GetPointsForRank(r):N0} points")).ToList();
-            _target.Placeholder = ranks.Count == 0 ? "Every rank reached" : "Choose a rank";
+                .Select(r => new PickItem(r.Id, r.DisplayName.ToString(), null, Note: $"{guild.GetPointsForRank(r):N0} 分")).ToList();
+            _target.Placeholder = ranks.Count == 0 ? "已达最高等级" : "选择等级";
             _target.SetItems(ranks, ranks.Any(x => x.Id == cur) ? cur : ranks.FirstOrDefault()?.Id);
         }
         else if (game != null && a != null && courseTech)
         {
             string? cur = select ?? _target.SelectedId;
             var techs = Finesse.CourseTechniques(game, a)
-                .Select(t => new PickItem(t.Technique.Id, t.Technique.DisplayName.ToString(), t.Technique.Icon, Note: $"level {t.Experience.Level}")).ToList();
-            _target.Placeholder = "Choose a technique";
+                .Select(t => new PickItem(t.Technique.Id, t.Technique.DisplayName.ToString(), t.Technique.Icon, Note: $"等级 {t.Experience.Level}")).ToList();
+            _target.Placeholder = "选择技巧";
             _target.SetItems(techs, techs.Any(x => x.Id == cur) ? cur : techs.FirstOrDefault()?.Id);
         }
         else if (game != null && a != null && g is Goal.BankCount or Goal.MoreItems)
         {
             string? cur = select ?? _target.SelectedId;
             var picks = Catalog.Outputs(game, a)
-                .Select(i => new PickItem(i.Id, i.DisplayName.ToString(), Catalog.ItemIcon(game, i.Id), Note: $"have {Queue.BankCount(game, i.Id):N0}")).ToList();
+                .Select(i => new PickItem(i.Id, i.DisplayName.ToString(), Catalog.ItemIcon(game, i.Id), Note: $"现有 {Queue.BankCount(game, i.Id):N0}")).ToList();
             // A step saved before this list existed may point at something else; keep it so editing does not lose it.
             // A new step starts from what the action makes instead of carrying over the last pick.
             if (_editing >= 0 && cur != null && picks.All(x => x.Id != cur) && Catalog.FindItem(game, cur) is { } old)
-                picks.Add(new PickItem(old.Id, old.DisplayName.ToString(), old.Icon, true, "not made by this action"));
-            _target.Placeholder = "Choose what it makes";
+                picks.Add(new PickItem(old.Id, old.DisplayName.ToString(), old.Icon, true, "此动作不会产出"));
+            _target.Placeholder = "选择它产出的物品";
             _target.SetItems(picks, picks.Any(x => x.Id == cur) ? cur : picks.FirstOrDefault()?.Id);
         }
         if (!(g == Goal.Level && !sell)) _target.Disabled = false;
@@ -815,7 +815,7 @@ sealed partial class QueueWindow
             if (mode != null && mode.UnlockRequirements.AreMet)
             {
                 _rewardRow.Visible = true;
-                _reward.Text = $"Use {RewardModes.Name(mode)}{(_do.IsBest ? " where it applies" : "")}";
+                _reward.Text = $"使用{RewardModes.Name(mode)}{(_do.IsBest ? "（在适用处）" : "")}";
                 _rewardHint.Text = RewardModes.What(mode);
             }
         }
@@ -828,12 +828,12 @@ sealed partial class QueueWindow
             UpdateCombatNote(game!);
         }
 
-        _add.Text = _editing >= 0 ? "Save changes" : "Add step";
+        _add.Text = _editing >= 0 ? "保存更改" : "添加步骤";
         _cancelEdit.Visible = _editing >= 0;
         if (_where is not null) _where.Visible = _editing < 0;
 
         ActionRef? now = game == null ? null : Starter.Current(game);
-        _now.Text = game == null ? "Load a character to pick actions." : "Doing now: " + (now?.Label ?? "nothing");
+        _now.Text = game == null ? "载入角色后才能选择动作。" : "当前正在做：" + (now?.Label ?? "无");
         UpdateSummary();
     }
 
@@ -929,7 +929,7 @@ sealed partial class QueueWindow
             if (st.Quantity <= 0 || (openable && !Starter.Openable(st.Item))) continue;
             int n = any.Inventory.GetQuantity(st.Item);
             list.Add(new PickItem(st.Item.Id, st.Item.DisplayName.ToString(), st.Item.Icon, st.IsLocked,
-                st.IsLocked ? (openable ? "locked, never opened" : "locked, never sold") : $"have {n:N0}"));
+                st.IsLocked ? (openable ? "已锁定，不会打开" : "已锁定，不会出售") : $"现有 {n:N0}"));
         }
         return list.DistinctBy(x => x.Id).OrderBy(x => x.Text).ToList();
     }
@@ -943,77 +943,77 @@ sealed partial class QueueWindow
         _addOpens = null;
         _addBlocked = false;
         _add.Disabled = s == null;
-        _add.Text = _editing >= 0 ? "Save changes" : "Add step";
+        _add.Text = _editing >= 0 ? "保存更改" : "添加步骤";
         if (game == null) { _summary.Text = ""; return; }
         if (s == null)
         {
-            _summary.Text = _do.IsOpen ? "Choose a chest or pack to open." : _do.IsSell ? "Choose an item to sell." : _do.Selected == null ? "Choose what to do." : "Choose " + (SelectedGoal == Goal.Level ? "a skill." : SelectedGoal == Goal.Technique ? "a technique." : "an item.");
+            _summary.Text = _do.IsOpen ? "选择要打开的宝箱或卡包。" : _do.IsSell ? "选择要出售的物品。" : _do.Selected == null ? "选择要执行的动作。" : "请选择" + (SelectedGoal == Goal.Level ? "技能。" : SelectedGoal == Goal.Technique ? "技巧。" : "物品。");
             _summary.AddThemeColorOverride("font_color", Kit.Dim);
             return;
         }
         var warn = new List<string>();
-        string text = $"{Queue.Label(s)}, {s.GoalText()}";
-        if (!s.IsSell && !s.IsOpen && !s.IsBest && Finesse.RateNote(game, s.Action) is { Length: > 0 } rate) text += $" ({rate})";
+        string text = $"{Queue.Label(s)}，{s.GoalText()}";
+        if (!s.IsSell && !s.IsOpen && !s.IsBest && Finesse.RateNote(game, s.Action) is { Length: > 0 } rate) text += $"（{rate}）";
         if (s.IsOpen)
         {
             int have = Queue.BankCount(game, s.Item);
-            text = $"Opens {Math.Max(0, have - s.Amount):N0} {s.ItemName} when it runs" + (s.Amount > 0 ? $" and keeps {s.Amount:N0}" : "")
-                + ", or what's there by then. Stops when the bank is full.";
-            if (_target.Selected?.Dim == true) warn.Add("That bank stack is locked, so nothing will be opened.");
+            text = $"运行时会打开 {Math.Max(0, have - s.Amount):N0} 个{s.ItemName}" + (s.Amount > 0 ? $"，保留 {s.Amount:N0} 个" : "")
+                + "，库存不足则打开现有的。仓库满时停止。";
+            if (_target.Selected?.Dim == true) warn.Add("该仓库堆叠已锁定，不会打开任何东西。");
         }
         else if (s.IsSell)
         {
             int have = Queue.BankCount(game, s.Item);
-            text = $"Sells {Math.Max(0, have - s.Amount):N0} {s.ItemName} now and keeps {Math.Min(have, s.Amount):N0}.";
-            if (_target.Selected?.Dim == true) warn.Add("That bank stack is locked, so nothing will be sold.");
+            text = $"现在出售 {Math.Max(0, have - s.Amount):N0} 个{s.ItemName}，保留 {Math.Min(have, s.Amount):N0} 个。";
+            if (_target.Selected?.Dim == true) warn.Add("该仓库堆叠已锁定，不会出售任何东西。");
         }
         else
         {
             var belt = _do.Selected is ActionRef sel ? Toolbelt.Missing(game, sel) : new List<Toolbelt.Need>();
             foreach (var n in belt)
             {
-                string what = $"{n.Condition.Item.DisplayName} in the {n.Skill} toolbelt";
-                if (n.Have > 0) text += $". Puts {what} first (you have {n.Have:N0})";
-                else warn.Add($"Needs {what}, and there is none in the bank: get one first.");
+                string what = $"{n.Skill}工具带中的{n.Condition.Item.DisplayName}";
+                if (n.Have > 0) text += $"。会先放入{what}（你有 {n.Have:N0}）";
+                else warn.Add($"需要{what}，但仓库里没有：请先准备一个。");
             }
             if (_do.Selected is ActionRef need && _queue.SetOf(s) is not null)
             {
                 var keep = Toolbelt.Needs(game, need).Where(nb => nb.IsMet).ToList();
                 if (keep.Count > 0)
-                    text += $". Needs {string.Join(", ", keep.Select(nb => nb.Item.DisplayName.ToString()))} in the {keep[0].Component.Entity.DisplayName} toolbelt: they go back on after the set, so the set can't take them off";
+                    text += $"。需要{keep[0].Component.Entity.DisplayName}工具带中的{string.Join("、", keep.Select(nb => nb.Item.DisplayName.ToString()))}：戴上套装后它们会被放回，因此套装无法将其取下";
             }
             // Locked only by a toolbelt item the step will put in place is not really locked.
             bool lockedByBeltOnly = belt.Count > 0 && belt.All(n => n.Have > 0) && _do.SelectedChoice?.Key is object key && Toolbelt.OnlyBelt(key);
             if (s.IsGold)
             {
-                text += ". Picks what makes the most GP per hour " + s.Funding switch
+                text += "。会挑选每小时金币最多的动作" + s.Funding switch
                 {
-                    Funding.None => "from actions that use nothing from the bank",
-                    Funding.Self => "counting the time to gather the ingredients, gathers them first and never touches your bank stock of them",
-                    _ => "from what you can do with what is in the bank",
-                } + ", and switches as you level" + (s.SellOutput ? "; sells what it makes" : "; keeps what it makes (sell it with Hold or by hand)");
-                if (RewardModes.AnvilUnlocked(game, s.Action.Entity)) text += "; smithing uses the Sacrificial Anvil (GP straight away, a little more than selling)";
-                if (PlanData.Get(_queue.Folder, _queue.Log) == null) warn.Add("The planner's data is not loaded yet, so it cannot rank actions by GP.");
+                    Funding.None => "（只限不从仓库取用任何东西的动作）",
+                    Funding.Self => "（计入采集材料的时间，且会先自行采集，绝不动用你仓库里的这些材料）",
+                    _ => "（只限用仓库现有材料能做的动作）",
+                } + "，并随等级提升而切换" + (s.SellOutput ? "；产出后立即出售" : "；保留产出（可用「货舱」出售或手动出售）");
+                if (RewardModes.AnvilUnlocked(game, s.Action.Entity)) text += "；锻造会使用献祭砧台（直接获得金币，略多于出售）";
+                if (PlanData.Get(_queue.Folder, _queue.Log) == null) warn.Add("规划器的数据尚未载入，因此无法按金币为动作排名。");
             }
             else if (s.IsBest && !s.IsTech && !s.IsMastery && s.Funding == Funding.Bank)
-                text += ". Only what the bank has the ingredients for";
+                text += "。只包含仓库备齐材料的动作";
             else if (s.IsBest && !s.IsTech && !s.IsMastery && s.Funding != Funding.Bank)
             {
-                text += s.Funding == Funding.None ? ". Only actions that use nothing from the bank"
-                    : ". Ranks by XP per hour counting the time to gather the ingredients, gathers them first and never touches your bank stock of them"
-                      + (_queue.State.SelfBuys ? "; buys what no skill makes from the shop" : "");
-                if (PlanData.Get(_queue.Folder, _queue.Log) == null) warn.Add("The planner's data is not loaded yet, so it cannot rank actions.");
+                text += s.Funding == Funding.None ? "。只包含不从仓库取用任何东西的动作"
+                    : "。按每小时经验排名，计入采集材料的时间，且会先自行采集，绝不动用你仓库里的这些材料"
+                      + (_queue.State.SelfBuys ? "；对于没有技能能制作的东西会从商店购买" : "");
+                if (PlanData.Get(_queue.Folder, _queue.Log) == null) warn.Add("规划器的数据尚未载入，因此无法为动作排名。");
             }
             if (s.IsBest && !s.IsTech && !s.IsMastery) text += TopPicks(game, s);
-            if (s.UseRewardMode) text += _do.IsBest ? ". Uses the skill's other mode where it applies (put back after)" : ". " + _reward.Text.Split(':')[0] + " (put back after)";
+            if (s.UseRewardMode) text += _do.IsBest ? "。会在适用处使用该技能的另一种模式（结束后恢复原状）" : "。" + _reward.Text + "（结束后恢复原状）";
             else if (!s.IsGold && _do.Selected is ActionRef ra && RewardModes.For(game, ra, out var rr) is { } rm && rr?.CurrentRewardMode != null)
                 text += s.Goal is Goal.BankCount or Goal.MoreItems
-                    ? $". Turns {RewardModes.Name(rm)} off while it runs: it would use up what this step counts"
-                    : $". Turns {RewardModes.Name(rm)} off while it runs (tick it above to keep it)";
+                    ? $"。运行时关闭「{RewardModes.Name(rm)}」：它会消耗掉此步骤所要统计的物品"
+                    : $"。运行时关闭「{RewardModes.Name(rm)}」（在上方勾选即可保留）";
             // Locked for you: never queued without what opens it. Steps before it in the queue count (a training
             // step to the level, a study step for the observation).
             if (EditingStep is { Group.Length: > 0 } ge)
-                text += $". Part of \"{ge.GroupName}\": its action and place stay, so change its amounts, goal or gear";
+                text += $"。属于分组「{ge.GroupName}」：动作与位置不可更改，只能修改数量、目标或装备";
             else if ((!s.IsBest || s.Action.Target == Starter.BestTarget) && !s.IsSlayer && !lockedByBeltOnly && Opener.IsShut(game, s.Action))
             {
                 int at = _editing >= 0 ? _editing : InsertAt();
@@ -1024,114 +1024,114 @@ sealed partial class QueueWindow
                     if (open is { Count: > 0 })
                     {
                         _addOpens = open;
-                        _add.Text = (_editing >= 0 ? "Save" : "Add") + $" with {open.Count} step{(open.Count == 1 ? "" : "s")} that open it";
-                        warn.Add($"Locked: {left}. It goes in after {string.Join(", ", open.Select(o => $"{Queue.Label(o)} {o.GoalText()}"))}.");
+                        _add.Text = (_editing >= 0 ? "保存" : "添加") + $"（连同 {open.Count} 个解锁步骤）";
+                        warn.Add($"已锁定：{left}。将先添加 {string.Join("、", open.Select(o => $"{Queue.Label(o)} {o.GoalText()}"))}，再添加此步骤。");
                     }
                     else
                     {
                         _addBlocked = true;
                         _add.Disabled = true;
-                        warn.Add($"Locked: {left}. Course can't plan the way there (a quest, or an item you need), so it can't be added until it opens.");
+                        warn.Add($"已锁定：{left}。航线无法规划到达它的途径（任务，或你需要的某件物品），因此在解锁前无法添加。");
                     }
                 }
             }
             if (s.Goal == Goal.Level && Queue.Level(game, s.Skill) >= s.Amount)
-                warn.Add($"{s.SkillName} is already level {Queue.Level(game, s.Skill)}, so this step would be skipped.");
+                warn.Add($"{s.SkillName}已经是 {Queue.Level(game, s.Skill)} 级，此步骤会被跳过。");
             if (s.Goal == Goal.BankCount && Queue.BankCount(game, s.Item) >= s.Amount)
-                warn.Add($"The bank already holds {Queue.BankCount(game, s.Item):N0} {s.ItemName}, so this step would be skipped.");
-            if (s.Goal == Goal.BankCount) text += $" (have {Queue.BankCount(game, s.Item):N0})";
+                warn.Add($"仓库已有 {Queue.BankCount(game, s.Item):N0} 个{s.ItemName}，此步骤会被跳过。");
+            if (s.Goal == Goal.BankCount) text += $"（现有 {Queue.BankCount(game, s.Item):N0}）";
             if (PlanData.Loaded is { } sd && Queue.Shortfall(game, sd, s) is { Count: > 0 } sf)
-                warn.Add($"Not enough {string.Join(" or ", sf.Select(x => x.Name))} in the bank for all of it (it needs {string.Join(", ", sf.Select(x => $"{x.Need:N0} {x.Name}, you have {x.Have:N0}"))}), so the step stops when it runs out. Once it's added, right-click it and pick Make what it needs first.");
+                warn.Add($"仓库里的{string.Join("或", sf.Select(x => x.Name))}不足以完成全部（需要 {string.Join("，", sf.Select(x => $"{x.Name} {x.Need:N0} 个，你有 {x.Have:N0} 个"))}），因此材料耗尽时步骤会停止。添加后右键单击它并选择「先制作所需材料」。");
             if (s.Goal == Goal.JournalLevel && Hunting.Animal(game, s.Action) is { } shunt)
             {
                 var jx = shunt.JournalEntry.Experience;
-                text += $" (journal level {jx.Level} now)";
+                text += $"（日志当前 {jx.Level} 级）";
                 double jrate = Hunting.JournalXpPerHour(game, shunt);
-                if (jx.Level >= s.Amount) warn.Add($"Its journal is already level {jx.Level}, so this step would be skipped.");
+                if (jx.Level >= s.Amount) warn.Add($"它的日志已经是 {jx.Level} 级，此步骤会被跳过。");
                 else if (jrate > 0)
-                    text += $". About {Duration(Math.Max(0, jx.Table.GetXpForLevel(Math.Min(s.Amount, jx.LevelCap)) - jx.Xp) / jrate)} at {jrate:N0} journal XP an hour";
+                    text += $"。约需 {Duration(Math.Max(0, jx.Table.GetXpForLevel(Math.Min(s.Amount, jx.LevelCap)) - jx.Xp) / jrate)}（每小时 {jrate:N0} 日志经验）";
             }
             if (s.Goal == Goal.Technique && Finesse.Technique(game, s.Item) is { } stech && stech.Experience.Level >= s.Amount)
-                warn.Add($"{s.ItemName} is already level {stech.Experience.Level}, so this step would be skipped.");
+                warn.Add($"{s.ItemName}已经是 {stech.Experience.Level} 级，此步骤会被跳过。");
             if (s.Goal is Goal.Knowledge or Goal.MinorNodes && Queue.Constellation(game, s.Action) is { } scon)
             {
                 int knowNeed = s.Goal == Goal.Knowledge ? s.Amount : Queue.NodeKnowledge(scon.Constellation, s.Amount);
-                text += $" ({scon.Knowledge:N0} knowledge now" + (s.Goal == Goal.MinorNodes && knowNeed > 0 ? $", node {s.Amount} opens at {knowNeed:N0}" : "") + ")";
-                if (knowNeed < 0) warn.Add($"{s.ItemName} has {scon.Constellation.MinorNodeUnlockKnowledge.Count} minor nodes, so this step would be skipped.");
-                else if (scon.Knowledge >= knowNeed) warn.Add($"{s.ItemName} has that much knowledge already, so this step would be skipped.");
-                if (s.Goal == Goal.MinorNodes) text += ". You unlock the node yourself on the Astrology page; the step stops once you can";
+                text += $"（现有 {scon.Knowledge:N0} 知识" + (s.Goal == Goal.MinorNodes && knowNeed > 0 ? $"，解锁次级节点 {s.Amount} 需要 {knowNeed:N0}" : "") + "）";
+                if (knowNeed < 0) warn.Add($"{s.ItemName}共有 {scon.Constellation.MinorNodeUnlockKnowledge.Count} 个次级节点，此步骤会被跳过。");
+                else if (scon.Knowledge >= knowNeed) warn.Add($"{s.ItemName}的知识已达该数量，此步骤会被跳过。");
+                if (s.Goal == Goal.MinorNodes) text += "。次级节点需你在星象学页面自行解锁；达到条件后步骤即停止";
             }
             if (s.IsMastery && Mastery.Guild(game, s.Action.Entity) is { } mg)
             {
                 // Points now and the time to the rank, the first few tasks it will do, and the ones that need the player.
                 string mEnt = s.Action.Entity;
-                text += $" ({mg.CurrentPoints:N0} points now";
+                text += $"（现有 {mg.CurrentPoints:N0} 分";
                 if (s.Goal == Goal.MasteryRank)
                 {
-                    if (Mastery.HoursTo(game, mEnt, s.Item) is double mHours) { if (mHours > 0) text += $", about {Duration(mHours)} of tasks to go"; }
+                    if (Mastery.HoursTo(game, mEnt, s.Item) is double mHours) { if (mHours > 0) text += $"，任务约还需 {Duration(mHours)}"; }
                     else if (Mastery.ShortOf(game, mEnt, s.Item) is double mShort && mShort > 0)
-                        text += $"; the tasks Course can time fall {mShort:N0} point{(mShort == 1 ? "" : "s")} short of it, the rest are yours or untimed";
+                        text += $"；航线能计时的任务还差 {mShort:N0} 分，其余由你完成或无法计时";
                 }
-                text += ")";
+                text += "）";
                 text += s.Funding switch
                 {
-                    Funding.None => ". Only tasks whose action uses nothing from the bank",
-                    Funding.Self => ". Gathers the ingredients itself and never touches your bank stock of them",
-                    _ => ". Only tasks whose action the bank has the ingredients for",
+                    Funding.None => "。只包含其动作不从仓库取用任何东西的任务",
+                    Funding.Self => "。会自行采集材料，绝不动用你仓库里的这些材料",
+                    _ => "。只包含其动作所需材料仓库已备齐的任务",
                 };
                 var mPlan = Mastery.Plan(game, mEnt, s.Funding);
                 if (mPlan.Count > 0)
-                    text += ". Quickest points first: " + string.Join(", ", mPlan.Take(3).Select((mp, mi) =>
-                        $"{mi + 1}. {Mastery.Describe(mp.Task)} ({mp.Points} pt{(mp.Points == 1 ? "" : "s")}" + (double.IsNaN(mp.Hours) ? "" : ", " + Duration(mp.Hours)) + ")"));
-                else warn.Add("No open task Course can work on with these settings.");
+                    text += "。优先做单位时间得分最高的：" + string.Join("，", mPlan.Take(3).Select((mp, mi) =>
+                        $"{mi + 1}. {Mastery.Describe(mp.Task)}（{mp.Points} 分" + (double.IsNaN(mp.Hours) ? "" : "，" + Duration(mp.Hours)) + "）"));
+                else warn.Add("按当前设置，没有航线能处理的开放任务。");
                 if (_queue.State.MasteryTune && Catalog.Skills(game).FirstOrDefault(msk => msk.Id == mEnt)?.Actions.Any(mac => Mastery.FishSpot(game, mac.Ref) != null) == true)
-                    text += ". Picks the priority fish and bait that help each task (put back after)";
+                    text += "。会挑选有助于各任务的优先级鱼类与诱饵（结束后恢复原状）";
                 if (_queue.State.HuntTune && Catalog.Skills(game).FirstOrDefault(msk => msk.Id == mEnt)?.Actions.Any(mac => Hunting.Animal(game, mac.Ref) != null) == true)
-                    text += ". Goes trapless or puts on the best trap, and bait for tasks that count only baited catches (put back after)";
+                    text += "。不使用陷阱或装上最佳陷阱，并为只统计诱饵捕获的任务启用诱饵（结束后恢复原状）";
                 var mYours = Mastery.Yours(game, mEnt);
                 if (mYours.Count > 0)
-                    text += $". Yours to do ({mYours.Count}): " + string.Join(", ", mYours.Take(4).Select(Mastery.YoursText))
-                            + (mYours.Count > 4 ? $" and {mYours.Count - 4} more" : "");
+                    text += $"。需要你亲自完成的（{mYours.Count}）：" + string.Join("、", mYours.Take(4).Select(Mastery.YoursText))
+                            + (mYours.Count > 4 ? $" 等另外 {mYours.Count - 4} 项" : "");
             }
             // Hunting one animal: how it will trap it, the chance, and about how many an hour.
             if (!s.IsBest && _do.Selected is ActionRef hRef && Hunting.Animal(game, hRef) is { } hAnimal)
             {
-                if (Hunting.Best(game, hAnimal) is not { } hSet) warn.Add($"No trap for {hAnimal.Animal.DisplayName} in the bank, and trapless isn't unlocked for it: make some in Crafting first.");
+                if (Hunting.Best(game, hAnimal) is not { } hSet) warn.Add($"仓库里没有适合{hAnimal.Animal.DisplayName}的陷阱，且尚未解锁无陷阱方式：请先在制造中制作一些。");
                 else
                 {
                     double hPer = 1 / Math.Max(1e-9, Hunting.Pace(hAnimal, hSet.Chance).Hours);
-                    string how = hSet.Trapless ? "trapless" : $"with {hSet.Trap!.DisplayName}";
+                    string how = hSet.Trapless ? "不使用陷阱" : $"使用{hSet.Trap!.DisplayName}";
                     text += _queue.State.HuntTune
-                        ? $". Hunts {how} ({hSet.Chance:P0} to trap, about {hPer:N0} an hour; put back after)"
-                        : $". About {1 / Math.Max(1e-9, Hunting.Pace(hAnimal, hAnimal.Stats.TrappingSuccessChance.Value).Hours):N0} an hour with the trap it has on";
+                        ? $"。狩猎方式：{how}（捕获概率 {hSet.Chance:P0}，每小时约 {hPer:N0} 只；结束后恢复原状）"
+                        : $"。使用当前装着的陷阱，每小时约 {1 / Math.Max(1e-9, Hunting.Pace(hAnimal, hAnimal.Stats.TrappingSuccessChance.Value).Hours):N0} 只";
                 }
             }
             if (_beltRow.Visible && _queue.SetOf(s) is BeltSet bset)
             {
-                text += $". Puts on toolbelt set {bset.Name}";
-                var refills = bset.Slots.Where(b => b.Refill > 0).Select(b => $"{Catalog.FindItem(game, b.Item)?.DisplayName} up to {b.Refill:N0}").ToList();
-                if (refills.Count > 0) text += $" (refills {string.Join(", ", refills)} when they run out)";
-                if (!_queue.State.AutoGear) warn.Add("Gear and toolbelt swapping is off in Options, so the set will not be put on.");
+                text += $"。会装上工具带套装「{bset.Name}」";
+                var refills = bset.Slots.Where(b => b.Refill > 0).Select(b => $"{Catalog.FindItem(game, b.Item)?.DisplayName} 补满至 {b.Refill:N0}").ToList();
+                if (refills.Count > 0) text += $"（用尽后补满：{string.Join("，", refills)}）";
+                if (!_queue.State.AutoGear) warn.Add("选项中的装备与工具带切换已关闭，因此不会装上该套装。");
             }
             if (_gearRow.Visible)
             {
                 string? g = Gear.Wanted(game, _queue.State, s);
-                if (!_queue.State.AutoGear) text += ". Loadout swapping is off in Options, so gear stays as it is";
-                else if (g == null) text += ". Gear stays as it is";
+                if (!_queue.State.AutoGear) text += "。选项中的配装切换已关闭，装备保持不变";
+                else if (g == null) text += "。装备保持不变";
                 else
                 {
                     Gear.Choice? c = Gear.Loadouts(game).FirstOrDefault(l => l.Id == g);
-                    text += $". Wears {c?.Name ?? g}";
-                    if (c is { Unlocked: false }) warn.Add($"Loadout {c.Name} is locked, so gear will not change.");
+                    text += $"。会穿戴 {c?.Name ?? g}";
+                    if (c is { Unlocked: false }) warn.Add($"配装「{c.Name}」已锁定，装备不会更换。");
                 }
                 if (_queue.State.AutoGear)
                 {
-                    if (s.Weapon == CombatSetup.Best) text += ", with the best weapon and stance you own for it";
-                    else if (s.Weapon.Length > 0) text += $", holding {_weapon.GetItemText(_weapon.Selected)}";
-                    if (s.Stance.Length > 0 && s.Weapon != CombatSetup.Best) text += $", {_stance.GetItemText(_stance.Selected)} stance";
+                    if (s.Weapon == CombatSetup.Best) text += "，并使用你拥有的对此最佳武器与姿态";
+                    else if (s.Weapon.Length > 0) text += $"，手持 {_weapon.GetItemText(_weapon.Selected)}";
+                    if (s.Stance.Length > 0 && s.Weapon != CombatSetup.Best) text += $"，{_stance.GetItemText(_stance.Selected)}姿态";
                 }
             }
-            text += ".";
+            text += "。";
         }
         _summary.Text = warn.Count == 0 ? text : text + "  " + string.Join("  ", warn);
         _summary.AddThemeColorOverride("font_color", warn.Count == 0 ? Kit.Good : Kit.Gold);
@@ -1148,8 +1148,8 @@ sealed partial class QueueWindow
             return new Step
             {
                 Action = _do.IsOpen
-                    ? new ActionRef { Entity = Starter.OpenEntity, Label = $"Open from bank: {item.Text}" }
-                    : new ActionRef { Entity = Starter.SellEntity, Label = $"Sell from bank: {item.Text}" },
+                    ? new ActionRef { Entity = Starter.OpenEntity, Label = $"从仓库打开：{item.Text}" }
+                    : new ActionRef { Entity = Starter.SellEntity, Label = $"从仓库出售：{item.Text}" },
                 Goal = Goal.BankCount, Amount = AmountValue(), Item = item.Id, ItemName = item.Text,
             };
         }
@@ -1223,7 +1223,7 @@ sealed partial class QueueWindow
                 s.GroupName = was.GroupName;
                 opens.Clear();
             }
-            else if (opens.Count > 0) Queue.AsGroup(opens.Append(s), $"{Queue.Label(s)}, {s.GoalText()}");
+            else if (opens.Count > 0) Queue.AsGroup(opens.Append(s), $"{Queue.Label(s)}，{s.GoalText()}");
             StopEditing();
             _queue.Replace(at, s);
             if (opens.Count > 0) _queue.Insert(at, opens);
@@ -1231,7 +1231,7 @@ sealed partial class QueueWindow
             return;
         }
         int to = InsertAt();
-        _queue.Insert(to, Queue.AsGroup(opens.Append(s), $"{Queue.Label(s)}, {s.GoalText()}"));
+        _queue.Insert(to, Queue.AsGroup(opens.Append(s), $"{Queue.Label(s)}，{s.GoalText()}"));
         _selStep = s;
         UpdateSummary();
     }
@@ -1241,8 +1241,8 @@ sealed partial class QueueWindow
         Game? game = KitGame.Current;
         if (game == null || i < 0 || i >= _queue.State.Steps.Count) return;
         Step s = _queue.State.Steps[i];
-        if (s.IsShop) { _stepHint.Text = "Shop steps can't be edited: remove it and plan the item again."; return; }
-        _stepHint.Text = "drag rows to reorder, double-click to edit";
+        if (s.IsShop) { _stepHint.Text = "商店步骤无法编辑：请移除它并重新规划该物品。"; return; }
+        _stepHint.Text = "拖动行可重新排序，双击可编辑";
         _editing = i;
         _tabPinned = true;
         ShowTab(0);
@@ -1295,7 +1295,7 @@ sealed partial class QueueWindow
         Game? game = KitGame.Current;
         PlanData? data = PlanData.Get(_queue.Folder, _queue.Log);
         if (game == null) return;
-        if (data == null) { _planNote.Text = $"Planner data: {PlanData.State}. It comes from {PlanData.Url} and is kept for offline use."; return; }
+        if (data == null) { _planNote.Text = $"规划器数据：{PlanData.State}。数据来自 {PlanData.Url}，并会保留供离线使用。"; return; }
         // Every item: made by a skill, dropped by a monster, from Farming or Ranching, or (dimmed) none of those.
         var makeable = new HashSet<string>(data.Rates.SelectMany(r => r.Out.Select(o => o.Item)));
         // Short id to the game's id, once (it searched every item for every item).
@@ -1305,10 +1305,10 @@ sealed partial class QueueWindow
             {
                 string? full = fullOf.TryGetValue(kv.Key, out string? f) ? f : null;
                 string? note = makeable.Contains(kv.Key) ? null
-                    : Catalog.MonsterFor(game, kv.Key) != null ? "monster drop"
+                    : Catalog.MonsterFor(game, kv.Key) != null ? "怪物掉落"
                     : full != null && Catalog.PassiveSource(game, full) is string p ? p.Replace("the ", "")
-                    : "quest, shop or chest only";
-                return new PickItem(kv.Key, kv.Value, full == null ? null : Catalog.ItemIcon(game, full), note == "quest, shop or chest only", note ?? "");
+                    : "仅来自任务、商店或宝箱";
+                return new PickItem(kv.Key, kv.Value, full == null ? null : Catalog.ItemIcon(game, full), note == "仅来自任务、商店或宝箱", note ?? "");
             }).ToList();
         _planItem.SetItems(picks);
         MakePlan();
@@ -1319,7 +1319,7 @@ sealed partial class QueueWindow
         _planTable.Clear();
         _plan = new();
         _planAdd.Disabled = true;
-        _planAdd.Text = "Add these steps to the queue";
+        _planAdd.Text = "把这些步骤添加到队列";
         _planTotal.Text = _planKey.Text = "";
         _planNote.AddThemeColorOverride("font_color", Kit.Dim);
         Game? game = KitGame.Current;
@@ -1327,9 +1327,9 @@ sealed partial class QueueWindow
         if (game == null || data == null || _planItem.SelectedId == null)
         {
             TreeItem empty = _planTable.CreateItem(_planTable.CreateItem());
-            empty.SetText(0, game == null ? "Load a character to plan."
-                : data == null ? "The planner's data is still loading. It downloads once a day; try again in a moment."
-                : "Choose an item above to see every step that gets it, ingredients first.");
+            empty.SetText(0, game == null ? "载入角色后才能规划。"
+                : data == null ? "规划器的数据仍在载入。它每天下载一次，请稍后再试。"
+                : "在上方选择一个物品，查看获取它的全部步骤（材料在前）。");
             empty.SetCustomColor(0, Kit.Dim);
             for (int c = 0; c < 4; c++) empty.SetSelectable(c, false);
             if (data != null) _planNote.Text = "";
@@ -1352,19 +1352,19 @@ sealed partial class QueueWindow
         foreach (Step train in steps.Where(s => s.IsBest && s.Goal == Goal.Level))
         {
             TreeItem row = _planTable.CreateItem(root);
-            row.SetText(0, $"{++n}. {train.Action.Label} to level {train.Amount}");
+            row.SetText(0, $"{++n}. {train.Action.Label} 直到 {train.Amount} 级");
             row.SetIcon(0, Kit.Icon(Catalog.ActionIcon(game, train.Action)));
-            row.SetText(1, "(levels up first)");
+            row.SetText(1, "（先升级）");
             row.SetCustomColor(0, Kit.Link);
         }
         foreach (Step watch in steps.Where(s => s.Goal == Goal.Observed))
         {
             TreeItem row = _planTable.CreateItem(root);
-            row.SetText(0, $"{++n}. {watch.Action.Label} until you observe {watch.ItemName}");
+            row.SetText(0, $"{++n}. {watch.Action.Label} 直到观测到{watch.ItemName}");
             row.SetIcon(0, Kit.Icon(Catalog.ActionIcon(game, watch.Action)));
-            row.SetText(1, watch.Opens != null ? $"(opens {watch.Opens.Label})" : "");
-            row.SetText(3, "depends on luck");
-            row.SetTooltipText(0, "Observations come at random while you study the constellation. The step ends once you have seen it.");
+            row.SetText(1, watch.Opens != null ? $"（解锁{watch.Opens.Label}）" : "");
+            row.SetText(3, "看运气");
+            row.SetTooltipText(0, "观测是在你研究星座时随机出现的。看到它之后步骤即结束。");
             row.SetCustomColor(0, Kit.Link);
         }
         foreach (PlanLine l in _plan)
@@ -1372,70 +1372,70 @@ sealed partial class QueueWindow
             TreeItem row = _planTable.CreateItem(root);
             if (l.Box.Length > 0)
             {
-                row.SetText(0, $"{++n}. Open {l.BoxName} from the bank");
+                row.SetText(0, $"{++n}. 从仓库打开{l.BoxName}");
                 row.SetIcon(0, Kit.Icon(Catalog.ItemIcon(game, l.Box)));
                 row.SetText(1, $"{l.Target:N0} {l.ItemName}");
                 row.SetText(2, l.Have.ToString("N0"));
-                row.SetText(3, "instant");
+                row.SetText(3, "立即");
                 continue;
             }
             if (l.Gold || l.Shop.Length > 0)
             {
                 // Earn GP for the shop, then buy: both are queue steps.
-                row.SetText(0, l.Gold ? $"{++n}. Most GP: any skill (for the shop)" : $"{++n}. {l.Action!.Label} ({l.Cost})");
+                row.SetText(0, l.Gold ? $"{++n}. 最多金币：任意技能（为商店赚取）" : $"{++n}. {l.Action!.Label}（{l.Cost}）");
                 row.SetIcon(0, Kit.Icon(l.Gold ? null : Catalog.ItemIcon(game, Planner.FullIdOf(l))));
-                row.SetText(1, l.Gold ? $"{l.Target:N0} GP" : $"{l.Target:N0} {l.ItemName}");
+                row.SetText(1, l.Gold ? $"{l.Target:N0} 金币" : $"{l.Target:N0} {l.ItemName}");
                 row.SetText(2, l.Have.ToString("N0"));
-                row.SetText(3, l.Gold ? (l.Have >= l.Target ? "ready" : "until you have it") : "instant");
+                row.SetText(3, l.Gold ? (l.Have >= l.Target ? "已备好" : "直到拥有") : "立即");
                 if (l.Problem.Length > 0) { for (int c = 0; c < 4; c++) row.SetCustomColor(c, Kit.Gold); row.SetTooltipText(0, l.Problem); shopProblem = true; }
                 continue;
             }
             string? from = l.Rate == null && !l.Drop ? Catalog.PassiveSource(game, l.Item) : null;
             if (l.Rate == null && from == null && !l.Drop) bring = true;
             if (from != null) passive = true;
-            string what = from != null ? $"From {from} (passive): {l.ItemName}"
-                : l.Drop && l.Action != null ? $"{++n}. {l.Action.Label} (drops it)"
-                : l.Rate == null ? $"Bring {l.ItemName} yourself" + (l.Problem.Contains("avoid") || l.Problem.StartsWith("only ") ? $" ({l.Problem})" : "") : $"{++n}. {l.Rate.Skill}: {l.Rate.Name}";
-            row.SetText(0, l.Rate != null && l.Unlock is { Count: > 0 } ? $"{what}  (after opening it)"
-                : l.Rate != null && l.LevelNeeded > 0 ? $"{what}  (after training to {l.LevelNeeded})" : what);
+            string what = from != null ? $"来自{from}（被动）：{l.ItemName}"
+                : l.Drop && l.Action != null ? $"{++n}. {l.Action.Label}（掉落）"
+                : l.Rate == null ? $"请自备{l.ItemName}" + (l.Problem.Contains("避免") || l.Problem.Contains("未解锁") ? $"（{l.Problem}）" : "") : $"{++n}. {l.Rate.Skill}：{l.Rate.Name}";
+            row.SetText(0, l.Rate != null && l.Unlock is { Count: > 0 } ? $"{what}（打开后）"
+                : l.Rate != null && l.LevelNeeded > 0 ? $"{what}（练到 {l.LevelNeeded} 级后）" : what);
             if (l.Problem.Length > 0) row.SetTooltipText(0, l.Problem);
             if (l.Action != null) row.SetIcon(0, Kit.Icon(Catalog.ActionIcon(game, l.Action)));
             else if (l.Rate == null) row.SetIcon(0, Kit.Icon(Catalog.ItemIcon(game, l.Item)));
             row.SetText(1, $"{l.Target:N0} {l.ItemName}");
             row.SetText(2, l.Have.ToString("N0"));
-            row.SetText(3, from != null ? (l.Have >= l.Target ? "ready" : "while you play") : l.Drop ? "depends on luck" : l.Rate == null ? "" : Duration(l.Hours));
+            row.SetText(3, from != null ? (l.Have >= l.Target ? "已备好" : "游玩期间") : l.Drop ? "看运气" : l.Rate == null ? "" : Duration(l.Hours));
             if (from != null) for (int c = 0; c < 4; c++) row.SetCustomColor(c, Kit.Link);
             else if (l.Drop) { if (l.Problem.Length > 0) for (int c = 0; c < 4; c++) row.SetCustomColor(c, Kit.Gold); }
             else if (l.Rate == null || (l.Action == null && l.LevelNeeded == 0)) for (int c = 0; c < 4; c++) row.SetCustomColor(c, Kit.Gold);
             hours += l.Hours;
         }
-        string mode = more ? $"To get {amount:N0} more" : $"To have {amount:N0}";
+        string mode = more ? $"再获得 {amount:N0} 个" : $"总共拥有 {amount:N0} 个";
         _planTotal.Text = _plan.Count == 0
-            ? "You already have enough."
-            : $"{mode}: {steps.Count} step{(steps.Count == 1 ? "" : "s")}, about {Duration(hours)} of actions"
-              + (steps.Any(x => x.IsBest && x.Goal == Goal.Level) ? ", plus leveling first" : "")
-              + (steps.Any(x => x.Goal == Goal.Observed) ? ", plus Astrology until the observation shows up" : "") + ".";
+            ? "你已经拥有足够的数量。"
+            : $"{mode}：共 {steps.Count} 个步骤，动作约需 {Duration(hours)}"
+              + (steps.Any(x => x.IsBest && x.Goal == Goal.Level) ? "，外加先升级" : "")
+              + (steps.Any(x => x.Goal == Goal.Observed) ? "，外加研究星象学直到观测出现" : "") + "。";
         var key = new List<string>();
-        if (passive) key.Add("Blue: comes from Farming, Ranching or the mill while you play; not a queue step.");
-        if (bring) key.Add("Yellow: no action makes it, so bring it yourself.");
-        if (shopProblem) key.Add("Yellow shop line: can't buy yet; hover it to see why.");
-        if (_planFrom.Selected == 1) key.Add("Gathers everything; your bank stock stays as it is.");
+        if (passive) key.Add("蓝色：游玩期间由农务、畜牧或磨坊产出；不是队列步骤。");
+        if (bring) key.Add("黄色：没有动作能制作它，请自备。");
+        if (shopProblem) key.Add("黄色商店行：暂时无法购买；悬停可查看原因。");
+        if (_planFrom.Selected == 1) key.Add("全部采集；你的仓库库存保持不变。");
         _planKey.Text = string.Join("  ", key);
         _planKey.Visible = key.Count > 0;
-        bool baseRates = !PlanData.Source.StartsWith("your");
+        bool baseRates = !PlanData.Source.StartsWith("个人速率");
         _planNote.Text = LiveRates.Count == 0
-            ? $"Using {PlanData.Source}." + (baseRates ? " For your own rates, run the Astrolabe Tools desktop app:" : "")
-            : $"Using your own rates for {LiveRates.Skills}, from the game; {PlanData.Source} for the other skills."
-              + (baseRates ? " For your own rates there too, run the Astrolabe Tools desktop app:" : "");
+            ? $"正在使用{PlanData.Source}。" + (baseRates ? "如需使用你自己的速率，请运行星盘工具桌面应用：" : "")
+            : $"正在使用你自己的速率（{LiveRates.Skills}，来自游戏）；其他技能使用{PlanData.Source}。"
+              + (baseRates ? "如需在那里也使用你自己的速率，请运行星盘工具桌面应用：" : "");
         _toolsLink.Visible = baseRates;
         _planAdd.Disabled = steps.Count == 0;
-        if (steps.Count > 0) _planAdd.Text = $"Add {steps.Count} step{(steps.Count == 1 ? "" : "s")} to the queue";
+        if (steps.Count > 0) _planAdd.Text = $"把这 {steps.Count} 个步骤添加到队列";
     }
 
     const string ToolsPage = "https://github.com/Astrolabe-Melvor/tools/releases/latest";
 
     internal static string Duration(double h) =>
-        double.IsInfinity(h) || double.IsNaN(h) ? "?" : h < 1.0 / 60 ? "< 1 min" : h < 1 ? $"{Math.Round(h * 60)} min" : h < 48 ? $"{(int)Math.Round(h * 60) / 60} h {(int)Math.Round(h * 60) % 60} min" : $"{h / 24:0.#} days";
+        double.IsInfinity(h) || double.IsNaN(h) ? "?" : h < 1.0 / 60 ? "< 1 分钟" : h < 1 ? $"{Math.Round(h * 60)} 分钟" : h < 48 ? $"{(int)Math.Round(h * 60) / 60} 小时 {(int)Math.Round(h * 60) % 60} 分钟" : $"{h / 24:0.#} 天";
 
     void AddPlan()
     {
@@ -1443,10 +1443,10 @@ sealed partial class QueueWindow
         var steps = _planner.ToSteps(_plan);
         if (steps.Count == 0) return;
         int to = InsertAt(_planWhere);
-        string item = _planItem.Selected?.Text ?? "the item";
-        _queue.Insert(to, Queue.AsGroup(steps, (_planMode.Selected == 0 ? $"Get {(int)_planAmount.Value:N0} more " : $"Have {(int)_planAmount.Value:N0} ") + item));
+        string item = _planItem.Selected?.Text ?? "该物品";
+        _queue.Insert(to, Queue.AsGroup(steps, (_planMode.Selected == 0 ? $"再获得 {(int)_planAmount.Value:N0} 个" : $"总共拥有 {(int)_planAmount.Value:N0} 个") + item));
         _selStep = steps[^1];
-        _planNote.Text = $"Added {steps.Count} step{(steps.Count == 1 ? "" : "s")} to the queue.";
+        _planNote.Text = $"已向队列添加 {steps.Count} 个步骤。";
         _toolsLink.Visible = false;
         _planNote.AddThemeColorOverride("font_color", Kit.Good);
     }
@@ -1525,7 +1525,7 @@ sealed partial class QueueWindow
         if (days.Count == 0)
         {
             TreeItem r = _history.CreateItem(root);
-            r.SetText(1, _historyShow.Selected == 1 ? "Nothing highlighted. Switch Show to Everything to see the rest, or change what Highlight picks." : "Nothing yet. Start the queue and what it does shows up here.");
+            r.SetText(1, _historyShow.Selected == 1 ? "没有高亮的内容。将「显示」切回「全部内容」可查看其余行，或更改「高亮」的选项。" : "还没有任何记录。启动队列后，它做过的事会显示在这里。");
             r.SetCustomColor(1, Kit.Dim);
         }
     }
@@ -1536,8 +1536,8 @@ sealed partial class QueueWindow
     void LineLook(TreeItem r, HistoryEntry e)
     {
         bool flagged = _queue.Flagged(e), seen = flagged && _queue.Seen(e);
-        r.SetCustomColor(1, flagged ? (seen ? s_seenGold : Kit.Gold) : e.Text.StartsWith("Queue") ? Kit.Link : Kit.Text);
-        r.SetTooltipText(1, flagged && !seen ? e.Text + "\n(click to mark it seen)" : e.Text);
+        r.SetCustomColor(1, flagged ? (seen ? s_seenGold : Kit.Gold) : e.Text.StartsWith("队列") ? Kit.Link : Kit.Text);
+        r.SetTooltipText(1, flagged && !seen ? e.Text + "\n（点击标为已读）" : e.Text);
     }
 
     /// <summary>A day's line: how many lines, and how many still need a look.</summary>
@@ -1546,8 +1546,8 @@ sealed partial class QueueWindow
         var lines = d.GetChildren().Select(c => c.GetMetadata(0).AsInt32()).Where(i => i < _historyRows.Count).Select(i => _historyRows[i]).ToList();
         int look = lines.Count(_queue.NeedsLook);
         DateTime day = lines.Count > 0 ? lines[0].Time.Date : DateTime.Today;
-        string name = day == DateTime.Today ? "Today" : day == DateTime.Today.AddDays(-1) ? "Yesterday" : day.ToString("dddd, MMM d");
-        d.SetText(1, $"{name}  ({lines.Count:N0} line{(lines.Count == 1 ? "" : "s")}{(look > 0 ? $", {look} need a look" : "")})");
+        string name = day == DateTime.Today ? "今天" : day == DateTime.Today.AddDays(-1) ? "昨天" : day.ToString("M月d日");
+        d.SetText(1, $"{name}（{lines.Count:N0} 行{(look > 0 ? $"，{look} 条待查看" : "")}）");
         d.SetCustomColor(1, look > 0 ? Kit.Gold : Kit.Parchment);
     }
 
@@ -1570,7 +1570,7 @@ sealed partial class QueueWindow
         _badgeFor = key;
         int n = h.Count(_queue.NeedsLook);
         _tabs[3].Text = n > 0 ? $"{s_tabNames[3]} ({n})" : s_tabNames[3];
-        _tabs[3].TooltipText = n > 0 ? $"{n} highlighted line{(n == 1 ? "" : "s")} you haven't looked at yet" : "";
+        _tabs[3].TooltipText = n > 0 ? $"还有 {n} 条高亮行尚未查看" : "";
         _historySeeAll.Disabled = n == 0;
     }
 
@@ -1622,10 +1622,10 @@ sealed partial class QueueWindow
             _historyClear.AddChild(_clearMenu);
         }
         _clearMenu.Clear();
-        _clearMenu.AddItem("Everything before today", 0);
-        _clearMenu.AddItem("Everything older than a week", 1);
+        _clearMenu.AddItem("今天之前的全部", 0);
+        _clearMenu.AddItem("早于一周的全部", 1);
         _clearMenu.AddSeparator();
-        _clearMenu.AddItem("All of it", 2);
+        _clearMenu.AddItem("全部内容", 2);
         _clearMenu.Position = (Vector2I)(_historyClear.GetScreenPosition() + new Vector2(0, _historyClear.Size.Y * _historyClear.GetGlobalTransformWithCanvas().Scale.Y));
         _clearMenu.Popup();
     }
@@ -1634,13 +1634,13 @@ sealed partial class QueueWindow
     {
         var lines = ShownHistory().Select(e => $"{e.Time:yyyy-MM-dd HH:mm}  {e.Text}").ToList();
         DisplayServer.ClipboardSet(string.Join("\n", lines));
-        _status.Text = $"Copied {lines.Count} history line{(lines.Count == 1 ? "" : "s")}.";
+        _status.Text = $"已复制 {lines.Count} 条历史记录。";
     }
 
     // ---- options ----
     // Four sections picked from a list on the left; only the picked one shows.
 
-    static readonly string[] s_optNames = { "Queue", "Gear and combat", "Thieving and agility", "Display" };
+    static readonly string[] s_optNames = { "队列", "装备与战斗", "扒窃与灵巧", "显示" };
     readonly Button[] _optNav = new Button[4];
     readonly VBoxContainer[] _optPages = new VBoxContainer[4];
     int _optPage;
@@ -1674,77 +1674,77 @@ sealed partial class QueueWindow
 
         // Queue
         VBoxContainer q = _optPages[0];
-        Setting(q, "Start over when this queue ends", "Saved with the queue, so each saved queue has its own.", s => s.Loop, (s, v) => s.Loop = v);
+        Setting(q, "此队列结束后重新开始", "随队列一起保存，因此每个已保存的队列都有自己的设置。", s => s.Loop, (s, v) => s.Loop = v);
         // Taking finished steps off: this queue's own choice (saved with it), or the default for every queue.
         _removeHere = new OptionButton { CustomMinimumSize = new Vector2(260, 0) };
-        _removeHere.AddItem("the default");
-        _removeHere.AddItem("yes");
-        _removeHere.AddItem("no");
+        _removeHere.AddItem("默认");
+        _removeHere.AddItem("是");
+        _removeHere.AddItem("否");
         _removeHere.ItemSelected += i => _queue.SetOption(st => st.RemoveHere = i == 1 ? true : i == 2 ? false : null);
-        q.AddChild(Kit.Row(Kit.Label("This queue takes finished steps off the list:", null, 14), _removeHere));
-        Setting(q, "Default: take finished steps off the list", "For queues that don't choose (above). Kept while a queue loops. Skipped steps stay so you can see them.", s => s.RemoveFinished, (s, v) => s.RemoveFinished = v);
+        q.AddChild(Kit.Row(Kit.Label("此队列自动移除已完成步骤：", null, 14), _removeHere));
+        Setting(q, "默认：移除已完成步骤", "适用于上方未单独选择的队列。队列循环期间会保留。已跳过的步骤会留下，方便你查看。", s => s.RemoveFinished, (s, v) => s.RemoveFinished = v);
         // Then another saved queue (a maintenance queue after a to-do queue, say), before the idle action.
         _thenPick = new OptionButton { CustomMinimumSize = new Vector2(260, 0) };
         _thenPick.ItemSelected += i => _queue.SetOption(st => st.Then = i <= 0 ? "" : _thenPick.GetItemText((int)i));
         var thenBox = new VBoxContainer();
         thenBox.AddThemeConstantOverride("separation", 0);
-        thenBox.AddChild(Kit.Row(Kit.Label("When this queue ends, load and start:", null, 14), _thenPick));
-        thenBox.AddChild(Indent(Hint("A saved queue. Saved with this queue; the idle action waits until the last queue in the chain ends. Start over (above) wins over this."), 0));
+        thenBox.AddChild(Kit.Row(Kit.Label("此队列结束后，载入并开始：", null, 14), _thenPick));
+        thenBox.AddChild(Indent(Hint("一个已保存的队列。随此队列一起保存；空闲动作会等到队列链中最后一个队列结束后才执行。上方的「重新开始」优先于此项。"), 0));
         q.AddChild(thenBox);
-        Setting(q, "Pause when the bank is full", "", s => s.BankGuard, (s, v) => s.BankGuard = v);
+        Setting(q, "仓库满时暂停", "", s => s.BankGuard, (s, v) => s.BankGuard = v);
         // Deaths: each one loses an equipped item (or 10% of a stack), so a step that keeps killing you is stopped.
         _deathLimit = Kit.Spin(new SpinBox { MinValue = 0, MaxValue = 20, Value = _queue.State.DeathLimit, CustomMinimumSize = new Vector2(80, 0),
-            TooltipText = "Deaths on one step, in combat, thieving or agility. 0: never act on deaths." });
+            TooltipText = "同一步骤中的死亡次数（战斗、扒窃或灵巧）。0：不因死亡采取任何处理。" });
         _deathLimit.ValueChanged += v => _queue.SetOption(st => st.DeathLimit = (int)v);
         _deathDo = new OptionButton { CustomMinimumSize = new Vector2(220, 0) };
-        _deathDo.AddItem("skip the step");
-        _deathDo.AddItem("pause the queue");
+        _deathDo.AddItem("跳过该步骤");
+        _deathDo.AddItem("暂停队列");
         _deathDo.ItemSelected += i => _queue.SetOption(st => st.DeathPause = i == 1);
         var deathBox = new VBoxContainer();
         deathBox.AddThemeConstantOverride("separation", 0);
-        deathBox.AddChild(Kit.Row(Kit.Label("After", null, 14), _deathLimit, Kit.Label("deaths on one step,", null, 14), _deathDo));
-        deathBox.AddChild(Indent(Hint("Each death loses an equipped item or part of a stack. Skipping goes on to the next step; pausing waits for you to change gear or food, then Resume gives the step a fresh count. 0: never."), 0));
+        deathBox.AddChild(Kit.Row(Kit.Label("同一步骤死亡", null, 14), _deathLimit, Kit.Label("次后，", null, 14), _deathDo));
+        deathBox.AddChild(Indent(Hint("每次死亡都会损失一件已装备物品或一组物品的一部分。跳过会继续执行下一步骤；暂停会等你更换装备或食物，按「继续」后该步骤重新计数。0：从不处理。"), 0));
         q.AddChild(deathBox);
-        Setting(q, "Show the skill a step starts", "When the queue starts a step's action, the game switches to that skill's page, as if you clicked the current-action button in the sidebar. Off: you stay on whatever page you're looking at.", s => s.FollowView, (s, v) => s.FollowView = v);
-        Setting(q, "Fastest XP may buy ingredients no skill makes", "When it gathers its own ingredients: buys them from the shop (Sushi Base), earning the GP first. Most GP never does.", s => s.SelfBuys, (s, v) => s.SelfBuys = v);
-        Setting(q, "Turn on rare events for the skill being trained", "An Aurora and the like wait for Activate Now in the skill's Rare Events panel; this turns one on when a step trains that skill. Its time only runs down while you train that skill.", s => s.RareEvents, (s, v) => s.RareEvents = v);
-        Setting(q, "Sound and taskbar flash", "When the queue finishes, skips a step or pauses.", s => s.Alerts, (s, v) => s.Alerts = v);
-        Setting(q, "Mastery steps pick the priority fish and bait", "Fishing for a guild task: the most common fish as priority (more catches) or the fish the task asks for, and the bait from the bank that helps most. Put back when the step ends.", s => s.MasteryTune, (s, v) => s.MasteryTune = v);
-        Setting(q, "Hunting steps pick the best trap", "Going trapless where it's unlocked and gives the better trapping chance (it uses no traps), else the best trap for the animal in the bank; bait goes on for a guild task that counts only baited catches. Put back when the step ends.", s => s.HuntTune, (s, v) => s.HuntTune = v);
-        Setting(q, "Do Mastery Guild equip tasks", "While the queue runs: an open \"equip this item\" task whose item is in the bank gets done by putting it on for a moment, then your own gear goes straight back.", s => s.MasteryEquip, (s, v) => s.MasteryEquip = v);
-        Setting(q, "Keep an equipped item on when Chart finds it's an upgrade", "Needs Chart. After an equip task, Chart simulates the fight you're in with the item and without; when the item is better by more than luck, it goes back on. Only while you're fighting.", s => s.KeepUpgrades, (s, v) => s.KeepUpgrades = v);
+        Setting(q, "显示步骤开始的技能", "队列开始执行某步骤的动作时，游戏会切换到该技能的页面，如同点击侧边栏的当前动作按钮。关闭：停留在你正在查看的页面。", s => s.FollowView, (s, v) => s.FollowView = v);
+        Setting(q, "「最快经验」可购买没有技能能制作的材料", "在它自行采集材料时：从商店购买这些材料（如寿司醋饭），并先赚取金币。「最多金币」从不这样做。", s => s.SelfBuys, (s, v) => s.SelfBuys = v);
+        Setting(q, "为正在训练的技能开启稀有事件", "光环咒语等技能稀有事件会等待技能稀有事件面板中的「立即激活」；此选项会在步骤训练该技能时将其开启。其时间只在你训练该技能时才会流逝。", s => s.RareEvents, (s, v) => s.RareEvents = v);
+        Setting(q, "声音与任务栏闪烁", "在队列完成、跳过步骤或暂停时提醒。", s => s.Alerts, (s, v) => s.Alerts = v);
+        Setting(q, "精通等级步骤挑选优先级鱼类与诱饵", "为精通等级任务钓鱼时：以最常见的鱼作为优先级（增加捕获）或选用任务要求的鱼，并选择仓库中最有帮助的诱饵。步骤结束时恢复原状。", s => s.MasteryTune, (s, v) => s.MasteryTune = v);
+        Setting(q, "狩猎步骤挑选最佳陷阱", "在已解锁且捕获概率更好的地方不使用陷阱（不消耗陷阱），否则使用仓库中适合该动物的最佳陷阱；对于只统计诱饵捕获的精通等级任务会启用诱饵。步骤结束时恢复原状。", s => s.HuntTune, (s, v) => s.HuntTune = v);
+        Setting(q, "自动完成精通等级装备任务", "队列运行期间：物品在仓库中的开放「装备此物品」任务会通过短暂穿上物品来完成，随后立刻把你自己原来的装备放回。", s => s.MasteryEquip, (s, v) => s.MasteryEquip = v);
+        Setting(q, "当海图判定某件装备是升级时保留它", "需要安装海图。完成装备任务后，海图会模拟你当前战斗带上与不带该物品的情况；当该物品的优势超出运气波动时，会重新穿上它。仅在你战斗时生效。", s => s.KeepUpgrades, (s, v) => s.KeepUpgrades = v);
 
         // Gear and combat: the gear switch, with what depends on it under it.
         VBoxContainer g = _optPages[1];
-        _optGear = Setting(g, "Put on each step's gear when it starts", "Combat loadouts, weapons and stances, and skill toolbelt sets with refills.", s => s.AutoGear, (s, v) => s.AutoGear = v);
+        _optGear = Setting(g, "步骤开始时穿上该步骤的装备", "战斗配装、武器与姿态，以及带补充的工具带套装。", s => s.AutoGear, (s, v) => s.AutoGear = v);
         _optGear.Toggled += _ => RefreshGearGrid();
         var kids = new VBoxContainer();
         kids.AddThemeConstantOverride("separation", 8);
-        kids.AddChild(Kit.Label("Default combat loadout", null, 13));
+        kids.AddChild(Kit.Label("默认战斗配装", null, 13));
         _gearNote = Hint("");
         kids.AddChild(_gearNote);
         _gearGrid = new GridContainer { Columns = 4 };
         _gearGrid.AddThemeConstantOverride("h_separation", 10);
         kids.AddChild(_gearGrid);
-        _optGauntlet = Setting(kids, "Wear a slayer gauntlet on slayer tasks", "When a combat step's monster is one of your slayer tasks. Your gloves go back on after.", s => s.SlayerGauntlet, (s, v) => s.SlayerGauntlet = v);
+        _optGauntlet = Setting(kids, "屠杀者任务时戴上屠杀者护手", "当战斗步骤的怪物属于你的屠杀者任务时。事后会换回你原来的手套。", s => s.SlayerGauntlet, (s, v) => s.SlayerGauntlet = v);
         _gearKids = Indent(kids, 28);
         g.AddChild(_gearKids);
-        Setting(g, "Switch food when a fight's food runs out", "Other food from the bank goes on: the fight's bonus food first, then the biggest heal (never thieving or agility bonus food, or food hidden in the game's food list). With none left, When a step runs out under Thieving and agility decides; Keep going stops the step.", s => s.FoodGuard, (s, v) => s.FoodGuard = v);
-        Setting(g, "Put on more ammo when it runs out", "Arrows or bolts from the bank that the weapon fires, the strongest against the monster first. With none left, the step stops.", s => s.AmmoSwap, (s, v) => s.AmmoSwap = v);
+        Setting(g, "战斗食物吃完后切换食物", "会换上仓库中的其他食物：先换该场战斗的加成食物，再选治疗量最大的（绝不使用扒窃或灵巧的加成食物，或被游戏食物列表隐藏的食物）。都没有时，由「扒窃与灵巧」下的「步骤耗尽时」决定；「继续」会停止该步骤。", s => s.FoodGuard, (s, v) => s.FoodGuard = v);
+        Setting(g, "弹药耗尽后装上更多弹药", "从仓库中装上该武器可发射的箭矢或弩矢，优先对怪物最强的。都没有时步骤停止。", s => s.AmmoSwap, (s, v) => s.AmmoSwap = v);
 
         BuildFinesseOptions(_optPages[2]);
 
         // Display
         VBoxContainer d = _optPages[3];
-        Setting(d, "Show the current step in a small panel", "While the queue runs. Drag it anywhere; \"–\" folds it.", s => s.Hud, (s, v) => s.Hud = v);
-        d.AddChild(Indent(Kit.Row(Kit.Btn("Put the panel back in its first spot", () => _queue.SetOption(s => { s.HudX = s.HudY = s.HudFx = s.HudFy = -1; s.HudMin = false; }))), 28));
-        Setting(d, "Queue button on skill and combat pages", "Top right of the page. It opens Add a step with that page's action picked.", s => s.PageButton, (s, v) => s.PageButton = v);
+        Setting(d, "在小面板中显示当前步骤", "队列运行期间显示。可拖动到任意位置；按「–」将其折叠。", s => s.Hud, (s, v) => s.Hud = v);
+        d.AddChild(Indent(Kit.Row(Kit.Btn("将面板放回初始位置", () => _queue.SetOption(s => { s.HudX = s.HudY = s.HudFx = s.HudFy = -1; s.HudMin = false; }))), 28));
+        Setting(d, "技能与战斗页面上的「队列」按钮", "位于页面右上角。点击会打开「添加步骤」并预选该页面的动作。", s => s.PageButton, (s, v) => s.PageButton = v);
     }
 
     void BuildFinesseOptions(VBoxContainer t)
     {
-        Setting(t, "Wear the best gear for XP", "The gear you own that gives the most XP for the target, then the best loot (thieving) or least damage (agility). Not for steps with their own toolbelt set.", s => s.FinesseGear, (s, v) => s.FinesseGear = v);
-        _optFinesseFood = Setting(t, "Look after food", "Keeps the skill's bonus food (sushi, soup) selected, and heals before a failure could knock you out.", s => s.FinesseFood, (s, v) => s.FinesseFood = v);
+        Setting(t, "穿上经验加成最高的装备", "穿上你拥有的、对该目标经验加成最高的装备，然后是收益最高的战利品（扒窃）或受伤最少（灵巧）。不适用于有自己工具带套装的步骤。", s => s.FinesseGear, (s, v) => s.FinesseGear = v);
+        _optFinesseFood = Setting(t, "自动管理食物", "保持该技能的加成食物（寿司、汤）选中，并在一次失败可能将你击倒之前先行治疗。", s => s.FinesseFood, (s, v) => s.FinesseFood = v);
         _optFinesseFood.Toggled += on => { _foodBox.Modulate = on ? Colors.White : new Color(1, 1, 1, 0.45f); RefreshFood(); };
 
         var box = new VBoxContainer();
@@ -1759,23 +1759,23 @@ sealed partial class QueueWindow
         grid.AddThemeConstantOverride("v_separation", 6);
         var floor = Kit.Spin(new SpinBox { MinValue = 0, MaxValue = 90, Format = Kit.SpinText(suffix: "%"), Value = _queue.State.FinesseFloor, CustomMinimumSize = new Vector2(100, 0) });
         floor.ValueChanged += v => _queue.SetOption(s => s.FinesseFloor = (int)v);
-        floor.TooltipText = "Heal at this HP percent or below, as well as whenever two failures could reach the game's auto-eat point.";
-        grid.AddChild(Kit.Label("Also heal below", null, 13, "Dim"));
-        grid.AddChild(Kit.Row(floor, Kit.Label("HP", null, 13, "Dim")));
+        floor.TooltipText = "生命值低于此比例时治疗；另外，当两次失败可能达到游戏自动进食的阈值时也会治疗。";
+        grid.AddChild(Kit.Label("此外，低于此比例也治疗", null, 13, "Dim"));
+        grid.AddChild(Kit.Row(floor, Kit.Label("生命值", null, 13, "Dim")));
         _eatOrder = new OptionButton { CustomMinimumSize = new Vector2(400, 0) };
-        _eatOrder.AddItem("The cheapest per HP (gives up the least gold)");
-        _eatOrder.AddItem("The biggest heal");
+        _eatOrder.AddItem("每点生命值最便宜（损失金币最少）");
+        _eatOrder.AddItem("单次治疗量最大");
         _eatOrder.ItemSelected += i => { _queue.SetOption(s => s.HealBiggestFirst = i == 1); _queue.FoodChanged(); RefreshFood(); };
-        grid.AddChild(Kit.Label("Eat first", null, 13, "Dim"));
+        grid.AddChild(Kit.Label("优先吃", null, 13, "Dim"));
         grid.AddChild(_eatOrder);
         _foodOut = new OptionButton { CustomMinimumSize = new Vector2(400, 0),
-            TooltipText = "For steps in the queue, and combat steps once no other food is left. Healing food is the food under Heals with." };
-        _foodOut.AddItem("Keep going (the game eats the bonus food)");
-        _foodOut.AddItem("Stop the step and go on to the next one");
-        _foodOut.AddItem("Make more healing food, then come back");
-        _foodOut.AddItem("Do the idle action until there's healing food, then come back");
+            TooltipText = "适用于队列中的步骤，以及战斗步骤在没有其他食物剩余时。治疗食物是指「治疗用」组中的食物。" };
+        _foodOut.AddItem("继续（由游戏吃掉加成食物）");
+        _foodOut.AddItem("停止该步骤并进入下一步");
+        _foodOut.AddItem("先制作更多治疗食物，然后回来");
+        _foodOut.AddItem("执行空闲动作直到有治疗食物，然后回来");
         _foodOut.ItemSelected += i => { _queue.SetOption(s => s.FoodOut = (FoodOut)(int)i); RefreshMake(); };
-        grid.AddChild(Kit.Label("When a step runs out", null, 13, "Dim"));
+        grid.AddChild(Kit.Label("步骤耗尽时", null, 13, "Dim"));
         grid.AddChild(_foodOut);
         box.AddChild(grid);
 
@@ -1787,13 +1787,13 @@ sealed partial class QueueWindow
         _makeAmount.ValueChanged += v => { _queue.SetOption(s => s.FoodMakeAmount = (int)v); RefreshMakePreviewLater(); };
         _makeFood = new OptionButton { CustomMinimumSize = new Vector2(330, 0) };
         _makeFood.ItemSelected += i => { _queue.SetOption(s => s.FoodMake = _makeFood.GetItemMetadata((int)i).AsString()); RefreshMakePreview(); };
-        make.AddChild(Kit.Label("Make", null, 13, "Dim"));
+        make.AddChild(Kit.Label("制作", null, 13, "Dim"));
         make.AddChild(Kit.Row(_makeAmount, _makeFood));
         _makeFrom = new OptionButton { CustomMinimumSize = new Vector2(330, 0) };
-        _makeFrom.AddItem("Use what's in the bank first");
-        _makeFrom.AddItem("Gather them all (leave my bank stock alone)");
+        _makeFrom.AddItem("优先使用仓库中现有的");
+        _makeFrom.AddItem("全部采集（保留我的仓库库存不动）");
         _makeFrom.ItemSelected += i => { _queue.SetOption(s => s.FoodSelfFund = i == 1); RefreshMakePreview(); };
-        make.AddChild(Kit.Label("Ingredients", null, 13, "Dim"));
+        make.AddChild(Kit.Label("材料", null, 13, "Dim"));
         make.AddChild(_makeFrom);
         var makeBox = new VBoxContainer();
         makeBox.AddThemeConstantOverride("separation", 6);
@@ -1804,9 +1804,9 @@ sealed partial class QueueWindow
         box.AddChild(_makeBox);
 
         // The food list: groups fold (click the group), and unticked food folds away under Kept out.
-        box.AddChild(Kit.Label("Your food", null, 13));
-        box.AddChild(Hint("Untick a food to keep it out; it moves to Kept out at the bottom. Click a group to fold it."));
-        _foodTable = MakeTable(new[] { "Use", "Food", "Heals", "In bank", "GP per HP", "Notes" }, new[] { 70, 180, 60, 70, 80, 170 }, 1, 150,
+        box.AddChild(Kit.Label("你的食物", null, 13));
+        box.AddChild(Hint("取消勾选某种食物即可将其排除；它会移到最底部的「已排除」。点击组标题可折叠。"));
+        _foodTable = MakeTable(new[] { "用途", "食物", "治疗量", "仓库数量", "每点生命值金币", "备注" }, new[] { 70, 180, 60, 70, 80, 170 }, 1, 150,
             expandCols: new[] { 1, 5 }, ratios: new[] { 0, 2, 0, 0, 0, 3 });
         _foodTable.ItemEdited += () =>
         {
@@ -1880,11 +1880,11 @@ sealed partial class QueueWindow
         foreach (var (box, get) in _options) box.SetPressedNoSignal(get(_queue.State));
         QueueState qs = _queue.State;
         _removeHere.Select(qs.RemoveHere == true ? 1 : qs.RemoveHere == false ? 2 : 0);
-        _removeHere.SetItemText(0, $"the default ({(qs.RemoveFinished ? "yes" : "no")})");
+        _removeHere.SetItemText(0, $"默认（{(qs.RemoveFinished ? "是" : "否")}）");
         _deathLimit.SetValueNoSignal(qs.DeathLimit);
         _deathDo.Select(qs.DeathPause ? 1 : 0);
         _thenPick.Clear();
-        _thenPick.AddItem("no queue (the idle action)");
+        _thenPick.AddItem("不载入队列（执行空闲动作）");
         foreach (string n in _queue.SavedNames().Where(x => x != qs.Name)) _thenPick.AddItem(n);
         if (qs.Then.Length > 0 && !_queue.SavedNames().Contains(qs.Then)) _thenPick.AddItem(qs.Then);
         int at = 0;
@@ -1916,14 +1916,14 @@ sealed partial class QueueWindow
         _makeFrom.Select(st.FoodSelfFund ? 1 : 0);
         Game? game = KitGame.Current;
         _makeFood.Clear();
-        _makeFood.AddItem("The cheapest per HP I can make");
+        _makeFood.AddItem("我能制作的每点生命值最便宜的食物");
         _makeFood.SetItemMetadata(0, "");
-        if (game == null) { _makeFood.Select(0); _foodSummary.Text = "Load a character to choose food."; _foodTable.Clear(); RefreshMake(); return; }
+        if (game == null) { _makeFood.Select(0); _foodSummary.Text = "载入角色后才能选择食物。"; _foodTable.Clear(); RefreshMake(); return; }
 
         List<Finesse.FoodInfo> all = Finesse.AllFoods(game);
         foreach (var f in all.Where(f => f.Kind == Finesse.FoodKind.Plain).OrderBy(f => f.PerHp))
         {
-            _makeFood.AddItem($"{f.Item.DisplayName} (heals {f.Heal}, {f.PerHp:0.00} GP per HP)");
+            _makeFood.AddItem($"{f.Item.DisplayName}（治疗 {f.Heal}，每点生命值 {f.PerHp:0.00} 金币）");
             _makeFood.SetItemMetadata(_makeFood.ItemCount - 1, f.Item.Id);
         }
         int at = 0;
@@ -1943,11 +1943,11 @@ sealed partial class QueueWindow
 
         // One line that says what it will do.
         var parts = new List<string>();
-        parts.Add(heals.Count == 0 ? "No food it may heal with in the bank."
-            : "Heals with " + string.Join(", then ", heals.Take(3).Select(f => f.Item.DisplayName.ToString())) + (heals.Count > 3 ? $", and {heals.Count - 3} more." : "."));
-        if (here.Count > 0) parts.Add("Keeps " + string.Join(", ", here.Select(f => $"{f.Item.DisplayName} on for {f.Skill.ToLowerInvariant()}")) + ".");
-        if (saved > 0) parts.Add($"{saved} food{(saved == 1 ? "" : "s")} saved for combat.");
-        _foodSummary.Text = st.FinesseFood ? string.Join(" ", parts) : "Off: Course leaves thieving and agility food to you.";
+        parts.Add(heals.Count == 0 ? "仓库中没有可用于治疗的食物。"
+            : "治疗顺序：" + string.Join("，然后 ", heals.Take(3).Select(f => f.Item.DisplayName.ToString())) + (heals.Count > 3 ? $"，以及另外 {heals.Count - 3} 种。" : "。"));
+        if (here.Count > 0) parts.Add("保持加成食物：" + string.Join("、", here.Select(f => $"{f.Item.DisplayName}（{f.Skill}）")) + "。");
+        if (saved > 0) parts.Add($"已为战斗保留 {saved} 种食物。");
+        _foodSummary.Text = st.FinesseFood ? string.Join("", parts) : "已关闭：航线把扒窃与灵巧的食物交给你自己处理。";
         _foodSummary.AddThemeColorOverride("font_color", heals.Count == 0 && st.FinesseFood ? Kit.Gold : Kit.Dim);
 
         // Groups: what it heals with (plain food and any combat food you ticked), bonus food kept on here,
@@ -1961,7 +1961,7 @@ sealed partial class QueueWindow
         {
             TreeItem g = table.CreateItem(root);
             g.SetMetadata(0, key);
-            g.SetText(1, $"{title} ({count})");
+            g.SetText(1, $"{title}（{count}）");
             g.SetCustomColor(1, Kit.Gold);
             for (int c = 0; c < 6; c++) g.SetSelectable(c, c == 1);
             g.Collapsed = _foodFolded[key];
@@ -1996,22 +1996,22 @@ sealed partial class QueueWindow
         var outRows = rows.Select(r => r.Food).Where(f => f.Kind != Finesse.FoodKind.Other && st.FoodSkip.Contains(f.Item.Id))
             .OrderBy(f => f.Kind).ThenBy(f => f.PerHp).ToList();
 
-        TreeItem hg = Group("#heal", st.HealBiggestFirst ? "Heals with, biggest heal first" : "Heals with, cheapest per HP first", healRows.Count);
+        TreeItem hg = Group("#heal", st.HealBiggestFirst ? "治疗用（优先治疗量最大）" : "治疗用（优先每点生命值最便宜）", healRows.Count);
         foreach (var f in healRows)
-            Row(hg, f, true, (f == first ? "Eaten first. " : "") + (f.Kind == Finesse.FoodKind.Other ? "Combat food: " + f.Bonus : ""), f == first);
+            Row(hg, f, true, (f == first ? "最先吃。" : "") + (f.Kind == Finesse.FoodKind.Other ? "战斗食物：" + f.Bonus : ""), f == first);
         if (hereRows.Count > 0)
         {
-            TreeItem g = Group("#here", "Bonus food here, kept on for its bonus and never eaten to heal", hereRows.Count);
+            TreeItem g = Group("#here", "此处加成食物：保持选中以获得加成，绝不用于治疗", hereRows.Count);
             foreach (var f in hereRows) Row(g, f, true, f.Bonus, false);
         }
         if (combatRows.Count > 0)
         {
-            TreeItem g = Group("#combat", "Saved for combat, tick to heal with it too", combatRows.Count);
+            TreeItem g = Group("#combat", "为战斗保留（勾选后也可用于治疗）", combatRows.Count);
             foreach (var f in combatRows) Row(g, f, false, f.Bonus, false);
         }
         if (outRows.Count > 0)
         {
-            TreeItem g = Group("#out", "Kept out, tick to use again", outRows.Count);
+            TreeItem g = Group("#out", "已排除（勾选后重新使用）", outRows.Count);
             foreach (var f in outRows) Row(g, f, false, f.Kind == Finesse.FoodKind.Here ? f.Bonus : "", false);
         }
         SizeFoodTable();
@@ -2052,21 +2052,21 @@ sealed partial class QueueWindow
         Queue.FoodPlan? p = _queue.PlanFood(game, out string why);
         if (p == null)
         {
-            _makePreview.Text = "Nothing it can make right now" + (why.Length > 0 ? $" ({why})" : "") + ", so the step would stop and the queue go on.";
+            _makePreview.Text = "目前没有可制作的东西" + (why.Length > 0 ? $"（{why}）" : "") + "，因此该步骤会停止，队列继续前进。";
             _makePreview.AddThemeColorOverride("font_color", Kit.Gold);
             return;
         }
         var what = new List<string>();
         foreach (PlanLine l in p.Lines)
-            what.Add(l.Gold ? "earn GP for the shop"
-                : l.Shop.Length > 0 ? $"buy {l.ItemName}"
-                : l.Box.Length > 0 ? $"open {l.BoxName}"
-                : l.Drop && l.Action != null ? $"{l.Action.Label} for {l.ItemName}"
-                : l.Rate == null ? $"wait for {l.ItemName}"
-                : $"{l.Rate.Skill}: {l.Rate.Name}");
-        string from = _queue.State.FoodSelfFund ? "Gathers every ingredient; your bank stock stays as it is." : "Ingredients in the bank are used first.";
-        _makePreview.Text = $"If a step ran out now: {p.Amount:N0} {p.Food.DisplayName}, by {string.Join(", then ", what)}. "
-            + $"About {Duration(p.Hours)}, then back to the step. {from} Up to 3 times in 30 minutes; after that the step stops.";
+            what.Add(l.Gold ? "为商店赚取金币"
+                : l.Shop.Length > 0 ? $"购买{l.ItemName}"
+                : l.Box.Length > 0 ? $"打开{l.BoxName}"
+                : l.Drop && l.Action != null ? $"{l.Action.Label}获取{l.ItemName}"
+                : l.Rate == null ? $"等待{l.ItemName}"
+                : $"{l.Rate.Skill}：{l.Rate.Name}");
+        string from = _queue.State.FoodSelfFund ? "全部采集材料；你的仓库库存保持不变。" : "优先使用仓库中的材料。";
+        _makePreview.Text = $"如果某个步骤现在耗尽：制作 {p.Amount:N0} 个{p.Food.DisplayName}，依次为：{string.Join("，然后 ", what)}。"
+            + $"约需 {Duration(p.Hours)}，然后回到该步骤。{from}30 分钟内最多 3 次；之后该步骤会停止。";
         _makePreview.AddThemeColorOverride("font_color", Kit.Dim);
     }
 
@@ -2080,12 +2080,12 @@ sealed partial class QueueWindow
         void Add(string text, string id) { _gear.AddItem(text); _gear.SetItemMetadata(_gear.ItemCount - 1, id); }
         List<Gear.Choice> loadouts = Gear.Loadouts(game);
         string? def = Gear.CombatId(game) is string cid && _queue.State.SkillGear.TryGetValue(cid, out string? d) ? d : null;
-        string defName = def == null ? "leave as is" : loadouts.FirstOrDefault(l => l.Id == def)?.Name ?? "leave as is";
-        Add($"combat default ({defName})", Gear.SkillDefault);
-        Add("leave as is", Gear.Keep);
+        string defName = def == null ? "保持原样" : loadouts.FirstOrDefault(l => l.Id == def)?.Name ?? "保持原样";
+        Add($"战斗默认（{defName}）", Gear.SkillDefault);
+        Add("保持原样", Gear.Keep);
         foreach (Gear.Choice l in loadouts)
         {
-            Add(l.Unlocked ? l.Name : l.Name + " (locked)", l.Id);
+            Add(l.Unlocked ? l.Name : l.Name + "（已锁定）", l.Id);
             _gear.SetItemDisabled(_gear.ItemCount - 1, !l.Unlocked);
         }
         int at = 0;
@@ -2093,8 +2093,8 @@ sealed partial class QueueWindow
         _gear.Select(at);
         _gear.Disabled = !_queue.State.AutoGear;
         _gear.TooltipText = _queue.State.AutoGear
-            ? "Which combat loadout to wear for this step. Set up and name loadouts in the game's equipment screen."
-            : "Loadout swapping is off. Turn it on under Options.";
+            ? "此步骤要穿的战斗配装。可在游戏的装备界面中设置并命名配装。"
+            : "配装切换已关闭。请在「选项」中开启。";
     }
 
     string SelectedWeapon => _weapon.Selected < 0 ? "" : _weapon.GetItemMetadata(_weapon.Selected).AsString();
@@ -2120,10 +2120,10 @@ sealed partial class QueueWindow
             _weapon.SetItemDisabled(_weapon.ItemCount - 1, off);
         }
         CombatSetup.LoadoutWeapon(game, LoadoutInEffect(game), out string own);
-        Add($"loadout's own ({own})", "");
-        Add("best I own against it", CombatSetup.Best);
+        Add($"配装自带（{own}）", "");
+        Add("我拥有的对其最佳", CombatSetup.Best);
         foreach (CombatSetup.Weapon w in CombatSetup.Owned(game))
-            Add($"{w.Item.DisplayName} ({(w.Usable ? w.Stances : w.Why)})", w.Item.Id, !w.Usable);
+            Add($"{w.Item.DisplayName}（{(w.Usable ? w.Stances : w.Why)}）", w.Item.Id, !w.Usable);
         int at = 0;
         for (int i = 0; i < _weapon.ItemCount; i++) if (_weapon.GetItemMetadata(i).AsString() == select && !_weapon.IsItemDisabled(i)) at = i;
         _weapon.Select(at);
@@ -2137,13 +2137,13 @@ sealed partial class QueueWindow
         string w = SelectedWeapon;
         if (w == CombatSetup.Best)
         {
-            Add("picked with the weapon", "");
+            Add("随武器决定", "");
             _stance.Select(0);
             _stance.Disabled = true;
             return;
         }
-        Add("leave as is", "");
-        Add("best for this weapon", CombatSetup.Best);
+        Add("保持原样", "");
+        Add("此武器最佳", CombatSetup.Best);
         var type = w.Length > 0
             ? CombatSetup.Owned(game).FirstOrDefault(x => x.Item.Id == w)?.W.Type
             : CombatSetup.LoadoutWeapon(game, LoadoutInEffect(game), out _)?.Type;
@@ -2172,7 +2172,7 @@ sealed partial class QueueWindow
         _combatNote.TooltipText = "";
         if (a?.Target == Slayer.Target)
         {
-            _combatNote.Text = Slayer.Summary(game) + " The step fights the highest master's task it can, moves on when one is done, and follows the Slayer tab's reroll and extend rules. Weapon and stance are picked per monster.";
+            _combatNote.Text = Slayer.Summary(game) + " 步骤会去打能接的最高阶大师的任务，完成一个后转向下一个，并遵循屠杀者标签页的刷新与延长规则。武器与姿态按怪物分别挑选。";
             return;
         }
         var enemies = a == null ? new List<GamesByMalcs.Melvor2.Entities.Combat.Enemy>() : CombatSetup.Enemies(game, a);
@@ -2188,11 +2188,11 @@ sealed partial class QueueWindow
             var style = lw.Type.Stances[0].CombatStyle;
             var best = CombatSetup.BestWeapon(game, enemies, style);
             if (best?.Weapon != null)
-                text += $"\nBest {style.DisplayName} with your current gear: {best.Weapon.Item.DisplayName}"
-                    + (best.Offhand != null ? $" with {best.Offhand.DisplayName}" : "")
-                    + $", {best.Stance.DisplayName} stance, about {best.Dps:0.#} damage a second.";
+                text += $"\n以你当前装备使用{style.DisplayName}最佳：{best.Weapon.Item.DisplayName}"
+                    + (best.Offhand != null ? $"，副手 {best.Offhand.DisplayName}" : "")
+                    + $"，{best.Stance.DisplayName}姿态，每秒约 {best.Dps:0.#} 点伤害。";
             else if (style.MaxHitFormula is not GamesByMalcs.Melvor2.Entities.Combat.StrengthBonusMaxHitFormula)
-                text += "\nMagic damage comes from the spell, so weapons are not ranked for it.";
+                text += "\n魔法伤害来自法术，因此不会为魔法排名武器。";
         }
         _combatNote.Text = text;
     }
@@ -2208,17 +2208,17 @@ sealed partial class QueueWindow
         List<Gear.Choice> loadouts = Gear.Loadouts(game);
         string? combatId = Gear.CombatId(game);
         _gearNote.Text = loadouts.Count == 0
-            ? "This character has no loadouts yet."
-            : "Combat steps wear this unless the step picks its own loadout (Melee for one monster, Magic for the next).";
+            ? "此角色还没有配装。"
+            : "战斗步骤会穿戴此配装，除非该步骤另选配装（例如对某个怪物用近战，对下一个用魔法）。";
         foreach (SkillChoice sk in Catalog.Skills(game).Where(k => k.Id == combatId))
         {
             var name = Kit.Label(sk.Name, null, 13);
             var pick = new OptionButton { CustomMinimumSize = new Vector2(190, 0) };
-            pick.AddItem("leave as is");
+            pick.AddItem("保持原样");
             pick.SetItemMetadata(0, "");
             foreach (Gear.Choice l in loadouts)
             {
-                pick.AddItem(l.Unlocked ? l.Name : l.Name + " (locked)");
+                pick.AddItem(l.Unlocked ? l.Name : l.Name + "（已锁定）");
                 pick.SetItemMetadata(pick.ItemCount - 1, l.Id);
                 pick.SetItemDisabled(pick.ItemCount - 1, !l.Unlocked);
             }
@@ -2301,16 +2301,16 @@ sealed partial class QueueWindow
         row.SetMetadata(0, default(Variant));
         row.SetMetadata(1, g);
         Texture2D arrow = _table.GetThemeIcon(folded ? "arrow_collapsed" : "arrow", "Tree");
-        if (row.GetButtonCount(0) == 0) row.AddButton(0, arrow, 0, false, "Fold or show its steps (or double-click the line)");
+        if (row.GetButtonCount(0) == 0) row.AddButton(0, arrow, 0, false, "折叠或展开其步骤（也可双击该行）");
         else row.SetButton(0, 0, arrow);
-        row.SetText(1, steps.FirstOrDefault()?.GroupName is { Length: > 0 } n ? n : "Steps added together");
+        row.SetText(1, steps.FirstOrDefault()?.GroupName is { Length: > 0 } n ? n : "一起添加的步骤");
         row.SetCustomColor(1, Kit.Parchment);
-        row.SetTooltipText(1, "Steps kept together, in order. Drag this line, or select it and use Up and Down, to move them all. Drag a step onto this line or among the steps to add it, or outside to take it out. Run from here inside them starts at the first. Right-click to rename or ungroup.");
+        row.SetTooltipText(1, "这些步骤按顺序保存在一起。拖动此行，或选中后使用上移、下移，可整体移动。把步骤拖到此行或其步骤之间会加入该组，拖到组外则移出。在组内使用「从此处开始」会从第一步开始。右键可重命名或取消分组。");
         int done = steps.Count(x => x.Done && !x.PassedOver);
-        row.SetText(2, $"{steps.Count} step{(steps.Count == 1 ? "" : "s")}, {done} done");
+        row.SetText(2, $"{steps.Count} 个步骤，已完成 {done} 个");
         row.SetCustomColor(2, Kit.Dim);
         Step? now = steps.FirstOrDefault(current.Contains);
-        string state = now != null ? $"step {_queue.State.Steps.IndexOf(now) + 1}: {StateText(game, now, true)}" : done == steps.Count ? "done" : "";
+        string state = now != null ? $"第 {_queue.State.Steps.IndexOf(now) + 1} 步：{StateText(game, now, true)}" : done == steps.Count ? "已完成" : "";
         row.SetText(3, state);
         row.SetTooltipText(3, state);
         row.SetCustomColor(3, now != null ? StateColor(now) : Kit.Dim);
@@ -2362,7 +2362,7 @@ sealed partial class QueueWindow
         if (_selected < 0 || _selected >= _queue.State.Steps.Count) return;
         if (_ticked.Count > 0 && !_ticked.Contains(_selected)) _ticked.Clear();
         int n = Rows().Count;
-        string them = n > 1 ? (_ticked.Count > 0 ? $" ({n} ticked)" : $" (all {n} steps)") : "";
+        string them = n > 1 ? (_ticked.Count > 0 ? $"（已勾选 {n} 个）" : $"（全部 {n} 个步骤）") : "";
         if (_rowMenu == null)
         {
             _rowMenu = new PopupMenu { Theme = Kit.Theme };
@@ -2385,7 +2385,7 @@ sealed partial class QueueWindow
                         {
                             // Kept as steps, not rows: the list can change while you type (a finished step taken off).
                             var picked = Rows().Select(r => _queue.State.Steps[r]).ToList();
-                            AskGroupName($"Name the group of {picked.Count} steps", "Make the group", Queue.DefaultGroupName(picked), name =>
+                            AskGroupName($"为这 {picked.Count} 个步骤的分组命名", "创建分组", Queue.DefaultGroupName(picked), name =>
                             {
                                 var still = picked.Select(st => _queue.State.Steps.IndexOf(st)).Where(r => r >= 0).ToList();
                                 if (still.Count >= 2) AfterMove(_queue.GroupTogether(still, name), false);
@@ -2395,7 +2395,7 @@ sealed partial class QueueWindow
                     case 12:
                         {
                             string g = _queue.State.Steps[_selected].Group;
-                            if (g.Length > 0) AskGroupName("Rename the group", "Rename", _queue.State.Steps[_selected].GroupName, name => _queue.RenameGroup(g, name));
+                            if (g.Length > 0) AskGroupName("重命名分组", "重命名", _queue.State.Steps[_selected].GroupName, name => _queue.RenameGroup(g, name));
                             break;
                         }
                     case 11: { int at = _queue.TakeOut(_selected); _selectedGroup = ""; AfterMove(new List<int> { at }, false); break; }
@@ -2418,14 +2418,14 @@ sealed partial class QueueWindow
             _table.AddChild(_rowMenu);
         }
         _rowMenu.Clear();
-        _rowMenu.AddItem("Edit", 0);
+        _rowMenu.AddItem("编辑", 0);
         _rowMenu.SetItemDisabled(0, n > 1 || _selectedGroup.Length > 0);
-        _rowMenu.AddItem("Duplicate" + them, 1);
-        _rowMenu.AddItem("Run from here", 2);
+        _rowMenu.AddItem("复制" + them, 1);
+        _rowMenu.AddItem("从此处开始", 2);
         _rowMenu.SetItemDisabled(_rowMenu.GetItemIndex(2), n > 1);
         _rowMenu.AddSeparator();
-        _rowMenu.AddItem("Move to the top" + them, 3);
-        _rowMenu.AddItem("Move to the bottom" + them, 4);
+        _rowMenu.AddItem("移至顶部" + them, 3);
+        _rowMenu.AddItem("移至底部" + them, 4);
         string grp = _queue.State.Steps[_selected].Group;
         var rows = Rows();
         // Ticked steps that aren't already exactly one group can become one.
@@ -2435,34 +2435,34 @@ sealed partial class QueueWindow
         string above = n == 1 && grp.Length == 0 && _selected > 0 ? steps[_selected - 1].Group : "";
         string below = n == 1 && grp.Length == 0 && _selected + 1 < steps.Count ? steps[_selected + 1].Group : "";
         if (grp.Length > 0 || (_ticked.Count > 1 && !oneGroup) || above.Length > 0 || below.Length > 0) _rowMenu.AddSeparator();
-        if (_ticked.Count > 1 && !oneGroup) _rowMenu.AddItem($"Make the {_ticked.Count} ticked steps a group", 10);
-        if (above.Length > 0) _rowMenu.AddItem($"Put it in the group above ({Clip(steps[_selected - 1].GroupName)})", 13);
-        if (below.Length > 0) _rowMenu.AddItem($"Put it in the group below ({Clip(steps[_selected + 1].GroupName)})", 14);
+        if (_ticked.Count > 1 && !oneGroup) _rowMenu.AddItem($"将已勾选的 {_ticked.Count} 个步骤成组", 10);
+        if (above.Length > 0) _rowMenu.AddItem($"放入上方的分组（{Clip(steps[_selected - 1].GroupName)}）", 13);
+        if (below.Length > 0) _rowMenu.AddItem($"放入下方的分组（{Clip(steps[_selected + 1].GroupName)}）", 14);
         if (grp.Length > 0)
         {
-            _rowMenu.AddItem("Rename the group", 12);
-            _rowMenu.AddItem(_folded.Contains(grp) ? "Show the group's steps" : "Fold the group", 9);
-            if (n == 1 && _selectedGroup.Length == 0) _rowMenu.AddItem("Take this step out of the group", 11);
-            _rowMenu.AddItem("Ungroup (the steps move on their own again)", 8);
+            _rowMenu.AddItem("重命名分组", 12);
+            _rowMenu.AddItem(_folded.Contains(grp) ? "展开分组的步骤" : "折叠分组", 9);
+            if (n == 1 && _selectedGroup.Length == 0) _rowMenu.AddItem("将此步骤移出分组", 11);
+            _rowMenu.AddItem("取消分组（步骤重新独立移动）", 8);
         }
         if (n == 1 && KitGame.Current is Game mg && PlanData.Loaded is { } md && Queue.Shortfall(mg, md, _queue.State.Steps[_selected]) is { Count: > 0 } shortfall)
         {
             _rowMenu.AddSeparator();
-            _rowMenu.AddItem("Make what it needs first (" + string.Join(", ", shortfall.Select(x => $"{x.Need - x.Have:N0} {x.Name}")) + ")", 15);
+            _rowMenu.AddItem("先制作所需材料（" + string.Join("，", shortfall.Select(x => $"{x.Name} {x.Need - x.Have:N0} 个")) + "）", 15);
         }
         if (n == 1 && _outOfOrder.TryGetValue(_queue.State.Steps[_selected], out var lk))
         {
             _rowMenu.AddSeparator();
-            if (lk.After >= 0) _rowMenu.AddItem($"Move after step {lk.After + 1}, which opens it", 6);
-            else if (lk.CanOpen) _rowMenu.AddItem("Put what opens it before it", 7);
+            if (lk.After >= 0) _rowMenu.AddItem($"移到第 {lk.After + 1} 步之后（该步骤解锁它）", 6);
+            else if (lk.CanOpen) _rowMenu.AddItem("把解锁它的步骤放到它前面", 7);
         }
         _rowMenu.AddSeparator();
-        _rowMenu.AddItem("Remove" + them, 5);
+        _rowMenu.AddItem("移除" + them, 5);
         _rowMenu.Position = (Vector2I)(_table.GetScreenTransform() * _table.GetLocalMousePosition());
         _rowMenu.Popup();
     }
 
-    static string Clip(string t) => t.Length > 40 ? t[..39].TrimEnd() + "..." : t;
+    static string Clip(string t) => t.Length > 40 ? t[..39].TrimEnd() + "…" : t;
 
     void RemoveRows()
     {
@@ -2486,7 +2486,7 @@ sealed partial class QueueWindow
         a == null || b == null ? a == b : a.Entity == b.Entity && a.Target == b.Target && a.Area == b.Area;
 
     void UpdateTickHint() =>
-        _stepHint.Text = _ticked.Count > 0 ? $"{_ticked.Count} ticked: Up, Down, Remove and dragging move them together" : "tick steps to move or remove several; drag to reorder; double-click to edit";
+        _stepHint.Text = _ticked.Count > 0 ? $"已勾选 {_ticked.Count} 个：上移、下移、移除与拖动会同时作用于它们" : "勾选步骤可同时移动或移除多个；拖动可排序；双击可编辑";
 
     bool _dragOne;   // one step dragged on its own (not ticked, not a heading): it can join or leave a group
 
@@ -2509,7 +2509,7 @@ sealed partial class QueueWindow
                 if (rows.Length == 0) return default(Variant);
                 string group = _queue.State.Steps[rows[0]].Group;
                 _table.SetDragPreview(Kit.Label(!_dragOne && group.Length > 0 && rows.All(r => _queue.State.Steps[r].Group == group) ? _queue.State.Steps[rows[0]].GroupName
-                    : rows.Length > 1 ? $"{rows.Length} steps" : item.GetText(1).Trim(), Kit.Text));
+                    : rows.Length > 1 ? $"{rows.Length} 个步骤" : item.GetText(1).Trim(), Kit.Text));
                 _table.DropModeFlags = (int)Tree.DropModeFlagsEnum.Inbetween | (_dragOne ? (int)Tree.DropModeFlagsEnum.OnItem : 0);
                 return Variant.From(rows);
             }),
@@ -2631,7 +2631,7 @@ sealed partial class QueueWindow
         else
         {
             Step grouped = step.Copy();
-            Queue.AsGroup(open.Append(grouped), $"{Queue.Label(step)}, {step.GoalText()}");
+            Queue.AsGroup(open.Append(grouped), $"{Queue.Label(step)}，{step.GoalText()}");
             _queue.Replace(i, grouped);
             _queue.Insert(i, open);
             _selStep = grouped;
@@ -2642,12 +2642,12 @@ sealed partial class QueueWindow
     void Rebuild()
     {
         var st = _queue.State;
-        _run.Text = st.Running ? "Pause" : _queue.CanResume ? "Resume" : "Start";
-        _run.TooltipText = st.Running ? "Stop where it is. Resume carries on with the same step, keeping its count and timer."
-            : _queue.CanResume ? "Carry on from where it paused. To start over from the top, use Run from here on step 1."
-            : "Run the steps from the top.";
+        _run.Text = st.Running ? "暂停" : _queue.CanResume ? "继续" : "开始";
+        _run.TooltipText = st.Running ? "停在当前位置。按「继续」会以同一步骤继续，保留其计数与计时。"
+            : _queue.CanResume ? "从暂停处继续。要从头开始，请对第 1 步使用「从此处开始」。"
+            : "从第一步开始运行队列。";
         _undo.Disabled = _queue.UndoWhat.Length == 0;
-        _undo.TooltipText = _queue.UndoWhat.Length == 0 ? "Nothing to undo" : "Undo: " + _queue.UndoWhat;
+        _undo.TooltipText = _queue.UndoWhat.Length == 0 ? "没有可撤销的操作" : "撤销：" + _queue.UndoWhat;
         RefreshQueuePick();
         // Loading a queue or Undo can change the idle action: show it.
         if (KitGame.Current is Game ig && !SameAction(_idleShownFor, st.Idle))
@@ -2702,7 +2702,7 @@ sealed partial class QueueWindow
             string extra = DoExtra(game, s);
             string indent = s.Group.Length > 0 ? "      " : "";
             row.SetText(1, indent + Queue.Label(s) + extra);
-            if (extra.Length > 0) row.SetTooltipText(1, "Set up when this step starts:" + extra.TrimStart(','));
+            if (extra.Length > 0) row.SetTooltipText(1, "此步骤开始时将设置：" + extra.TrimStart('，'));
             row.SetText(2, s.GoalText());
             string state = StateText(game, s, current.Contains(s));
             row.SetText(3, state);
@@ -2723,7 +2723,7 @@ sealed partial class QueueWindow
             hint.SetMetadata(0, default(Variant));
             hint.SetMetadata(1, default(Variant));
             for (int col = 0; col < 4; col++) hint.SetText(col, "");
-            hint.SetText(1, game == null ? "Load a character to pick actions." : "No steps yet. Add a step or plan an item above.");
+            hint.SetText(1, game == null ? "载入角色后才能选择动作。" : "还没有步骤。请在上方添加步骤或规划物品。");
             hint.SetCustomColor(1, Kit.Dim);
             for (int col = 0; col < 4; col++) hint.SetSelectable(col, false);
         }
@@ -2736,10 +2736,10 @@ sealed partial class QueueWindow
     {
         var st = _queue.State;
         if (game == null || !st.AutoGear) return "";
-        if (_queue.SetOf(s) is BeltSet bs) return $", toolbelt {bs.Name}";
+        if (_queue.SetOf(s) is BeltSet bs) return $"，工具带「{bs.Name}」";
         if (!Gear.IsCombat(game, s.Action.Entity)) return "";
         string? g = Gear.Wanted(game, st, s);
-        return (g != null ? $", wearing {Gear.Name(game, g)}" : "") + CombatText(game, s);
+        return (g != null ? $"，穿戴 {Gear.Name(game, g)}" : "") + CombatText(game, s);
     }
 
     static Button WithTip(Button b, string tip) { b.TooltipText = tip; return b; }
@@ -2762,20 +2762,20 @@ sealed partial class QueueWindow
         if (def != null)
         {
             // No set of its own: the skill's default goes on.
-            _belt.AddItem($"the skill's default set ({def.Name})");
+            _belt.AddItem($"技能默认套装（{def.Name}）");
             _belt.SetItemMetadata(0, "");
-            _belt.AddItem("leave the toolbelt as it is");
+            _belt.AddItem("保持工具带原样");
             _belt.SetItemMetadata(1, Belts.Leave);
             _belt.Select(select == Belts.Leave ? 1 : 0);
         }
         else
         {
-            _belt.AddItem("leave the toolbelt as it is");
+            _belt.AddItem("保持工具带原样");
             _belt.SetItemMetadata(0, "");
         }
         foreach (BeltSet b in _queue.State.Belts.Where(b => b.Skill == skill))
         {
-            _belt.AddItem(b.Name + (b.Slots.Any(x => x.Refill > 0) ? " (refills)" : ""));
+            _belt.AddItem(b.Name + (b.Slots.Any(x => x.Refill > 0) ? "（可补充）" : ""));
             _belt.SetItemMetadata(_belt.ItemCount - 1, b.Id);
             if (b.Id == select) _belt.Select(_belt.ItemCount - 1);
         }
@@ -2784,16 +2784,16 @@ sealed partial class QueueWindow
         _belt.Visible = _beltEdit.Visible = !none;
         _beltNone.Visible = _beltMake.Visible = none;
         _beltSkill = skill;
-        _beltNone.Text = $"No {Catalog.Skills(KitGame.Current!).FirstOrDefault(k => k.Id == skill)?.Name ?? "toolbelt"} sets yet, so the toolbelt stays as it is.";
-        _belt.TooltipText = "A toolbelt set to put on when this step starts. Make sets in the Toolbelts tab; a set marked as the skill's default goes on for every step without its own.";
+        _beltNone.Text = $"还没有「{Catalog.Skills(KitGame.Current!).FirstOrDefault(k => k.Id == skill)?.Name ?? "该技能"}」的工具带套装，因此工具带保持原样。";
+        _belt.TooltipText = "此步骤开始时装备的工具带套装。可在「工具带」标签页中制作套装；标记为技能默认套装的套装会应用于所有没有单独套装的步骤。";
     }
 
     static string CombatText(Game game, Step s)
     {
-        string w = s.Weapon == CombatSetup.Best ? ", best weapon" : s.Weapon.Length > 0 ? ", " + (Catalog.FindItem(game, s.Weapon)?.DisplayName.ToString() ?? "a weapon") : "";
-        string st = s.Stance == CombatSetup.Best ? ", best stance"
-            : s.Stance.Length > 0 ? ", " + (CombatSetup.AllStances(game).FirstOrDefault(x => x.Id == s.Stance)?.DisplayName.ToString() ?? s.Stance) : "";
-        return s.Weapon == CombatSetup.Best ? w + " and stance" : w + st;
+        string w = s.Weapon == CombatSetup.Best ? "，最佳武器" : s.Weapon.Length > 0 ? "，" + (Catalog.FindItem(game, s.Weapon)?.DisplayName.ToString() ?? "一把武器") : "";
+        string st = s.Stance == CombatSetup.Best ? "，最佳姿态"
+            : s.Stance.Length > 0 ? "，" + (CombatSetup.AllStances(game).FirstOrDefault(x => x.Id == s.Stance)?.DisplayName.ToString() ?? s.Stance) : "";
+        return s.Weapon == CombatSetup.Best ? w + "与姿态" : w + st;
     }
 
     /// <summary>What Most GP or Fastest XP would pick now, best first, with its rate: so you can see why.</summary>
@@ -2815,48 +2815,48 @@ sealed partial class QueueWindow
     static string RankPicks(Game game, Step s)
     {
         var picks = s.IsGold
-            ? Starter.GoldScored(game, s.Action.Entity, s.Funding).Take(5).Select(x => (x.Ref, Value: x.Gp, Unit: "GP")).ToList()
-            : Starter.BestScored(game, s.Action.Entity, s.Funding, s.UseRewardMode).Take(5).Select(x => (x.Ref, Value: x.Xp, Unit: "XP")).ToList();
+            ? Starter.GoldScored(game, s.Action.Entity, s.Funding).Take(5).Select(x => (x.Ref, Value: x.Gp, Unit: "金币")).ToList()
+            : Starter.BestScored(game, s.Action.Entity, s.Funding, s.UseRewardMode).Take(5).Select(x => (x.Ref, Value: x.Xp, Unit: "经验")).ToList();
         if (picks.Count == 0)
             return s.Funding == Funding.Bank && !Opener.IsShut(game, s.Action)
-                ? ". Nothing fits right now: the bank has no ingredients for it (Gather the ingredients itself gets them)"
-                : ". Nothing fits right now";
-        return ". Top picks now: " + string.Join(", ", picks.Select((x, i) =>
-            $"{i + 1}. {x.Ref.Label}" + (double.IsNaN(x.Value) ? "" : $" ({x.Value:N0} {x.Unit}/h)")));
+                ? "。目前没有符合条件的动作：仓库里没有所需材料（选择「自行采集材料」即可获取）"
+                : "。目前没有符合条件的动作";
+        return "。当前首选：" + string.Join("，", picks.Select((x, i) =>
+            $"{i + 1}. {x.Ref.Label}" + (double.IsNaN(x.Value) ? "" : $"（{x.Value:N0} {x.Unit}/小时）")));
     }
 
     string StateText(Game? game, Step s, bool current)
     {
         if (!current && !s.Done && _outOfOrder.TryGetValue(s, out var lk))
-            return lk.After >= 0 ? $"locked until step {lk.After + 1}" : "locked, nothing before it opens it";
+            return lk.After >= 0 ? $"已锁定：需先完成第 {lk.After + 1} 步" : "已锁定，前面没有解锁它的步骤";
         string progress = _queue.Progress(game, s);
-        string state = s.PassedOver ? (s.PassedAfterStart ? "stopped early (queue started below)" : "not run (queue started below)") : s.State.Length > 0 ? s.State : s.Done ? "done" : current ? "starting" : "";
+        string state = s.PassedOver ? (s.PassedAfterStart ? "提前停止（队列从下方开始）" : "未运行（队列从下方开始）") : s.State.Length > 0 ? s.State : s.Done ? "已完成" : current ? "启动中" : "";
         return state.Length == 0 ? progress : progress.Length == 0 ? state : $"{state}  {progress}";
     }
 
     string StateTip(Step s, string state) =>
-        !s.Done && _outOfOrder.TryGetValue(s, out var lk) && state.StartsWith("locked")
-            ? $"Needs {lk.Left}. " + (lk.After >= 0
-                ? $"Step {lk.After + 1} opens it, so as it stands the queue would skip this step. Right-click it and pick Move after step {lk.After + 1}, or drag it below."
-                : lk.CanOpen ? "Nothing before it opens it, so the queue would skip it. Right-click it and pick Put what opens it before it."
-                : "Course can't plan what opens it (a quest, or an item you need), so the queue will skip it until it opens.")
+        !s.Done && _outOfOrder.TryGetValue(s, out var lk) && state.StartsWith("已锁定")
+            ? $"需要 {lk.Left}。" + (lk.After >= 0
+                ? $"第 {lk.After + 1} 步会解锁它，因此按现在的位置队列会跳过此步骤。右键单击它并选择「移到第 {lk.After + 1} 步之后」，或把它拖到下方。"
+                : lk.CanOpen ? "前面没有解锁它的步骤，因此队列会跳过它。右键单击它并选择「把解锁它的步骤放到它前面」。"
+                : "航线无法规划解锁它的途径（任务，或你需要的某件物品），因此在解锁前队列会跳过它。")
             : state;
 
     Color StateColor(Step s) =>
-        !s.Done && !s.State.StartsWith("running") && _outOfOrder.ContainsKey(s) ? Kit.Gold :
-        s.State.StartsWith("running") ? Kit.Good : s.State.StartsWith("waiting") ? Kit.Gold : s.State == "skipped" ? Kit.Bad : s.Done ? Kit.Dim : Kit.Text;
+        !s.Done && !s.State.StartsWith("进行中") && _outOfOrder.ContainsKey(s) ? Kit.Gold :
+        s.State.StartsWith("进行中") ? Kit.Good : s.State.StartsWith("等待中") ? Kit.Gold : s.State == "已跳过" ? Kit.Bad : s.Done ? Kit.Dim : Kit.Text;
 
     void UpdateStatus()
     {
         var st = _queue.State;
         int done = st.Steps.Count(x => x.Done && !x.PassedOver);
-        _status.Text = st.Running ? $"{done}/{st.Steps.Count} done. {_queue.Status}"
-            : st.Steps.Count == 0 ? "Add steps, then Start." : _queue.Status;
+        _status.Text = st.Running ? $"已完成 {done}/{st.Steps.Count}。{_queue.Status}"
+            : st.Steps.Count == 0 ? "添加步骤，然后按「开始」。" : _queue.Status;
         int locked = _outOfOrder.Count(kv => !kv.Key.Done);
         if (locked > 0)
-            _status.Text += (_status.Text.Length > 0 ? "  " : "") + $"{locked} step{(locked == 1 ? " is" : "s are")} locked where {(locked == 1 ? "it is" : "they are")} (gold): right-click to fix.";
+            _status.Text += (_status.Text.Length > 0 ? "  " : "") + $"有 {locked} 个步骤按当前位置处于锁定状态（金色）：右键单击可修正。";
         UpdateFinish();
-        _idleNote.Text = st.Idle == null ? "None set: when the queue waits or ends, your character keeps doing whatever it was doing." : "";
+        _idleNote.Text = st.Idle == null ? "未设置：队列等待或结束时，角色会继续做它原本在做的事。" : "";
         _idleNote.Visible = st.Idle == null;
     }
 
@@ -2870,14 +2870,14 @@ sealed partial class QueueWindow
         int left = st.Steps.Count(x => !x.Done && !x.PassedOver);
         if (KitGame.Current is not Game game || left == 0) { _finish.Visible = false; return; }
         var (hours, untimed) = _queue.TimeLeft(game);
-        string again = st.Loop ? " Then it starts over." : "";
-        string why = untimed == 0 ? "" : $"{untimed} step{(untimed == 1 ? "" : "s")} can't be timed (a gold goal, combat or thieving by level, a fight before it has run a minute, waiting to observe)";
+        string again = st.Loop ? "之后会重新开始。" : "";
+        string why = untimed == 0 ? "" : $"{untimed} 个步骤无法估算时间（金币目标、按等级的战斗或扒窃、尚未运行满一分钟的战斗、等待观测）";
         DateTime at = DateTime.Now.AddHours(hours);
-        string when = at.Date == DateTime.Today ? at.ToString("HH:mm") : at.ToString("ddd HH:mm");
+        string when = at.Date == DateTime.Today ? at.ToString("HH:mm") : at.ToString("M月d日 HH:mm");
         _finish.Text = untimed == 0
-            ? $"Whole queue: about {Duration(hours)}, done around {when}.{again}"
-            : hours > 0 ? $"Whole queue: at least {Duration(hours)} (not before {when}); {why}.{again}"
-            : $"Whole queue: {why}.{again}";
+            ? $"整个队列：约 {Duration(hours)}，预计在 {when} 完成。{again}"
+            : hours > 0 ? $"整个队列：至少 {Duration(hours)}（不早于 {when}）；{why}。{again}"
+            : $"整个队列：{why}。{again}";
         _finish.Visible = true;
     }
 
@@ -2927,7 +2927,7 @@ sealed class ActionPicker
     readonly List<string> _skillIds = new();
 
     public OptionButton SkillBox { get; } = new() { CustomMinimumSize = new Vector2(170, 0) };
-    public SearchPicker ActionPick { get; } = new(240) { Placeholder = "Choose an action" };
+    public SearchPicker ActionPick { get; } = new(240) { Placeholder = "选择动作" };
     public event Action? Changed;
 
     public ActionPicker(bool allowNone = false, bool allowSell = false, bool allowBest = false)
@@ -2962,14 +2962,14 @@ sealed class ActionPicker
     {
         get
         {
-            if (IsAny) return new ActionRef { Entity = Starter.AnyEntity, Target = Starter.GoldTarget, Label = "Most GP: any skill" };
+            if (IsAny) return new ActionRef { Entity = Starter.AnyEntity, Target = Starter.GoldTarget, Label = "最多金币：任意技能" };
             SkillChoice? s = Skill;
             if (s == null) return null;
-            if (IsGold) return new ActionRef { Entity = s.Id, Target = Starter.GoldTarget, Label = $"Most GP: {s.Name}" };
+            if (IsGold) return new ActionRef { Entity = s.Id, Target = Starter.GoldTarget, Label = $"最多金币：{s.Name}" };
             if (SelectedTech is { } tech) return Finesse.TechRef(s.Id, tech);
-            if (IsMastery) return new ActionRef { Entity = s.Id, Target = Mastery.Target, Label = $"{s.Name}: Mastery Guild tasks" };
-            if (IsBest) return new ActionRef { Entity = s.Id, Target = Starter.BestTarget, Label = $"Train {s.Name}" };
-            if (IsSlayer) return new ActionRef { Entity = s.Id, Target = Slayer.Target, Label = "Slayer tasks" };
+            if (IsMastery) return new ActionRef { Entity = s.Id, Target = Mastery.Target, Label = $"{s.Name}：精通等级任务" };
+            if (IsBest) return new ActionRef { Entity = s.Id, Target = Starter.BestTarget, Label = $"训练 {s.Name}" };
+            if (IsSlayer) return new ActionRef { Entity = s.Id, Target = Slayer.Target, Label = "屠杀者任务" };
             return SelectedChoice?.Ref;
         }
     }
@@ -2986,9 +2986,9 @@ sealed class ActionPicker
         _skills = skills;
         SkillBox.Clear();
         _skillIds.Clear();
-        if (_allowNone) { SkillBox.AddItem("Nothing"); _skillIds.Add(NoneId); }
-        if (_allowSell) { SkillBox.AddItem("Sell from bank"); _skillIds.Add(SellId); SkillBox.AddItem("Open from bank"); _skillIds.Add(OpenId); }
-        if (_allowBest) { SkillBox.AddItem("Any skill (most GP)"); _skillIds.Add(AnyId); }
+        if (_allowNone) { SkillBox.AddItem("无"); _skillIds.Add(NoneId); }
+        if (_allowSell) { SkillBox.AddItem("从仓库出售"); _skillIds.Add(SellId); SkillBox.AddItem("从仓库打开"); _skillIds.Add(OpenId); }
+        if (_allowBest) { SkillBox.AddItem("任意技能（最多金币）"); _skillIds.Add(AnyId); }
         foreach (var s in _skills)
         {
             Texture2D? icon = Kit.Icon(s.Icon, 18);
@@ -3008,14 +3008,14 @@ sealed class ActionPicker
         ActionPick.Visible = !IsBank && SkillId != NoneId && !IsAny;
         if (s == null) { ActionPick.SetItems(Enumerable.Empty<PickItem>()); return; }
         var picks = new List<PickItem>();
-        if (_allowBest) picks.Add(new PickItem(Starter.BestTarget, "Fastest XP (switches as you level)", s.Icon, Note: "train"));
-        if (_allowBest && !Gear.IsCombat(KitGame.Current!, s.Id)) picks.Add(new PickItem(Starter.GoldTarget, "Most GP (switches as you level)", s.Icon, Note: "gold"));
-        if (_allowBest && Gear.IsCombat(KitGame.Current!, s.Id)) picks.Add(new PickItem(Slayer.Target, "Slayer tasks (follows your tasks)", s.Icon, Note: "slayer"));
+        if (_allowBest) picks.Add(new PickItem(Starter.BestTarget, "最快经验（随等级切换）", s.Icon, Note: "训练"));
+        if (_allowBest && !Gear.IsCombat(KitGame.Current!, s.Id)) picks.Add(new PickItem(Starter.GoldTarget, "最多金币（随等级切换）", s.Icon, Note: "金币"));
+        if (_allowBest && Gear.IsCombat(KitGame.Current!, s.Id)) picks.Add(new PickItem(Slayer.Target, "屠杀者任务（跟随你的任务）", s.Icon, Note: "屠杀者"));
         if (_allowBest && Mastery.Guild(KitGame.Current!, s.Id) is { } guild)
-            picks.Add(new PickItem(Mastery.Target, "Mastery Guild tasks (quickest points first)", s.Icon, Note: guild.CurrentRank.DisplayName.ToString()));
+            picks.Add(new PickItem(Mastery.Target, "精通等级任务（优先做单位时间得分最高的）", s.Icon, Note: guild.CurrentRank.DisplayName.ToString()));
         if (_allowBest && Finesse.Agility(KitGame.Current!)?.Entity.Id == s.Id)
             foreach (var t in Finesse.Techniques(KitGame.Current!))
-                picks.Add(new PickItem(Finesse.TechPrefix + t.Technique.Id, $"Train {t.Technique.DisplayName} technique (level {t.Experience.Level}/{t.Experience.LevelCap})", s.Icon, Note: "technique"));
+                picks.Add(new PickItem(Finesse.TechPrefix + t.Technique.Id, $"训练{t.Technique.DisplayName}技巧（等级 {t.Experience.Level}/{t.Experience.LevelCap}）", s.Icon, Note: "技巧"));
         Game? game = KitGame.Current;
         picks.AddRange(s.Actions.Select(a => Pick(game, a)));
         // Default to the best action you can do now.
@@ -3031,12 +3031,12 @@ sealed class ActionPicker
     {
         string id = Key(a.Ref);
         if (!a.LockedNow) return new PickItem(id, a.Name, a.Icon);
-        if (a.Key != null && Catalog.QuestOnly(a.Key)) return new PickItem(id, a.Name, a.Icon, true, "needs its quest");
-        if (game == null) return new PickItem(id, a.Name, a.Icon, true, "locked");
+        if (a.Key != null && Catalog.QuestOnly(a.Key)) return new PickItem(id, a.Name, a.Icon, true, "需要完成相关任务");
+        if (game == null) return new PickItem(id, a.Name, a.Icon, true, "已锁定");
         if (Toolbelt.Usable(game, a))
-            return new PickItem(id, a.Name, a.Icon, false, "puts on " + string.Join(", ", Toolbelt.Missing(game, a.Ref).Select(n => n.Condition.Item.DisplayName.ToString())));
+            return new PickItem(id, a.Name, a.Icon, false, "会装上 " + string.Join("、", Toolbelt.Missing(game, a.Ref).Select(n => n.Condition.Item.DisplayName.ToString())));
         string why = Catalog.Shut(game, a.Ref);
-        return new PickItem(id, a.Name, a.Icon, true, why.StartsWith("needs ") && why.Length <= 70 ? why : "locked");
+        return new PickItem(id, a.Name, a.Icon, true, why.StartsWith("需要 ") && why.Length <= 70 ? why : "已锁定");
     }
 
     /// <summary>Selects an action in the pickers, or "Nothing".</summary>

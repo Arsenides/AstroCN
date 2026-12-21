@@ -3,14 +3,14 @@ namespace Astrolabe.Beacon;
 static class Help
 {
     public const string Text = """
-[b]Beacon[/b] tells you when something needs you: a level up, a Mastery Guild rank, a pet, a brand new item, low or no food, a nearly full bank, a character doing nothing, or (with Hold) a shop purchase bought or unlocked by your shop rules.
+[b]信标[/b] 会在有事需要你时提醒你：技能升级、精通等级提升、发现宠物、获得全新物品、战斗食物不足或耗尽、仓库即将装满、角色闲着什么都没做，或者（配合货舱）按商店规则完成购买、有规则的商店购买解锁。
 
-Four sections, picked on the left. [b]Alerts[/b], in groups: each alert can show a note at the top of the screen, flash the taskbar when the game is in the background, and post to Discord. [i]At[/i] sets when some fire (food left, bank slots left, time idle). [i]Send a test[/i] fires one as if it happened. An alert fires once, then again only after its cause has cleared. After time away (the game catching up), levels, ranks, pets and new items gained meanwhile come as one [i]Summary after time away[/i] note instead of one alert each.
+左侧分为四页。[b]提醒[/b] 页按组列出各种提醒：每条提醒都可以在屏幕顶部显示一条提示、在游戏处于后台时闪烁任务栏按钮，以及发布到 Discord。[i]触发于[/i] 设置部分提醒何时触发（剩余食物、剩余仓库空位、空闲时长）。[i]发送测试[/i] 会像真的发生一样触发一次。每条提醒触发一次后，只有在其条件解除后才会再次触发。离线一段时间后（游戏追赶进度），期间获得的等级、精通等级、宠物和新物品会汇总成一条 [i]离线归来摘要[/i] 提醒，而不是逐条发送。
 
-[b]Sound[/b]: Beacon's own volume, then each alert's sound and its share of the volume. Sounds are grouped in the list, and hovering one plays it; [i]Play[/i] plays the one picked. Pick any game sound, a skill's own level-up sound, or your own (.ogg, .wav or .mp3 in mods\Beacon\sounds, then [i]Find new sounds[/i]). Beacon has its own volume. With [i]Play alert sounds even while the game is muted in the background[/i] on, you hear alerts when the game is muted because it is not focused.
+[b]声音[/b]：先是信标自己的音量，然后是每条提醒的音效及其音量占比。音效在列表中分组显示，悬停即可试听；[i]播放[/i] 播放下拉框中选中的那个。可以选择任意游戏音效、技能自带的升级音效，或你自己的音效（把 .ogg、.wav 或 .mp3 放进 mods\Beacon\sounds，然后点 [i]查找新音效[/i]）。信标有独立的音量。开启 [i]游戏在后台静音时仍播放提醒音效[/i] 后，即使游戏因失去焦点而静音，你也能听到提醒。
 
-[b]Discord[/b]: in Discord, Server settings > Integrations > Webhooks > New Webhook > Copy URL, paste it here, and tick Discord for the alerts you want posted. The Discord ticks are dimmed until a webhook is set.
+[b]Discord[/b]：在 Discord 中依次打开 服务器设置 > 整合 > Webhook > 新建 Webhook > 复制 URL，粘贴到这里，然后为想要发布的提醒勾选 Discord。在设置 Webhook 之前，Discord 复选框会处于禁用状态。
 
-[b]Recent[/b]: what Beacon told you, by day.
+[b]最近[/b]：信标告诉过你的内容，按天分组。
 """;
 }

@@ -80,16 +80,16 @@ public sealed class Keeper
         if (Book.Auto)
         {
             var (count, gp) = SellByRules(game, auto: true);
-            if (count > 0) _log($"Sold {count} stacks for {gp:N0} GP by your rules");
+            if (count > 0) _log($"已按规则出售 {count} 个堆叠，得 {gp:N0} 金币");
         }
         if (Book.AutoBuy)
         {
             try
             {
                 var (n, text) = Shop.BuyByRules(game, auto: true, now);
-                if (n > 0) _log("Bought by your shop rules: " + text);
+                if (n > 0) _log("已按商店规则购买：" + text);
             }
-            catch (Exception e) { _log("Shop rules failed: " + e.Message); }
+            catch (Exception e) { _log("商店规则执行失败：" + e.Message); }
         }
     }
 
@@ -126,7 +126,7 @@ public sealed class Keeper
         try
         {
             var tabs = bank.Inventory.InventoryTabs;
-            for (int i = 0; i < tabs.Count; i++) names.Add(string.IsNullOrWhiteSpace(tabs[i].Label) ? $"Tab {i + 1}" : tabs[i].Label.Trim());
+            for (int i = 0; i < tabs.Count; i++) names.Add(string.IsNullOrWhiteSpace(tabs[i].Label) ? $"标签页 {i + 1}" : tabs[i].Label.Trim());
         }
         catch { }
         return names;
@@ -273,6 +273,6 @@ public sealed class Keeper
             Directory.CreateDirectory(Path.GetDirectoryName(File_)!);
             File.WriteAllText(File_, JsonSerializer.Serialize(Book));
         }
-        catch (Exception e) { _log("Could not save rules: " + e.Message); }
+        catch (Exception e) { _log("无法保存规则：" + e.Message); }
     }
 }
