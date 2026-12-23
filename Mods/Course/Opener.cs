@@ -159,6 +159,9 @@ static class Opener
     /// </summary>
     static readonly Dictionary<string, (double At, double Rate)> s_bestXp = new();
 
+    /// <summary>Drops the last character's rates.</summary>
+    public static void Forget() => s_bestXp.Clear();
+
     static double Hours(Game game, string skillLocal, int level)
     {
         try
@@ -254,8 +257,9 @@ static class Opener
         return string.Join(", ", left);
     }
 
-    // A step that was skipped or passed over didn't do what it says: it opens nothing.
-    static bool Opens(Step s) => !s.PassedOver && s.State != "skipped";
+    // A step that was skipped or passed over didn't do what it says: it opens nothing. Nor can one be counted on that
+    // may end on another goal, or not run at all because of its conditions.
+    static bool Opens(Step s) => !s.PassedOver && s.State is not ("skipped" or "stopped") && s.Or.Count == 0 && s.OnlyIf.Count == 0;
 
     static bool Covered(Game game, Condition c, List<Step> earlier) => c switch
     {

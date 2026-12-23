@@ -297,6 +297,40 @@ static class CombatSetup
         return !eq.IsAmmoEquipped(t);
     }
 
+    /// <summary>How many of an item are worn as the ammo of the weapon held (they aren't in the bank then).</summary>
+    public static int AmmoWorn(Game game, string itemId) => WornAmmo(game, out int n) is { } ammo && ammo.Id == itemId ? n : 0;
+
+    /// <summary>The ammo worn and how many, or null.</summary>
+    public static Item? WornAmmo(Game game, out int count)
+    {
+        count = 0;
+        EquipmentComponent? eq = Combat(game)?.Equipment;
+        if (eq == null) return null;
+        foreach (EquipmentSlot slot in eq.Config.EquipmentSlots)
+            if (eq.TryGetActiveSlot(slot, out IActiveEquipmentSlot? a) && a is { IsEmpty: false, IsOccupied: false }
+                && a.Equipped is { } worn && worn.Equipment.AmmoType != null)
+            {
+                count = a.Quantity;
+                return worn.Item;
+            }
+        return null;
+    }
+
+    /// <summary>
+    /// The stance held casts spells and the bank can't pay the spell's runes, so the game skips every attack: the runes
+    /// it lacks ("Fire Runes"), or "" when it can cast or doesn't need to.
+    /// </summary>
+    public static string RunesShort(Game game)
+    {
+        if (Combat(game) is not { } ce) return "";
+        if (!ce.Player.GetSelectedStance(ce.Equipment.CurrentWeapon.Weapon.Type).CombatStyle.UsesSpells) return "";
+        if (ce.MagicSpells.SelectedSpell is not { } spell) return "";
+        var lacks = spell.RuneStats.RuneCosts.Values.Select(v => v.Value).Where(c => c.Quantity > 0)
+            .GroupBy(c => c.Item).Where(g => ce.MagicSpells.Inventory.GetQuantity(g.Key) < g.Sum(c => c.Quantity))
+            .Select(g => g.Key.DisplayName.GetPluralText(2)).ToList();
+        return string.Join(" and ", lacks);
+    }
+
     /// <summary>
     /// Puts on the strongest ammo in the bank that the weapon held can fire and you can equip: the most damage against
     /// the step's monsters in the stance you fight in, or the most valuable where that can't be worked out. All of the

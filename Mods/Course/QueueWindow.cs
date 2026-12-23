@@ -24,7 +24,7 @@ sealed partial class QueueWindow
     readonly Queue _queue;
     readonly KitWindow _win;
     readonly OptionButton _queuePick;
-    readonly Button _run;
+    readonly Button _run, _stop;
     readonly Button[] _tabs = new Button[8];
     readonly Control[] _panels = new Control[8];
     SlayerPanel _slayer = null!;
@@ -134,6 +134,9 @@ sealed partial class QueueWindow
         }, action: true);
         _run.CustomMinimumSize = new Vector2(100, 0);
         _win.HeaderExtras.AddChild(_queuePick);
+        _stop = WithTip(Kit.Btn("Stop step", () => _queue.StopStep(remove: false)), "End the step it's on, and its action, and move on to the next. Undo brings it back. To take it off the list too, right-click it.");
+        _stop.Visible = false;
+        _win.HeaderExtras.AddChild(_stop);
         _win.HeaderExtras.AddChild(_run);
 
         // ---- tabs ----
@@ -183,7 +186,7 @@ sealed partial class QueueWindow
         _minutes = Kit.Spin(new SpinBox { MinValue = 0, MaxValue = 59, Format = Kit.SpinText(suffix: "min"), CustomMinimumSize = new Vector2(110, 0), Visible = false });
         _hours.ValueChanged += _ => SyncAmountFromTime();
         _minutes.ValueChanged += _ => SyncAmountFromTime();
-        _target = new SearchPicker(300) { Placeholder = "Choose an item" };
+        _target = new SearchPicker(240) { Placeholder = "Choose an item" };
         _target.Button.SizeFlagsHorizontal = Control.SizeFlags.ShrinkBegin;
         _target.Picked += _ => { Suggest(); };
         _add = Kit.Btn("Add step", AddStep, action: true);
@@ -192,6 +195,7 @@ sealed partial class QueueWindow
         _cancelEdit.Visible = false;
         _goalRow = Kit.Row(_untilLabel, _goal, _keep, _amount, _hours, _minutes, _target.Button);
         addBox.AddChild(_goalRow);
+        BuildMore(addBox, _goalRow);
         _gear = new OptionButton { CustomMinimumSize = new Vector2(230, 0), TooltipText = "Which combat loadout to wear for this step. Set up loadouts in the game's equipment screen." };
         _gear.ItemSelected += _ => RefreshCombat();
         _weapon = new OptionButton { CustomMinimumSize = new Vector2(260, 0), TooltipText = "The weapon decides which stances you can use. \"Best\" compares every weapon you own in the loadout's style against this monster." };
@@ -231,6 +235,7 @@ sealed partial class QueueWindow
         _funding.AddItem("Use what's in the bank");
         _funding.AddItem("Only actions that use nothing from the bank");
         _funding.AddItem("Gather the ingredients itself (your bank stock is left alone)");
+        _funding.AddItem("Use what's in the bank, then gather more");
         _funding.ItemSelected += _ => UpdateSummary();
         _fundRow = Kit.Row(Field("Materials"), _funding);
         addBox.AddChild(_fundRow);
@@ -468,7 +473,7 @@ sealed partial class QueueWindow
                 new TourStep("Make a step", "Pick a skill and an action, say when it ends, then [b]Add step[/b]. The [b]Add a step[/b] tour covers every choice.", () => addBoxCard, () => Tab(0)),
                 new TourStep("The list", "Steps run top to bottom. [b]State[/b] shows progress and time left. Drag rows to reorder, double-click to edit, right-click for Edit, Duplicate, Run from here, Move and Remove. Tick boxes to work on several at once.", () => _table),
                 new TourStep("Edit the list", "These work on the ticked steps, or the selected one if none are ticked. [b]Undo[/b] takes back the last change, even [b]Remove all[/b] or loading a saved queue. [b]Remove all[/b] asks for a second press.", () => stepRow),
-                new TourStep("Start", "Runs the queue. While it runs this button pauses it; [b]Resume[/b] then carries on with the same step, keeping its count and timer. [b]Run from here[/b] starts at the selected step (on step 1, the queue starts over).", () => _run),
+                new TourStep("Start", "Runs the queue. While it runs this button pauses it; [b]Resume[/b] then carries on with the same step, keeping its count and timer. [b]Stop step[/b] (beside it while a step is on) ends that step and moves on. [b]Run from here[/b] starts at the selected step (on step 1, the queue starts over).", () => _run),
                 new TourStep("When it waits or ends", "What your character does while the queue waits (for food, a refill) or after the last step, so it's never idle.", () => idleRow),
                 new TourStep("Your queues", "Shows the queue's name, with * when it changed since you saved it. Pick Save changes here, or pick a saved queue to load it.", () => _queuePick),
                 new TourStep("That's it", "Open Course with its key from anywhere (the Mods menu shows and changes keys). [b]Help[/b] has the details, and [b]Tour[/b] has a walk through each tab.", null, () => Tab(0)),
@@ -476,8 +481,8 @@ sealed partial class QueueWindow
             ("Add a step", new[]
             {
                 new TourStep("Do", "Pick the skill, then the action. Besides single actions there are [b]Fastest XP[/b] and [b]Most GP[/b] (they pick the best action and switch as you level), [b]Sell from bank[/b], and for Agility each path or \"(best path)\". [b]Copy what I'm doing[/b] fills in your character's current action.", () => doRow, () => Tab(0)),
-                new TourStep("Until", "When the step ends: a skill reaches a level, the bank holds some of an item, you gain some, it's done N times, time passes, or until it stops by itself. The amount starts from where you are now.", () => _goalRow, () => Tab(0)),
-                new TourStep("Extra choices", "Rows appear for the action you pick: [b]Wearing[/b], weapon and stance for combat; [b]Materials[/b] for Fastest XP and Most GP (use the bank, use nothing, or gather it all); [b]Mode[/b] for the Sacrificial Anvil or Astral Offerings; [b]Toolbelt[/b] for a set from the Toolbelts tab.", () => addBoxCard, () => Tab(0)),
+                new TourStep("Until", "When the step ends: a skill reaches a level, the bank holds some of an item, you gain some, it's done N times, time passes, until only so many of an item are left, or until it stops by itself. The amount starts from where you are now. [b]+ or[/b] adds another goal: the first one reached ends the step. [b]+ only if[/b] adds a condition (a level, a bank count, a currency): when it doesn't hold as the step's turn comes, the step is skipped or waits.", () => _goalRow, () => Tab(0)),
+                new TourStep("Extra choices", "Rows appear for the action you pick: [b]Wearing[/b], weapon and stance for combat; [b]Materials[/b] for Fastest XP and Most GP (use the bank, use nothing, gather it all, or use the bank and then gather); [b]Mode[/b] for the Sacrificial Anvil or Astral Offerings; [b]Toolbelt[/b] for a set from the Toolbelts tab.", () => addBoxCard, () => Tab(0)),
                 new TourStep("The summary", "Says exactly what the step will do and about how fast. Yellow means something needs a look first: a level you don't have, a bank that already holds enough, a missing toolbelt item.", () => _summary, () => Tab(0)),
                 new TourStep("Add it", "Pick where it goes (the end, after the selected step, or the top), then [b]Add step[/b]. Editing a step (double-click it) shows [b]Save changes[/b] and [b]Cancel[/b] here instead.", () => _addRow, () => Tab(0)),
             }),
@@ -529,6 +534,43 @@ sealed partial class QueueWindow
     public void SetKeyLabel(string key) => _win.CloseText = key.Length > 0 ? $"Close ({key})" : "Close";
     public void Toggle() => _win.Toggle();
     public void Open() => _win.Open();
+
+    /// <summary>The goal of the step last added here, for <see cref="QuickAdd"/>.</summary>
+    StepGoal? _lastGoal;
+
+    /// <summary>
+    /// Adds a step for this action to the end of the queue without opening the window (Shift+click on the game pages'
+    /// Queue button): the last added step's goal where it fits, with an amount from where you are now. Returns what it
+    /// added; "" when the action needs a look first (nothing picked, locked, a step being edited) and the form opened.
+    /// </summary>
+    public string QuickAdd(ActionRef r)
+    {
+        if (KitGame.Current is not Game game || _editing >= 0 || r.Target.Length == 0) { AddFrom(r); return ""; }
+        _do.Fill(game);
+        _do.Show(r);
+        ClearMore();
+        OnActionPicked();
+        if (_do.Selected is not { } picked || picked.Entity != r.Entity || picked.Target != r.Target) { AddFrom(r); return ""; }
+        if (_lastGoal is { } last && _goal.GetItemIndex((int)last.Goal) >= 0)
+        {
+            if (SelectedGoal != last.Goal) { SelectGoal(last.Goal); RefreshTargets(); Suggest(); }
+            // These amounts mean the same for any action; a level or a bank count starts from yours.
+            if (last.Goal is Goal.MoreItems or Goal.Times or Goal.Minutes) _amount.Value = last.Amount;
+        }
+        UpdateSummary();
+        if (_addBlocked || _addOpens != null || BuildStep() is not { } step)
+        {
+            _win.Open();
+            _tabPinned = true;
+            ShowTab(0);
+            return "";
+        }
+        int where = _where.Selected;
+        _where.Select(0);   // the end
+        try { AddStep(); }
+        finally { _where.Select(where); }
+        return $"Added {Queue.Label(step)}, {step.GoalText()}";
+    }
 
     /// <summary>Opens the Add a step tab with this action picked (the Queue button on the game's skill pages).</summary>
     public void AddFrom(ActionRef r)
@@ -685,7 +727,18 @@ sealed partial class QueueWindow
     /// <summary>The goals that make sense for the picked action, most useful first.</summary>
     List<(Goal Goal, string Text)> GoalsFor(Game game, ActionRef? a)
     {
-        var list = new List<(Goal, string)>();
+        var list = OwnGoalsFor(game, a);
+        if (a == null) return list;
+        // Goals about what you have fit any action (Slayer Coins while fighting, GP while thieving).
+        if (Uses(game, a) is not { Count: 0 }) list.Add((Goal.ItemLeft, GoalName(Goal.ItemLeft)));   // not for one that uses nothing up
+        if (list.All(x => x.Goal != Goal.Gold)) list.Add((Goal.Gold, GoalName(Goal.Gold)));
+        list.Add((Goal.Currency, GoalName(Goal.Currency)));
+        return list;
+    }
+
+    List<(Goal Goal, string Text)> OwnGoalsFor(Game game, ActionRef? a)
+    {
+        var list = new List<(Goal Goal, string Text)>();
         if (a == null) return list;
         // A planned "until you observe" step keeps its goal while edited (it can't be made by hand).
         if (EditingStep is { Goal: Goal.Observed } obs && obs.Action.Target == a.Target)
@@ -747,6 +800,8 @@ sealed partial class QueueWindow
         _goal.Clear();
         foreach (var (g, text) in goals) _goal.AddItem(text, (int)g);
         if (_goal.ItemCount == 0) return;
+        // Editing a step with a goal its action isn't offered (from a pasted code): it keeps it.
+        if (_loading && want is Goal own && _goal.GetItemIndex((int)own) < 0) _goal.AddItem(GoalName(own), (int)own);
         if (keep is Goal k && _goal.GetItemIndex((int)k) >= 0) SelectGoal(k);
         else _goal.Select(0);
     }
@@ -755,7 +810,9 @@ sealed partial class QueueWindow
     {
         Game? game = KitGame.Current;
         if (game != null && !_do.IsBank) FillGoals(game, _do.IsTech ? Goal.Technique : _do.IsBest ? Goal.Level : null);
+        if (game != null) ActionChanged(game);
         RefreshTargets();
+        DropRepeats();
         Suggest();
     }
 
@@ -768,6 +825,11 @@ sealed partial class QueueWindow
         Game? game = KitGame.Current;
         ActionRef? a = _do.Selected;
 
+        // "Only N left" starts from what the action uses; when it uses nothing, the item is yours to choose.
+        _target.AutoSelect = sell || g != Goal.ItemLeft;
+        string? leftWas = _leftFor;
+        _leftFor = !sell && g == Goal.ItemLeft && a != null ? ActionKey(a) : null;
+
         _goal.Visible = !sell && _goal.ItemCount > 0;
         _untilLabel.Text = _do.IsOpen ? "Open" : _do.IsBury ? "Bury" : sell ? "Sell" : "Until";
         _keep.Visible = sell;
@@ -776,7 +838,7 @@ sealed partial class QueueWindow
         _amount.Visible = !timed && (sell || g is not (Goal.UntilStops or Goal.Observed or Goal.MasteryRank));
         _hours.Visible = _minutes.Visible = timed;
         bool courseTech = !sell && g == Goal.Technique && !_do.IsTech;
-        _target.Visible = sell || g is Goal.BankCount or Goal.MoreItems or Goal.Level or Goal.MasteryRank || courseTech;
+        _target.Visible = sell || g is Goal.BankCount or Goal.MoreItems or Goal.Level or Goal.MasteryRank or Goal.ItemLeft or Goal.Currency || courseTech;
         string unit = _do.IsBury ? "points" : sell ? "" : g switch { Goal.Minutes => "min", Goal.Times => Step.TimesUnit(_do.IsSlayer, a != null && game != null && IsDungeon(game, a)), Goal.Gold => "GP", Goal.Knowledge => "knowledge", _ => "" };
         _amount.Format = Kit.SpinText(g is Goal.Level or Goal.Technique or Goal.JournalLevel && !sell ? "level" : "", unit);
         // Room for the number beside a long unit ("12,500 points", "400 knowledge").
@@ -824,10 +886,24 @@ sealed partial class QueueWindow
                 .Select(i => new PickItem(i.Id, i.DisplayName.ToString(), Catalog.ItemIcon(game, i.Id), Note: $"have {Queue.BankCount(game, i.Id):N0}")).ToList();
             // A step saved before this list existed may point at something else; keep it so editing does not lose it.
             // A new step starts from what the action makes instead of carrying over the last pick.
-            if (_editing >= 0 && cur != null && picks.All(x => x.Id != cur) && Catalog.FindItem(game, cur) is { } old)
+            if (cur != null && IsEdited(a!, cur) && picks.All(x => x.Id != cur) && Catalog.FindItem(game, cur) is { } old)
                 picks.Add(new PickItem(old.Id, old.DisplayName.ToString(), old.Icon, true, "not made by this action"));
             _target.Placeholder = "Choose what it makes";
             _target.SetItems(picks, picks.Any(x => x.Id == cur) ? cur : picks.FirstOrDefault()?.Id);
+        }
+        else if (game != null && a != null && g is Goal.ItemLeft or Goal.Currency)
+        {
+            string? cur = select ?? _target.SelectedId;
+            _target.Placeholder = g == Goal.Currency ? "Choose a currency" : "Choose an item";
+            var picks = g == Goal.Currency ? CurrencyPicks(game!, gp: false) : LeftPicks(game!, a!);
+            // Another action or goal than before: the last pick was about that one, so start from what this action uses.
+            if (g == Goal.ItemLeft && select == null && leftWas != _leftFor && !IsEdited(a!, cur))
+            {
+                var used = LeftUsed(game!, a!);
+                if (used.All(i => i.Id != cur)) cur = used.FirstOrDefault()?.Id;
+            }
+            if (IsEdited(a!, cur) && EditingStep!.Goal == g) Offer(game!, _target, picks, cur, EditingStep!.ItemName);
+            else _target.SetItems(picks, cur);
         }
         if (!(g == Goal.Level && !sell)) _target.Disabled = false;
 
@@ -842,7 +918,7 @@ sealed partial class QueueWindow
         _fundRow.Visible = !sell && _do.IsBest && !_do.IsTech;
         _rewardRow.Visible = false;
         // Sacrificial Anvil, Astral Offerings: a choice for steps that don't count items; Most GP uses the anvil anyway.
-        if (!sell && game != null && a != null && !_do.IsGold && !_do.IsTech && !_do.IsMastery && g is not (Goal.BankCount or Goal.MoreItems))
+        if (!sell && game != null && a != null && !_do.IsGold && !_do.IsTech && !_do.IsMastery && g is not (Goal.BankCount or Goal.MoreItems) && !OrCountsItems)
         {
             var mode = _do.IsBest ? RewardModes.OfSkill(game, a.Entity) : RewardModes.Unlocked(game, a);
             if (mode != null && mode.UnlockRequirements.AreMet)
@@ -861,6 +937,8 @@ sealed partial class QueueWindow
             FillLight(game!, SelectedLight);
             UpdateCombatNote(game!);
         }
+
+        RefreshMore(game);
 
         _add.Text = _editing >= 0 ? "Save changes" : "Add step";
         _cancelEdit.Visible = _editing >= 0;
@@ -882,23 +960,10 @@ sealed partial class QueueWindow
         if (_do.IsBank) { SetAmount(0, 10_000_000, 0); return; }
         switch (g)
         {
-            case Goal.Level when id != null:
-                int cur = Queue.Level(game, id), cap = Queue.LevelCap(game, id);
-                SetAmount(Math.Min(cur + 1, cap), cap, Math.Min(cur + 1, cap));
-                break;
-            case Goal.BankCount when id != null:
-                int have = Queue.BankCount(game, id);
-                SetAmount(1, 10_000_000, have + 100);
-                break;
-            case Goal.MoreItems: SetAmount(1, 10_000_000, 100); break;
-            case Goal.Times when _do.IsSlayer: SetAmount(1, 10_000, 5); break;
-            case Goal.Times when _do.Selected is ActionRef run && IsDungeon(game, run): SetAmount(1, 10_000_000, 10); break;
-            case Goal.Times: SetAmount(1, 10_000_000, 100); break;
-            case Goal.Minutes: SetAmount(1, 100_000, 60); break;
-            case Goal.Gold: SetAmount(1, 2_000_000_000, (int)Math.Min(2_000_000_000, ShopSource.Gp(game) + 100_000)); break;
-            case Goal.JournalLevel when _do.Selected is ActionRef ja && Hunting.Animal(game, ja) is { } jan:
-                int jl = jan.JournalEntry.Experience.Level, jc = jan.JournalEntry.Experience.LevelCap;
-                SetAmount(Math.Min(jl + 1, jc), jc, Math.Min(jl + 1, jc));
+            case Goal.Level or Goal.BankCount or Goal.ItemLeft or Goal.Currency when id == null: UpdateSummary(); break;
+            case Goal.Level or Goal.BankCount or Goal.MoreItems or Goal.Times or Goal.Minutes or Goal.Gold or Goal.JournalLevel or Goal.ItemLeft or Goal.Currency:
+                var (min, max, value) = AmountFor(game, g, id);
+                SetAmount(min, max, value);
                 break;
             case Goal.Technique when (_do.SelectedTech ?? (id != null ? Finesse.Technique(game, id) : null)) is { } tech:
                 int tl = tech.Experience.Level, tc = tech.Experience.LevelCap;
@@ -914,6 +979,29 @@ sealed partial class QueueWindow
                 SetAmount(1, 100_000_000, next > 0 ? next : Math.Ceiling(kc.Knowledge) + 1000);
                 break;
             default: UpdateSummary(); break;
+        }
+    }
+
+    /// <summary>A goal's lowest and highest amount and where to start it, from where you are now.</summary>
+    (double Min, double Max, double Value) AmountFor(Game game, Goal g, string? id)
+    {
+        switch (g)
+        {
+            case Goal.Level when id != null:
+                int cur = Queue.Level(game, id), cap = Queue.LevelCap(game, id);
+                return (Math.Min(cur + 1, cap), cap, Math.Min(cur + 1, cap));
+            case Goal.BankCount when id != null: return (1, 10_000_000, Queue.BankCount(game, id) + 100);
+            case Goal.Times when _do.IsSlayer: return (1, 10_000, 5);
+            case Goal.Times when _do.Selected is ActionRef run && IsDungeon(game, run): return (1, 10_000_000, 10);
+            case Goal.Minutes: return (1, 100_000, 60);
+            case Goal.Gold: return (1, 2_000_000_000, Math.Min(2_000_000_000, ShopSource.Gp(game) + 100_000));
+            case Goal.Currency when id != null: return (1, 2_000_000_000, Math.Min(2_000_000_000, Money.Have(game, id) + 100));
+            // Never more than there is: that would be met at once.
+            case Goal.ItemLeft when id != null: return (0, 10_000_000, Math.Min(100, Queue.Owned(game, id) / 2));
+            case Goal.JournalLevel when _do.Selected is ActionRef ja && Hunting.Animal(game, ja) is { } jan:
+                int jl = jan.JournalEntry.Experience.Level, jc = jan.JournalEntry.Experience.LevelCap;
+                return (Math.Min(jl + 1, jc), jc, Math.Min(jl + 1, jc));
+            default: return (1, 10_000_000, 100);
         }
     }
 
@@ -985,6 +1073,7 @@ sealed partial class QueueWindow
     {
         if (_summary is null || _gearRow is null) return;   // still building the window
         Game? game = KitGame.Current;
+        _incomplete = null;
         Step? s = game == null ? null : BuildStep();
         _addOpens = null;
         _addBlocked = false;
@@ -993,7 +1082,7 @@ sealed partial class QueueWindow
         if (game == null) { _summary.Text = ""; return; }
         if (s == null)
         {
-            _summary.Text = _do.IsOpen ? "Choose a chest or pack to open." : _do.IsBury ? "Choose bones to bury." : _do.IsSell ? "Choose an item to sell." : _do.Selected == null ? "Choose what to do." : "Choose " + (SelectedGoal == Goal.Level ? "a skill." : SelectedGoal == Goal.Technique ? "a technique." : "an item.");
+            _summary.Text = _incomplete ?? (_do.IsOpen ? "Choose a chest or pack to open." : _do.IsBury ? "Choose bones to bury." : _do.IsSell ? "Choose an item to sell." : _do.Selected == null ? "Choose what to do." : "Choose " + (SelectedGoal == Goal.Level ? "a skill." : SelectedGoal == Goal.Technique ? "a technique." : SelectedGoal == Goal.Currency ? "a currency." : "an item."));
             _summary.AddThemeColorOverride("font_color", Kit.Dim);
             return;
         }
@@ -1046,6 +1135,7 @@ sealed partial class QueueWindow
                 {
                     Funding.None => "from actions that use nothing from the bank",
                     Funding.Self => "counting the time to gather the ingredients, gathers them first and never touches your bank stock of them",
+                    Funding.BankThenSelf => "using the ingredients in the bank first (counted at their sale value) and gathering more when they run out (counted as time)",
                     _ => "from what you can do with what is in the bank",
                 } + ", and switches as you level" + (s.SellOutput ? "; sells what it makes" : "; keeps what it makes (sell it with Hold or by hand)");
                 if (RewardModes.AnvilUnlocked(game, s.Action.Entity)) text += "; smithing uses the Sacrificial Anvil (GP straight away, a little more than selling)";
@@ -1056,6 +1146,8 @@ sealed partial class QueueWindow
             else if (s.IsBest && !s.IsTech && !s.IsMastery && s.Funding != Funding.Bank)
             {
                 text += s.Funding == Funding.None ? ". Only actions that use nothing from the bank"
+                    : s.Funding == Funding.BankThenSelf ? ". Uses the ingredients in the bank first and gathers more when they run out; ranks by XP per hour counting the time to gather"
+                      + (_queue.State.SelfBuys ? "; buys what no skill makes from the shop" : "")
                     : ". Ranks by XP per hour counting the time to gather the ingredients, gathers them first and never touches your bank stock of them"
                       + (_queue.State.SelfBuys ? "; buys what no skill makes from the shop" : "");
                 if (PlanData.Get(_queue.Folder, _queue.Log) == null) warn.Add("The planner's data is not loaded yet, so it cannot rank actions.");
@@ -1063,7 +1155,7 @@ sealed partial class QueueWindow
             if (s.IsBest && !s.IsTech && !s.IsMastery) text += TopPicks(game, s);
             if (s.UseRewardMode) text += _do.IsBest ? ". Uses the skill's other mode where it applies (put back after)" : ". " + _reward.Text.Split(':')[0] + " (put back after)";
             else if (!s.IsGold && _do.Selected is ActionRef ra && RewardModes.For(game, ra, out var rr) is { } rm && rr?.CurrentRewardMode != null)
-                text += s.Goal is Goal.BankCount or Goal.MoreItems
+                text += s.CountsItems
                     ? $". Turns {RewardModes.Name(rm)} off while it runs: it would use up what this step counts"
                     : $". Turns {RewardModes.Name(rm)} off while it runs (tick it above to keep it)";
             // Locked for you: never queued without what opens it. Steps before it in the queue count (a training
@@ -1095,7 +1187,13 @@ sealed partial class QueueWindow
                 warn.Add($"{s.SkillName} is already level {Queue.Level(game, s.Skill)}, so this step would be skipped.");
             if (s.Goal == Goal.BankCount && Queue.BankCount(game, s.Item) >= s.Amount)
                 warn.Add($"The bank already holds {Queue.BankCount(game, s.Item):N0} {s.ItemName}, so this step would be skipped.");
-            if (s.Goal == Goal.BankCount) text += $" (have {Queue.BankCount(game, s.Item):N0})";
+            foreach (StepGoal bank in s.Goals.Where(x => x.Goal == Goal.BankCount))
+            {
+                // Right behind the item it counts, as other goals can follow.
+                string counted = $"{bank.Amount:N0} {bank.ItemName} in the bank";
+                int after = text.IndexOf(counted, StringComparison.Ordinal);
+                if (after >= 0) text = text.Insert(after + counted.Length, $" (have {Queue.BankCount(game, bank.Item):N0})");
+            }
             if (PlanData.Loaded is { } sd && Queue.Shortfall(game, sd, s) is { Count: > 0 } sf)
                 warn.Add($"Not enough {string.Join(" or ", sf.Select(x => x.Name))} in the bank for all of it (it needs {string.Join(", ", sf.Select(x => $"{x.Need:N0} {x.Name}, you have {x.Have:N0}"))}), so the step stops when it runs out. Once it's added, right-click it and pick Make what it needs first.");
             if (s.Goal == Goal.JournalLevel && Hunting.Animal(game, s.Action) is { } shunt)
@@ -1124,8 +1222,12 @@ sealed partial class QueueWindow
                 text += $" ({mg.CurrentPoints:N0} points now";
                 if (s.Goal == Goal.MasteryRank)
                 {
-                    if (Mastery.HoursTo(game, mEnt, s.Item) is double mHours) { if (mHours > 0) text += $", about {Duration(mHours)} of tasks to go"; }
-                    else if (Mastery.ShortOf(game, mEnt, s.Item) is double mShort && mShort > 0)
+                    if (Mastery.HoursTo(game, mEnt, s.Item, s.Funding) is double mHours)
+                    {
+                        double mGather = Mastery.GatherTo(game, mEnt, s.Item, s.Funding);
+                        if (mHours > 0) text += $", about {Duration(mHours)} of tasks to go" + (mGather * 60 >= 1 ? $", {Duration(mGather)} of it gathering" : "");
+                    }
+                    else if (Mastery.ShortOf(game, mEnt, s.Item, s.Funding) is double mShort && mShort > 0)
                         text += $"; the tasks Course can time fall {mShort:N0} point{(mShort == 1 ? "" : "s")} short of it, the rest are yours or untimed";
                 }
                 text += ")";
@@ -1133,12 +1235,13 @@ sealed partial class QueueWindow
                 {
                     Funding.None => ". Only tasks whose action uses nothing from the bank",
                     Funding.Self => ". Gathers the ingredients itself and never touches your bank stock of them",
+                    Funding.BankThenSelf => ". Uses the ingredients in the bank first and gathers more when they run out",
                     _ => ". Only tasks whose action the bank has the ingredients for",
                 };
                 var mPlan = Mastery.Plan(game, mEnt, s.Funding);
                 if (mPlan.Count > 0)
                     text += ". Quickest points first: " + string.Join(", ", mPlan.Take(3).Select((mp, mi) =>
-                        $"{mi + 1}. {Mastery.Describe(mp.Task)} ({mp.Points} pt{(mp.Points == 1 ? "" : "s")}" + (double.IsNaN(mp.Hours) ? "" : ", " + Duration(mp.Hours)) + ")"));
+                        $"{mi + 1}. {Mastery.Describe(mp.Task)} ({mp.Points} pt{(mp.Points == 1 ? "" : "s")}" + (Mastery.TimeText(mp) is { Length: > 0 } mTime ? ", " + mTime : "") + ")"));
                 else warn.Add("No open task Course can work on with these settings.");
                 if (_queue.State.MasteryTune && Catalog.Skills(game).FirstOrDefault(msk => msk.Id == mEnt)?.Actions.Any(mac => Mastery.FishSpot(game, mac.Ref) != null) == true)
                     text += ". Picks the priority fish and bait that help each task (put back after)";
@@ -1185,11 +1288,18 @@ sealed partial class QueueWindow
                     if (s.Weapon == CombatSetup.Best) text += ", with the best weapon and stance you own for it";
                     else if (s.Weapon.Length > 0) text += $", holding {_weapon.GetItemText(_weapon.Selected)}";
                     if (s.Stance.Length > 0 && s.Weapon != CombatSetup.Best) text += $", {_stance.GetItemText(_stance.Selected)} stance";
-                    if (s.Prayers == PrayerCare.Best) text += Messages.HasListener("chart.prayers") ? ", and the prayers Chart finds best" : ", and the strongest prayers for your style (install Chart to try them all)";
+                    if (s.Prayers == PrayerCare.Best) text += Messages.HasListener("chart.prayers") ? ", and the prayers Chart finds best" : ", and the strongest prayers for your style (install Chart to try them all)";
                     if (s.Food == "*heal") text += ", eating the biggest heal"; else if (s.Food == "*cheap") text += ", eating the cheapest food per HP"; else if (s.Food == "*best") text += Messages.HasListener("chart.food") ? ", eating the food Chart finds best" : ", food as it is (install Chart for the best food)";
-                    else if (s.Prayers == PrayerCare.None) text += ", no prayers";
+                    if (s.Prayers == PrayerCare.None) text += ", no prayers";
                 }
             }
+            DescribeMore(game, s, ref text, warn);
+            text += ".";
+        }
+        if (s.IsErrand && s.OnlyIf.Count > 0)
+        {
+            text = text.TrimEnd('.');
+            DescribeMore(game, s, ref text, warn);
             text += ".";
         }
         _summary.Text = warn.Count == 0 ? text : text + "  " + string.Join("  ", warn);
@@ -1204,14 +1314,14 @@ sealed partial class QueueWindow
         {
             PickItem? item = _target.Selected;
             if (item == null) return null;
-            return new Step
+            return WithMore(new Step
             {
                 Action = _do.IsOpen
                     ? new ActionRef { Entity = Starter.OpenEntity, Label = $"Open from bank: {item.Text}" }
                     : _do.IsBury ? new ActionRef { Entity = PrayerCare.Entity, Label = item.Id == PrayerCare.AnyBones ? "Bury bones" : $"Bury {item.Text}" }
                     : new ActionRef { Entity = Starter.SellEntity, Label = $"Sell from bank: {item.Text}" },
                 Goal = Goal.BankCount, Amount = AmountValue(), Item = item.Id, ItemName = item.Text,
-            };
+            });
         }
         ActionRef? a = _do.Selected;
         if (a == null || _goal.ItemCount == 0) return null;
@@ -1225,7 +1335,7 @@ sealed partial class QueueWindow
             Funding = _fundRow.Visible ? (Funding)Math.Max(0, _funding.Selected) : Funding.Bank,
             UseRewardMode = _rewardRow.Visible && _reward.ButtonPressed,
         };
-        if (s.Goal is Goal.Level or Goal.BankCount or Goal.MoreItems or Goal.MasteryRank)
+        if (s.Goal is Goal.Level or Goal.BankCount or Goal.MoreItems or Goal.MasteryRank or Goal.ItemLeft or Goal.Currency)
         {
             PickItem? t = _target.Selected;
             if (t == null) return null;
@@ -1259,7 +1369,7 @@ sealed partial class QueueWindow
             s.Item = a.Target;
             s.ItemName = con.Constellation.DisplayName.ToString();
         }
-        return s;
+        return WithMore(s);
     }
 
     void AddStep()
@@ -1290,10 +1400,12 @@ sealed partial class QueueWindow
             _selStep = s;
             return;
         }
+        _lastGoal = s.First.Copy();
         int to = InsertAt();
         _queue.Insert(to, Queue.AsGroup(opens.Append(s), $"{Queue.Label(s)}, {s.GoalText()}"));
         _selStep = s;
-        UpdateSummary();
+        ClearMore();
+        RefreshTargets();
     }
 
     void Edit(int i)
@@ -1312,6 +1424,7 @@ sealed partial class QueueWindow
             _do.Fill(game);
             _do.Show(s.Action);
             if (!s.IsSell && !s.IsOpen && !s.IsBury) FillGoals(game, s.Goal);
+            LoadMore(s);
             FillGear(game, s.Gear);
             for (int p = 0; p < _prayers.ItemCount; p++) if (_prayers.GetItemMetadata(p).AsString() == s.Prayers) _prayers.Select(p);
             for (int p = 0; p < _food.ItemCount; p++) if (_food.GetItemMetadata(p).AsString() == s.Food) _food.Select(p);
@@ -1324,7 +1437,7 @@ sealed partial class QueueWindow
             _reward.ButtonPressed = s.UseRewardMode;
             RefreshTargets(s.Goal == Goal.Level ? s.Skill : s.Item);
             _amount.MinValue = 0;
-            _amount.MaxValue = 10_000_000;
+            _amount.MaxValue = Math.Max(10_000_000, s.Amount);   // a GP goal can be over 10 million
             _amount.Value = s.Amount;
         }
         finally { _loading = false; }
@@ -1348,6 +1461,7 @@ sealed partial class QueueWindow
     void StopEditing()
     {
         _editing = -1;
+        ClearMore();
         RefreshTargets();
     }
 
@@ -1796,7 +1910,7 @@ sealed partial class QueueWindow
         _optPrayers = Setting(kids, "Keep prayer points up with bones", "Buries bones from the bank when prayer points run low in a fight, cheapest per point first.", s => s.BuryBones, (s, v) => s.BuryBones = v, "While prayers are on in a fight, bones from the bank are buried when your prayer points fall below about a quarter of an hour's use, up to half an hour's worth: the cheapest bones per point first (by sell value), never a locked stack or bones a step in the queue needs. With no points or bones left the prayers go off, and back on when bones turn up. History and an alert say when your points and bones won't last an hour. Each combat step also picks its prayers: the loadout's own, the best for the fight (Chart tries them when installed), or none.");
         _gearKids = Indent(kids, 28);
         g.AddChild(_gearKids);
-        Setting(g, "Put on more ammo when it runs out", "Arrows or bolts from the bank that the weapon fires, the strongest against the monster first. With none left, the step stops.", s => s.AmmoSwap, (s, v) => s.AmmoSwap = v);
+        Setting(g, "Put on more ammo when it runs out", "Arrows or bolts from the bank that the weapon fires, the strongest against the monster first. Off, or with none left, the step stops.", s => s.AmmoSwap, (s, v) => s.AmmoSwap = v);
 
         BuildFinesseOptions(_optPages[2], _optPages[3]);
 
@@ -1804,7 +1918,7 @@ sealed partial class QueueWindow
         VBoxContainer d = _optPages[4];
         Setting(d, "Show the current step in a small panel", "While the queue runs. Drag it anywhere; \"–\" folds it.", s => s.Hud, (s, v) => s.Hud = v);
         d.AddChild(Indent(Kit.Row(Kit.Btn("Put the panel back in its first spot", () => _queue.SetOption(s => { s.HudX = s.HudY = s.HudFx = s.HudFy = -1; s.HudMin = false; }))), 28));
-        Setting(d, "Queue button on skill and combat pages", "Top right of the page. It opens Add a step with that page's action picked.", s => s.PageButton, (s, v) => s.PageButton = v);
+        Setting(d, "Queue button on skill and combat pages", "Top right of the page. It opens Add a step with that page's action picked; Shift+click adds the step straight away, with your last goal.", s => s.PageButton, (s, v) => s.PageButton = v);
     }
 
     void BuildFinesseOptions(VBoxContainer t, VBoxContainer food)
@@ -2498,6 +2612,7 @@ sealed partial class QueueWindow
         row.SetCustomColor(1, Kit.Parchment);
         row.SetTooltipText(1, "Steps kept together, in order. Click to show or fold its steps (folded at first; the running step's group opens by itself). Drag this line, or select it and use Up and Down, to move them all. Drag a step onto this line or among the steps to add it, or outside to take it out. Run from here inside them starts at the first. Right-click to rename or ungroup.");
         int done = steps.Count(x => x.Done && !x.PassedOver);
+        row.SetTooltipText(2, "");
         row.SetText(2, $"{steps.Count} step{(steps.Count == 1 ? "" : "s")}, {done} done");
         row.SetCustomColor(2, Kit.Dim);
         Step? now = steps.FirstOrDefault(current.Contains);
@@ -2567,6 +2682,8 @@ sealed partial class QueueWindow
                     case 3: AfterMove(_queue.MoveManyTo(Rows(), 0), _ticked.Count > 0); break;
                     case 4: { var r = Rows(); AfterMove(_queue.MoveManyTo(r, _queue.State.Steps.Count - r.Count), _ticked.Count > 0); break; }
                     case 5: RemoveRows(); break;
+                    case 16: _queue.StopStep(remove: false); break;
+                    case 17: _queue.StopStep(remove: true); break;
                     case 6: WithStep(MoveAfterOpeners); break;
                     case 7: WithStep(AddOpeners); break;
                     case 15: WithStep(MakeNeedsFirst); break;
@@ -2623,6 +2740,11 @@ sealed partial class QueueWindow
         _rowMenu.AddItem("Duplicate" + them, 1);
         _rowMenu.AddItem("Run from here", 2);
         _rowMenu.SetItemDisabled(_rowMenu.GetItemIndex(2), n > 1);
+        if (n == 1 && CanStop && _queue.CurrentSteps().First() == _queue.State.Steps[_selected])
+        {
+            _rowMenu.AddItem("Stop this step", 16);
+            _rowMenu.AddItem("Stop this step and remove it", 17);
+        }
         _rowMenu.AddSeparator();
         _rowMenu.AddItem("Move to the top" + them, 3);
         _rowMenu.AddItem("Move to the bottom" + them, 4);
@@ -3024,6 +3146,9 @@ sealed partial class QueueWindow
         Rebuild();
     }
 
+    /// <summary>The queue is on a step (running, or paused part way), so there is one to stop.</summary>
+    bool CanStop => (_queue.State.Running || _queue.CanResume) && _queue.CurrentSteps().Any();
+
     void Rebuild()
     {
         var st = _queue.State;
@@ -3031,6 +3156,7 @@ sealed partial class QueueWindow
         _run.TooltipText = st.Running ? "Stop where it is. Resume carries on with the same step, keeping its count and timer."
             : _queue.CanResume ? "Carry on from where it paused. To start over from the top, use Run from here on step 1."
             : "Run the steps from the top.";
+        _stop.Visible = CanStop;
         _undo.Disabled = _queue.UndoWhat.Length == 0;
         _undo.TooltipText = _queue.UndoWhat.Length == 0 ? "Nothing to undo" : "Undo: " + _queue.UndoWhat;
         RefreshQueuePick();
@@ -3095,7 +3221,12 @@ sealed partial class QueueWindow
             string indent = s.Group.Length > 0 ? "      " : "";
             row.SetText(1, indent + Queue.Label(s) + extra);
             if (extra.Length > 0) row.SetTooltipText(1, "Set up when this step starts:" + extra.TrimStart(','));
-            row.SetText(2, s.GoalText());
+            string ends = s.GoalText() + (s.OnlyIf.Count > 0 ? $" ({s.ConditionText()})" : "");
+            row.SetText(2, ends);
+            row.SetTooltipText(2, s.Or.Count > 0 || s.OnlyIf.Count > 0
+                ? string.Join("\n", s.Goals.Select((g, n) => (n == 0 ? "Runs " : "or ") + g.Text(s)).Concat(s.OnlyIf.Select((c, n) => (n == 0 ? "Only if " : "and ") + c.Text())))
+                  + (s.OnlyIf.Count > 0 ? s.IfNot == IfNot.Wait ? "\nElse it waits" : "\nElse it is skipped" : "")
+                : "");
             string state = StateText(game, s, current.Contains(s));
             row.SetText(3, state);
             row.SetTooltipText(3, StateTip(s, state));
@@ -3115,6 +3246,7 @@ sealed partial class QueueWindow
             end.SetMetadata(1, default(Variant));
             for (int col = 0; col < 4; col++) { end.SetText(col, ""); end.SetSelectable(col, false); }
             end.Deselect(0);
+            end.SetTooltipText(2, "");
             end.SetTooltipText(1, "Drop steps here to put them at the end of the list");
         }
         UpdateTickHint();
@@ -3212,7 +3344,7 @@ sealed partial class QueueWindow
     static string TopPicks(Game game, Step s)
     {
         if (PlanData.Loaded == null) return "";
-        string key = $"{s.Action.Entity}|{s.IsGold}|{s.Funding}|{s.UseRewardMode}";
+        string key = $"{game.CharacterName}|{s.Action.Entity}|{s.IsGold}|{s.Funding}|{s.UseRewardMode}";
         double now = Time.GetTicksMsec() / 1000.0;
         if (s_topPicks.Key == key && now - s_topPicks.At < 2) return s_topPicks.Text;
         string text = RankPicks(game, s);
@@ -3278,7 +3410,10 @@ sealed partial class QueueWindow
         int left = st.Steps.Count(x => !x.Done && !x.PassedOver);
         if (KitGame.Current is not Game game || left == 0) { _finish.Visible = false; return; }
         var (hours, untimed) = _queue.TimeLeft(game);
-        string again = st.Loop ? " Then it starts over." : "";
+        // Whether a condition will hold by then can't be known, so those steps are counted in.
+        int maybe = st.Steps.Count(x => !x.Done && !x.PassedOver && !x.Begun && x.OnlyIf.Count > 0);
+        string again = (maybe == 0 ? "" : maybe == 1 ? " Counts 1 step with a condition as if it runs." : $" Counts {maybe} steps with conditions as if they run.")
+            + (st.Loop ? " Then it starts over." : "");
         string why = untimed == 0 ? "" : $"{untimed} step{(untimed == 1 ? "" : "s")} can't be timed (a gold goal, combat or thieving by level, a fight before it has run a minute, waiting to observe)";
         DateTime at = DateTime.Now.AddHours(hours);
         string when = at.Date == DateTime.Today ? at.ToString("HH:mm") : at.ToString("ddd HH:mm");

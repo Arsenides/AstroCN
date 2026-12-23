@@ -91,6 +91,17 @@ namespace Astrolabe.Course.Tests
         }
 
         [Fact]
+        public void A_step_that_uses_the_bank_then_gathers_reads_back_with_its_funding()
+        {
+            Step best = Make("melvor2:Smithing", Starter.BestTarget, Goal.UntilStops, 0);
+            best.Funding = Funding.BankThenSelf;
+
+            Assert.Equal(Plain with { Action = "Smithing:*best", Funding = Funding.BankThenSelf }, RoundTrip(best));
+            // An older Course would read it as "what's in the bank", so it is made to refuse the code.
+            Assert.StartsWith("CRS2:", ShareCode.Export(new QueueState { Steps = new List<Step> { best } }));
+        }
+
+        [Fact]
         public void Selling_from_the_bank_reads_back_with_its_item()
         {
             Step sell = Make(Starter.SellEntity, "", Goal.UntilStops, 10);
@@ -197,7 +208,7 @@ namespace Astrolabe.Course.Tests
         }
 
         [Theory]
-        [InlineData("hello", "That is not a Course code (they start with CRS1:).")]
+        [InlineData("hello", "That is not a Course code (they start with CRS1: or CRS2:).")]
         [InlineData("CRS1:not base64!", "The code is damaged or incomplete.")]
         [InlineData("CRS1:eyJzdGVwcyI6", "The code is damaged or incomplete.")]
         [InlineData("CRS1:e30=", "The code has no steps.")]
@@ -292,6 +303,53 @@ namespace Astrolabe.Course.Tests
             Assert.True(ShareCode.Loops(ShareCode.Export(new QueueState { Loop = true })));
             Assert.False(ShareCode.Loops(ShareCode.Export(new QueueState())));
             Assert.False(ShareCode.Loops("not a code"));
+        }
+
+        [Fact]
+        public void More_goals_and_conditions_read_back_as_a_CRS2_code()
+        {
+            Step fish = Make("melvor2:Fishing", "melvor2:Shrimp", Goal.Minutes, 90);
+            fish.Or.Add(new StepGoal { Goal = Goal.BankCount, Amount = 500, Item = "melvor2:Shrimp" });
+            fish.Or.Add(new StepGoal { Goal = Goal.Level, Amount = 40, Skill = "melvor2:Fishing" });
+            fish.OnlyIf.Add(new StepCondition { Kind = ConditionKind.ItemVsItem, Below = true, Id = "melvor2:Shrimp", Other = "melvor2:Trout" });
+            fish.OnlyIf.Add(new StepCondition { Kind = ConditionKind.Currency, Amount = 50, Id = "MelvorBase:SlayerCoins" });
+            fish.IfNot = IfNot.Wait;
+
+            string code = ShareCode.Export(new QueueState { Steps = new List<Step> { fish } });
+            CodeStep read = Assert.Single(ShareCode.Read(code).Steps)!;
+
+            Assert.StartsWith("CRS2:", code);
+            Assert.Equal((Goal.Minutes, 90), (read.Goal, read.Amount));
+            Assert.Equal(new[] { new ShareCode.CodeGoal(Goal.BankCount, 500, "Shrimp", ""), new ShareCode.CodeGoal(Goal.Level, 40, "", "Fishing") }, read.Or);
+            Assert.Equal(new[] { new ShareCode.CodeCondition(ConditionKind.ItemVsItem, true, 0, "Shrimp", "Trout"), new ShareCode.CodeCondition(ConditionKind.Currency, false, 50, "SlayerCoins", "") }, read.OnlyIf);
+            Assert.True(read.Wait);
+        }
+
+        [Theory]
+        [InlineData(Goal.ItemLeft)]
+        [InlineData(Goal.Currency)]
+        public void A_goal_older_versions_dont_know_makes_a_CRS2_code(Goal goal)
+        {
+            Assert.StartsWith("CRS2:", ShareCode.Export(new QueueState { Steps = new List<Step> { Make("melvor2:Fishing", "melvor2:Shrimp", goal, 5) } }));
+        }
+
+        [Theory]
+        [InlineData("""{"a":"Fishing:Shrimp","g":"NoSuchGoal"}""")]
+        [InlineData("""{"a":"Fishing:Shrimp","g":"Minutes","or":[{"g":"NoSuchGoal","n":5}]}""")]
+        [InlineData("""{"a":"Fishing:Shrimp","g":"Minutes","or":[{"g":"MasteryRank","i":"Bronze"}]}""")]
+        [InlineData("""{"a":"Fishing:Shrimp","g":"Minutes","if":[{"k":"NoSuchKind","n":5}]}""")]
+        [InlineData("""{"a":"Fishing:Shrimp","g":"Minutes","if":"level"}""")]
+        public void A_CRS2_step_with_a_part_that_cannot_be_read_is_left_out(string step)
+        {
+            string code = "CRS2:" + Convert.ToBase64String(Encoding.UTF8.GetBytes("{\"steps\":[" + step + "]}"));
+
+            Assert.Null(Assert.Single(ShareCode.Read(code).Steps));
+        }
+
+        [Fact]
+        public void A_code_from_a_newer_Course_says_to_update()
+        {
+            Assert.Equal("This code is from a newer Course. Update Astrolabe to load it.", ShareCode.Read("CRS3:e30=").Problem);
         }
 
         [Theory]

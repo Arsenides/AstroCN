@@ -57,13 +57,21 @@ public sealed class CourseMod : IMod
         _hud = new QueueHud(_queue);
         _hud.Clicked += () => { EnsureWindow(); _window!.Open(); };
         _queue.Alert += text => _hud.Alert(KitGame.Current, text);
-        _pageButton = new PageButton(r => { EnsureWindow(); _window!.AddFrom(r); });
+        _pageButton = new PageButton(
+            r => { EnsureWindow(); _window!.AddFrom(r); },
+            r =>
+            {
+                EnsureWindow();
+                string added = _window!.QuickAdd(r);
+                if (added.Length > 0) _hud.Say(KitGame.Current, added);
+            });
 
         // A loaded character may start catching up on time away before the first frame; get the queue ready as
         // soon as its game screen appears.
         ctx.Tree.NodeAdded += node =>
         {
             if (node is not GamesByMalcs.Melvor2.GameMenus.GameView view) return;
+            KitGame.SetView(view);
             try { if (KitGame.Of(view) is GamesByMalcs.Melvor2.Game g) _queue?.Attach(g); }
             catch (Exception e) { ctx.Log("Couldn't get ready for time away: " + e.Message); }
         };

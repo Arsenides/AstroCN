@@ -2,6 +2,28 @@ Extract the zips into the Melvor Idle 2 game folder (next to the game's program)
 
 Already using Melvor Mod Loader? Keep it and extract only the mod zips you want. Astrolabe mods now run on either loader. Update all Astrolabe mods together with this release.
 
+## 0.5.17
+- Course 0.17.0: a step can have several goals. Press "+ or" in Add a step: "until Fishing level 40, or 500 shrimp, or 2 hours", and the first one reached ends it.
+- Course 0.17.0: a step can have conditions. Press "+ only if": a skill's level, how many of an item the bank has, one item against another, or a currency. When they don't hold as the step's turn comes, it is skipped or waits, as you choose.
+- Course 0.17.0: new goals for any action: only this many of an item are left, GP, and other currencies such as Slayer Coins and Prayer Points.
+- Course 0.17.0: codes for queues that use any of these (or of the new Materials choice below) start with CRS2 and only load in Course 0.17 or newer; an older version says "That is not a Course code". Codes for all other queues work everywhere as before.
+- Course 0.17.0: a new Materials choice for Fastest XP, Most GP and Mastery steps: "Use what's in the bank, then gather more". The step uses your ingredients first and gathers more when they run out, instead of stopping (thanks jonbarksdale, #15).
+- Course 0.17.0: Mastery steps that gather count the gathering when they pick a task and in the time to the rank, and gather only what the task still needs. On the Mastery tab, pick the materials beside Queue to next rank; it now gathers more when the bank runs out unless you pick otherwise.
+- Course 0.17.0: for Fastest XP and Most GP steps that gather, the Whole queue time counts the gathering, and a round of gathering is no bigger than the level or time left needs. The new Materials choice also counts what your other bank stock can be made into (ore for bars) when it picks an action.
+- Course 0.17.0: Mastery tasks that ask you to preserve or spend an item are done with a recipe that uses it. Before, Course made the item instead, which never counted.
+- Course 0.17.0: going back to an older Course after using a new goal or Materials choice gives that character an empty queue and default options there (the old file is kept, ending in .json.bad). From this version on, only the steps a version can't read are left out.
+- Course 0.17.0: steps that gather for themselves gather in time for the next whole recipe or Herblore batch, instead of waiting or dipping into the stock they keep aside; a plan no longer spends an ingredient on making another one it needs (bars for a shield's spikes); and hunts without a trap in the bank are timed at your own speed (#15).
+- Course 0.17.0: an alert when thieving or agility has no food left that it may eat. Before, it went on without a word until you were knocked out.
+- Course 0.17.0: a Stop step button (left of Pause) ends the step the queue is on and moves on to the next. Right-click the step to stop it and take it off the list.
+- Course 0.17.0: Shift+click the Queue button on a skill or combat page to add that page's action straight away, with the goal of the last step you added.
+- Course 0.17.0: a skipped step still says so after Undo or a restart, instead of "done".
+- Course 0.17.0: thieving and agility no longer stay on bonus food (sushi, soup) that has run out. The next bonus food goes on right away, or healing food when there is none (thanks Mitch).
+- Course 0.17.0: a fight step ends when you run out of runes, or of ammo with "Put on more ammo" off. Before, the fight went on without attacking.
+- Course 0.17.0: changing a running step's goal to "gain N more" counts from that moment, not from an empty bank, and pausing while a step waits to begin can be resumed where it was.
+- Course 0.17.0: switching characters without closing the game no longer ranks the new character's actions by the last one's rates, also during time away (thanks jonbarksdale, #16). Mastery Guild tasks to gain an item find their action after a switch too (#17).
+- Course 0.17.0: Mastery steps that gather can start from an empty bank. "Reach level N" and "N GP worth of items" tasks were left for you when the bank had no ingredients for the skill.
+- Course 0.17.0: Fastest XP and Most GP on "Use what's in the bank" no longer put an action first when the bank has some of its ingredients but not enough to make one.
+
 ## 0.5.16
 - Course 0.16.7: a Times goal counts what the game counts: caught animals (not every trap), finished thieving targets (not every attempt), finished agility courses or arenas; its time estimate goes per tree felled, rock broken or target finished, and so do Mastery Guild task estimates (thanks jonbarksdale, #13).
 - Course 0.16.7: plans start with a whole recipe for the first craft (5 leather for a cowl, though preservation makes the average 4), plan Herblore in whole batches, rate a hunt with the trap its step will use, and treat a hunt's bait as a supply like Fishing's (#13).

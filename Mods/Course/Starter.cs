@@ -246,7 +246,7 @@ static class Starter
     {
         PlanData? data = PlanData.Loaded;
         if (data == null) return new();
-        Planner? self = funding == Funding.Self ? SelfPlanner(game, data) : null;
+        Planner? self = funding is Funding.Self or Funding.BankThenSelf ? SelfPlanner(game, data) : null;
         var skills = Catalog.Skills(game).Where(s => entityId == AnyEntity ? !Gear.IsCombat(game, s.Id) : s.Id == entityId).ToList();
         var full = Catalog.Items(game).GroupBy(i => Catalog.Local(i.Id)).ToDictionary(g => g.Key, g => g.First().Id);
         // What the game would pay for one now: its sale stats hold your sell-price bonuses (base SellsFor doesn't).
@@ -278,7 +278,7 @@ static class Starter
             foreach (ActionChoice a in skill.Actions.Where(a => Doable(game, a, funding)).DistinctBy(a => a.Ref.Target))
             {
                 if (!rates.TryGetValue(Catalog.Local(a.Ref.Target), out var r)) continue;
-                if (funding != Funding.Bank && Toolbelt.UsesConsumable(game, a.Ref)) continue;
+                if ((funding is Funding.None or Funding.Self) && Toolbelt.UsesConsumable(game, a.Ref)) continue;
                 double sales = r.Out.Sum(o => o.PerHour * Price(o.Item));
                 // Smithing with the Sacrificial Anvil unlocked: Most GP sacrifices what it makes (its sale value, a
                 // little more on average) instead of making and selling it.
@@ -296,8 +296,12 @@ static class Starter
                         if (double.IsInfinity(ih)) continue;
                         gp = sales / (1 + ih);
                         break;
+                    case Funding.BankThenSelf:
+                        if (BankFirst(game, r, sales, self!, full, Price) is not double mixed) continue;
+                        gp = mixed;
+                        break;
                     default:
-                        if (r.In.Any(i => !full.TryGetValue(i.Item, out string? fid) || Queue.BankCount(game, fid) <= 0)) continue;
+                        if (!r.Fed(i => full.TryGetValue(i, out string? fid) ? Queue.BankCount(game, fid) : 0)) continue;
                         gp = sales - r.In.Sum(i => i.PerHour * Price(i.Item));
                         break;
                 }
@@ -305,6 +309,51 @@ static class Starter
             }
         }
         return scored.OrderByDescending(x => x.Gp).ToList();
+    }
+
+    /// <summary>A rate's GP or XP per hour of your own time, using the bank first (<see cref="Ingredients.BankFirst"/>).</summary>
+    /// <param name="full">Item ids by their local id.</param>
+    static double? BankFirst(Game game, PlanData.Rate r, double made, Planner planner, Dictionary<string, string> full, Func<string, double> price) =>
+        Ingredients.BankFirst(made, Inputs(r, 1, planner, i => full.TryGetValue(i, out string? id) ? Queue.BankCount(game, id) : 0, price, stock: true));
+
+    /// <summary>What so many hours of an action use, with what the bank has of it and the time to get the rest.</summary>
+    /// <param name="have">The bank's count of an item, by its local id.</param>
+    /// <param name="stock">The rest may be made from other bank stock (bars from ore); else it is all gathered.</param>
+    static List<Ingredients.Input> Inputs(PlanData.Rate r, double making, Planner planner, Func<string, int> have, Func<string, double> price, bool stock)
+    {
+        // What the action itself takes isn't there to make its other ingredients from.
+        var used = new Dictionary<string, double>();
+        foreach (var (item, per) in r.In) used[item] = Math.Min(have(item), per * making);
+        var list = new List<Ingredients.Input>();
+        foreach (var (item, per) in r.In)
+        {
+            int bank = have(item);
+            double missing = per * making - bank, hours = planner.GatherHours(item), sold = 0;
+            if (stock && missing > 1e-6)
+            {
+                var (h, s) = planner.Make(item, missing, price, used);
+                (hours, sold) = (h / missing, s / missing);
+            }
+            list.Add(new(per, r.Uses.FirstOrDefault(u => u.Item == item)?.Start ?? 1, bank, hours, price(item), sold));
+        }
+        return list;
+    }
+
+    /// <summary>
+    /// For a step that gathers its own ingredients: hours of gathering that so many hours of an action take
+    /// (<see cref="Ingredients.Gathering"/>). Always 0 for the other funding choices.
+    /// </summary>
+    /// <param name="count">How many of an item (its full id) the step may use; by default the bank's, or none when it
+    /// leaves the bank alone.</param>
+    public static Func<ActionRef, double, double> Gathering(Game game, Funding funding, Func<string, int>? count = null)
+    {
+        if (funding is not (Funding.Self or Funding.BankThenSelf) || PlanData.Loaded is not { } data) return (_, _) => 0;
+        Planner planner = SelfPlanner(game, data, SelfBuys);
+        var full = Catalog.Items(game).GroupBy(i => Catalog.Local(i.Id)).ToDictionary(g => g.Key, g => g.First().Id);
+        int Have(string item) => !full.TryGetValue(item, out string? id) ? 0
+            : count != null ? count(id) : funding == Funding.BankThenSelf ? Queue.BankCount(game, id) : 0;
+        return (act, making) => double.IsNaN(making) || double.IsInfinity(making) || RateFor(game, data, act) is not { } r ? 0
+            : Ingredients.Gathering(making, Inputs(r, making, planner, Have, _ => 0, stock: funding == Funding.BankThenSelf));
     }
 
     public static List<ActionRef> BestFor(Game game, string entityId, bool gold) => gold ? GoldFor(game, entityId) : BestFor(game, entityId);
@@ -332,16 +381,18 @@ static class Starter
         PlanData? data = PlanData.Loaded;
         if (data != null)
         {
-            Planner? self = funding == Funding.Self ? SelfPlanner(game, data, SelfBuys) : null;
+            Planner? self = funding is Funding.Self or Funding.BankThenSelf ? SelfPlanner(game, data, SelfBuys) : null;
+            var full = Catalog.Items(game).GroupBy(i => Catalog.Local(i.Id)).ToDictionary(g => g.Key, g => g.First().Id);
             var xp = new Dictionary<string, double>();
-            var ins = new Dictionary<string, List<(string Item, double PerHour)>>();
+            var rates = new Dictionary<string, PlanData.Rate>();
             foreach (var r in data.Rates)
             {
                 if (r.Skill != skill.Name && r.Skill != Catalog.Local(skill.Id)) continue;
-                ins[Catalog.Local(r.Id[(r.Id.IndexOf(':') + 1)..])] = r.In;
+                rates[Catalog.Local(r.Id[(r.Id.IndexOf(':') + 1)..])] = r;
                 double v = r.Xp;
                 if (funding == Funding.None && r.In.Count > 0) v = double.NaN;
-                if (self != null)
+                if (funding == Funding.BankThenSelf) v = BankFirst(game, r, r.Xp, self!, full, _ => 0) ?? double.NaN;
+                else if (self != null)
                 {
                     // XP per hour of your own time, gathering the ingredients counted in.
                     double ih = self.InputHours(r);
@@ -352,11 +403,13 @@ static class Starter
             if (funding == Funding.Bank)
             {
                 // Only what the bank can feed now: an action whose ingredients aren't there would just fail to start
-                // (Apple Pancake topped Cooking with no apples).
-                var full = Catalog.Items(game).GroupBy(i => Catalog.Local(i.Id)).ToDictionary(g => g.Key, g => g.First().Id);
-                open = open.Where(x => !ins.TryGetValue(Catalog.Local(x.a.Ref.Target), out var need)
-                                       || need.All(n => full.TryGetValue(n.Item, out string? id) && Queue.BankCount(game, id) > 0)).ToList();
+                // (Apple Pancake topped Cooking with no apples), and so would one there isn't enough for.
+                open = open.Where(x => !rates.TryGetValue(Catalog.Local(x.a.Ref.Target), out var rate)
+                                       || rate.Fed(i => full.TryGetValue(i, out string? id) ? Queue.BankCount(game, id) : 0)).ToList();
             }
+            else if (funding == Funding.BankThenSelf)
+                // What the bank feeds (actions the plan doesn't know rank last, as they do there) or gathering can.
+                open = open.Where(x => !xp.TryGetValue(Catalog.Local(x.a.Ref.Target), out double v) || !double.IsNaN(v)).ToList();
             else
                 // Only actions the plan knows and that fit the funding choice (no used-up toolbelt items either).
                 open = open.Where(x => xp.TryGetValue(Catalog.Local(x.a.Ref.Target), out double v) && !double.IsNaN(v)

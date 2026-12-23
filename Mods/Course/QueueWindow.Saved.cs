@@ -91,7 +91,7 @@ sealed partial class QueueWindow
 
         // Share codes: paste one to see what's in it, then pick what to do with it.
         box.AddChild(Kit.Label("Share codes", null, 15, "Heading"));
-        _codeEdit = new LineEdit { PlaceholderText = "Paste a code here (they start with CRS1:)", SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+        _codeEdit = new LineEdit { PlaceholderText = "Paste a code here (they start with CRS1: or CRS2:)", SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
         _codeEdit.TextChanged += _ => ReadCode();
         box.AddChild(Kit.Row(_codeEdit,
             WithTip(Kit.Btn("Paste", () => { _codeEdit.Text = DisplayServer.ClipboardGet().Trim(); ReadCode(); }), "Paste the code you copied"),
@@ -257,7 +257,7 @@ sealed partial class QueueWindow
             return;
         }
         _savedTitle.Text = _savedPick!;
-        var lines = q.Steps.Take(8).Select((s, i) => $"{i + 1}. {Queue.Label(s)} {s.GoalText()}").ToList();
+        var lines = q.Steps.Take(8).Select((s, i) => $"{i + 1}. {Queue.Label(s)} {Ends(s)}").ToList();
         if (q.Steps.Count > 8) lines.Add($"and {q.Steps.Count - 8} more");
         _savedSteps.Text = q.Steps.Count == 0 ? "No steps." : string.Join("\n", lines);
         var meta = new List<string>();
@@ -266,20 +266,25 @@ sealed partial class QueueWindow
         _savedMeta.Text = string.Join(" ", meta);
     }
 
+    // Goals and, when it has any, conditions: what a saved or pasted step will do.
+    static string Ends(Step s) => s.GoalText() + (s.OnlyIf.Count > 0 ? $" ({s.ConditionText()})" : "");
+
     void CopySavedCode(string name)
     {
         QueueState? q = _queue.ReadSaved(name);
         if (q == null || q.Steps.Count == 0) { Warn($"\"{name}\" has no steps to share."); return; }
         DisplayServer.ClipboardSet(ShareCode.Export(q, KitGame.Current, _queue.State.Belts));
-        Note($"Copied a code for \"{name}\" ({q.Steps.Count} steps). Anyone can paste it here.");
+        Note($"Copied a code for \"{name}\" ({q.Steps.Count} steps). " + WhoCanLoad(q.Steps));
     }
 
     void CopyCode()
     {
         if (_queue.State.Steps.Count == 0) { Warn("The queue is empty: nothing to share."); return; }
         DisplayServer.ClipboardSet(ShareCode.Export(_queue.State, KitGame.Current));
-        Note($"Copied a code for your queue ({_queue.State.Steps.Count} steps). Anyone can paste it here.");
+        Note($"Copied a code for your queue ({_queue.State.Steps.Count} steps). " + WhoCanLoad(_queue.State.Steps));
     }
+
+    static string WhoCanLoad(IEnumerable<Step> steps) => ShareCode.NewParts(steps) ? ShareCode.NeedsNewer : "Anyone can paste it here.";
 
     /// <summary>Reads the pasted code and says what's in it; nothing changes until you pick what to do with it.</summary>
     void ReadCode()
@@ -293,7 +298,7 @@ sealed partial class QueueWindow
         _codeLoops = ShareCode.Loops(code);
         _codeButtons.Visible = steps.Count > 0;
         string what = steps.Count == 0 ? "Nothing in this code can be added."
-            : $"{steps.Count} step{(steps.Count == 1 ? "" : "s")}: " + string.Join(", ", steps.Take(6).Select(s => $"{Queue.Label(s)} {s.GoalText()}"))
+            : $"{steps.Count} step{(steps.Count == 1 ? "" : "s")}: " + string.Join(", ", steps.Take(6).Select(s => $"{Queue.Label(s)} {Ends(s)}"))
               + (steps.Count > 6 ? $", and {steps.Count - 6} more." : ".") + (_codeLoops ? " Its queue loops (kept if you save it as a new queue)." : "");
         string bad = problems.Count == 0 ? "" : " Left out: " + string.Join("; ", problems.Take(4)) + (problems.Count > 4 ? "; and more." : ".");
         _codePreview.Text = what + bad;

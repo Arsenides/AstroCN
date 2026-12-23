@@ -19,6 +19,8 @@ sealed class MasteryPanel
     readonly Tree _table;
     readonly Label _sel, _detail;
     readonly Button _queueNext, _wear;
+    readonly OptionButton _fund;
+    Funding _fundFor;   // what the times in the table count
     string? _entity;
     bool _filling;
 
@@ -56,7 +58,14 @@ sealed class MasteryPanel
         _queueNext.TooltipText = "Adds a Mastery Guild step for this skill, until its next rank, at the end of the queue.";
         _wear = Kit.Btn("Do equip tasks now", Wear);
         _wear.TooltipText = "Every open \"equip this item\" task whose item is in the bank: Course puts the item on for a moment, then your own gear goes straight back.";
-        box.AddChild(Kit.Row(_sel, _queueNext, Kit.Spacer(), _wear));
+        _fund = new OptionButton { CustomMinimumSize = new Vector2(250, 0) };
+        _fund.AddItem("bank, then gather more", (int)Funding.BankThenSelf);
+        _fund.AddItem("what's in the bank", (int)Funding.Bank);
+        _fund.AddItem("nothing from the bank", (int)Funding.None);
+        _fund.AddItem("gather it all", (int)Funding.Self);
+        _fund.TooltipText = "What the queued step may use for ingredients, as Materials on Add a step. The times above count the gathering it takes.";
+        _fund.ItemSelected += _ => { _q.SetOption(s => s.MasteryFunding = (Funding)_fund.GetSelectedId()); Fill(); };
+        box.AddChild(Kit.Row(_sel, _queueNext, Kit.Label("using", null, 13, "Dim"), _fund, Kit.Spacer(), _wear));
 
         _detail = Kit.Label("", null, 13, "Dim");
         _detail.AutowrapMode = TextServer.AutowrapMode.WordSmart;
@@ -71,7 +80,7 @@ sealed class MasteryPanel
 
     public void Refresh() { _hours.Clear(); Fill(); }
 
-    readonly Dictionary<string, (int Points, string Next, double At, double? Hours, double Short)> _hours = new();
+    readonly Dictionary<string, (int Points, string Next, double At, double? Hours, double Short, double Gather)> _hours = new();
 
     /// <summary>Skills with a guild, by name.</summary>
     static List<GameEntity> Guilds(Game game) =>
@@ -87,6 +96,10 @@ sealed class MasteryPanel
         _filling = true;
         try
         {
+            // Each character has its own choice.
+            Funding fund = _q.State.MasteryFunding;
+            if (fund != _fundFor) { _fundFor = fund; _hours.Clear(); }
+            if (_fund.GetSelectedId() != (int)fund) _fund.Select(_fund.GetItemIndex((int)fund));
             var guilds = Guilds(game);
             if (_entity == null || guilds.All(e => e.Id != _entity)) _entity = guilds.FirstOrDefault()?.Id;
             _table.Clear();
@@ -116,12 +129,13 @@ sealed class MasteryPanel
                     double now = Time.GetTicksMsec() / 1000.0;
                     if (!_hours.TryGetValue(e.Id, out var was) || was.Points != guild.CurrentPoints || was.Next != next.Id || now - was.At > 60)
                     {
-                        double? hTo = Mastery.HoursTo(game, e.Id, next.Id);
-                        _hours[e.Id] = was = (guild.CurrentPoints, next.Id, now, hTo, hTo == null ? Mastery.ShortOf(game, e.Id, next.Id) : 0);
+                        double? hTo = Mastery.HoursTo(game, e.Id, next.Id, fund);
+                        _hours[e.Id] = was = (guild.CurrentPoints, next.Id, now, hTo, hTo == null ? Mastery.ShortOf(game, e.Id, next.Id, fund) : 0,
+                            hTo == null ? 0 : Mastery.GatherTo(game, e.Id, next.Id, fund));
                     }
                     double? h = was.Hours;
                     double shortBy = was.Short;
-                    r.SetText(4, h is double hours ? (hours <= 0 ? "now" : "about " + QueueWindow.Duration(hours)) : shortBy > 0 ? $"{shortBy:N0} points short" : "not timed");
+                    r.SetText(4, h is double hours ? (hours <= 0 ? "now" : "about " + QueueWindow.Duration(hours) + (was.Gather * 60 >= 1 ? $" ({QueueWindow.Duration(was.Gather)} gathering)" : "")) : shortBy > 0 ? $"{shortBy:N0} points short" : "not timed");
                     r.SetCustomColor(4, h == null ? Kit.Dim : Kit.Text);
                 }
                 int yours = Mastery.Yours(game, e.Id).Count;
@@ -163,10 +177,12 @@ sealed class MasteryPanel
         _queueNext.TooltipText = !runs ? "Combat skills' guild tasks come with the combat planner; their equip tasks work now (Do equip tasks now)."
             : !more ? "Every rank reached." : "Adds a Mastery Guild step for this skill, until its next rank, at the end of the queue.";
         var parts = new List<string>();
-        var plan = runs ? Mastery.Plan(game, e.Id, Funding.Bank) : new List<Mastery.Pick>();
+        var plan = runs ? Mastery.Plan(game, e.Id, _q.State.MasteryFunding) : new List<Mastery.Pick>();
         if (plan.Count > 0)
             parts.Add("Quickest points first: " + string.Join(", ", plan.Take(5).Select((p, i) =>
-                $"{i + 1}. {Mastery.Describe(p.Task)} ({p.Points} pt{(p.Points == 1 ? "" : "s")}" + (double.IsNaN(p.Hours) ? "" : ", " + QueueWindow.Duration(p.Hours)) + ")")));
+                $"{i + 1}. {Mastery.Describe(p.Task)} ({p.Points} pt{(p.Points == 1 ? "" : "s")}" + (Mastery.TimeText(p) is { Length: > 0 } time ? ", " + time : "") + ")")));
+        int unfed = runs ? Mastery.UnfedCount(game, e.Id, _q.State.MasteryFunding) : 0;
+        if (unfed > 0) parts.Add($"The bank has no ingredients for {unfed} more (\"bank, then gather more\" does {(unfed == 1 ? "it" : "them")})");
         var wear = Mastery.Wearable(game, e.Id);
         if (wear.Count > 0) parts.Add($"Equip tasks Course can do ({wear.Count}): " + string.Join(", ", wear.Take(4).Select(p => p.Wear!.DisplayName.ToString())));
         var yours = Mastery.Yours(game, e.Id);
@@ -186,7 +202,7 @@ sealed class MasteryPanel
         _q.Add(new Step
         {
             Action = new ActionRef { Entity = skill.Id, Target = Mastery.Target, Label = $"{skill.Name}: Mastery Guild tasks" },
-            Goal = Goal.MasteryRank, Item = next.Id, ItemName = next.DisplayName.ToString(), Funding = Funding.Bank,
+            Goal = Goal.MasteryRank, Item = next.Id, ItemName = next.DisplayName.ToString(), Funding = _q.State.MasteryFunding,
         });
         _detail.Text = $"Added: {skill.Name}: Mastery Guild tasks until {next.DisplayName}.";
     }

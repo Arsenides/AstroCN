@@ -480,6 +480,9 @@ static class Finesse
         return null;
     }
 
+    /// <summary>How <see cref="Feed"/>'s note starts when nothing is left that the game could eat.</summary>
+    public const string NoFood = "no food left to eat";
+
     /// <summary>Keeps the buff food selected; when HP is within one failure of running out (or below the floor you set),
     /// switches to healing food, eats up, and switches back. Returns what it did, or "".</summary>
     public static string Feed(Game game, ActionRef r, Item? buff, int floorPercent, FoodRules? rules = null)
@@ -497,10 +500,11 @@ static class Finesse
         int autoEatHp = (int)Math.Ceiling(hp.Max * autoEat);
         int low = Math.Max(autoEatHp + 2 * maxHit, hp.Max * floorPercent / 100);
         string did = "";
+        bool InBank(Item? i) => i != null && Queue.BankCount(game, i.Id) > 0;
         if (hp.Current <= low)
         {
             Item? heal = HealFood(game, rules);
-            if (heal == null) return buff != null ? $"no healing food in the bank, so the game will eat {buff.DisplayName}" : "no healing food in the bank";
+            if (heal == null) did = InBank(buff) ? $"no healing food in the bank, so the game will eat {buff!.DisplayName}" : "no healing food in the bank";
             int ate = 0, before = hp.Current;
             var names = new List<string>();
             // Eat up to near full, in the order from Options (moving to the next food when one runs out); stop when
@@ -517,8 +521,20 @@ static class Finesse
             }
             if (ate > 0) did = $"ate {ate} {string.Join(" and ", names)} ({before} to {hp.Current} HP)";
         }
-        Item? want = buff != null && Queue.BankCount(game, buff.Id) > 0 ? buff : null;
+        Item? want = InBank(buff) ? buff : null;
         if (want != null && fc.SelectedFood?.Item != want) fc.SelectFood(want);
+        // The game keeps a food selected after the last one is eaten, and then auto-eats nothing. Bonus food that ran
+        // out (or any other) gives way to healing food, whatever HP is.
+        else if (want == null && fc.SelectedFood?.Item is { } gone && !InBank(gone))
+        {
+            if (HealFood(game, rules) is { } next)
+            {
+                fc.SelectFood(next);
+                if (did.Length == 0) did = $"out of {gone.DisplayName}, now eating {next.DisplayName}";
+            }
+            // The same words whatever HP is, so it is said once.
+            else if (!did.StartsWith("ate")) did = $"{NoFood}: out of {gone.DisplayName}, and nothing in the bank may heal here, so failures can knock you out. Tick a food under Your food in Options > Food, or make some";
+        }
         else if (want == null && did.Length > 0 && HealFood(game, rules) is { } h && fc.SelectedFood?.Item != h) fc.SelectFood(h);
         // Food Options keep out (combat food by default) is swapped for food it may heal with, so auto-eat doesn't
         // spend it. With nothing else to heal with it stays: an empty slot means no auto-eat at all, so the next

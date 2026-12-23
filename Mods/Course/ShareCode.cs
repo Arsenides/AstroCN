@@ -10,17 +10,33 @@ namespace Astrolabe.Course;
 
 /// <summary>
 /// Queues as text to paste anywhere: "CRS1:" + base64 (older "AQ1:" codes still load) of a small JSON. Ids are written without their namespace
-/// ("Woodcutting:MahoganyTree"), so the Astrolabe wiki can write the same codes from its planner.
+/// ("Woodcutting:MahoganyTree"), so the Astrolabe wiki can write the same codes from its planner. A queue with an "or"
+/// goal, a condition, an "only N left" or currency goal, or bank-then-gather materials is written as "CRS2:" (Course 0.17 on): an older Course would
+/// drop those parts and run the steps anyway, so it is made to refuse the code instead.
 /// </summary>
 /// <remarks>
 /// Format: { "loop":false, "steps":[ { "a":"Skill:Action", "area":"Area", "g":"BankCount", "n":100,
-/// "i":"Item", "s":"Skill", "l":1, "gp":"group", "gn":"group name", "f":"Self", "sell":false, "rm":true, "pr":"*best", "fo":"*heal", "li":"LitLantern,prayer:Radiance", "ld":"Loadout2", "ldn":"Melee", "we":"*best", "st":"*best", "be":"set id", "ben":"set name" } ] }. "f" (funding: Self or None),
+/// "i":"Item", "s":"Skill", "l":1, "gp":"group", "gn":"group name", "f":"Self", "sell":false, "rm":true, "pr":"*best", "fo":"*heal", "li":"LitLantern,prayer:Radiance", "ld":"Loadout2", "ldn":"Melee", "we":"*best", "st":"*best", "be":"set id", "ben":"set name" } ] }. "f" (funding: Self, None or BankThenSelf),
 /// "sell" (Most GP sells its output), "rm" (the recipe's other mode), a combat step's "pr" (prayers), "fo" (food), "li" (light: ids, "*only:" first for only those, or "*off"), "ld"/"ldn" (loadout id and name, or "*keep"), "we" and "st" (weapon and stance: "*best" or an id), and a skill step's "be"/"ben" (toolbelt set id and name) are written only when not the default, so older codes read as before. "a" is "Skill:*best" to train a skill, "*sell" to sell "i", "*open" to open "i" down to "n", "*bury" to bury "i" (or "*bones" for any) until "n" prayer points, "*shop:Purchase" to buy until the bank holds "n" of "i".
+/// CRS2 adds: "or":[{ "g","n","i","s" }] (more goals; "i" is the currency for g "Currency"), "if":[{ "k":"Level", "n":40,
+/// "i":"Fishing", "v":"Other item", "lt":true }] (k: Level, BankCount, ItemVsItem or Currency; "lt": less than, else at
+/// least) and "else":"wait" (left out: skip). In these a kind Course doesn't know makes the whole step unreadable, never
+/// a step without it.
 /// </remarks>
 static class ShareCode
 {
     const string Prefix = "CRS1:";
     const string OldPrefix = "AQ1:";
+    const string Prefix2 = "CRS2:";
+
+    /// <summary>What a queue needs a newer Course for, said wherever its code is copied.</summary>
+    public const string NeedsNewer = "It uses \"or\" goals, conditions, newer goals or the newest Materials choice, so it only loads in Course 0.17 or newer.";
+
+    /// <summary>The text looks like a share code (any version this Course reads).</summary>
+    public static bool IsCode(string text) => text.StartsWith(Prefix) || text.StartsWith(Prefix2) || text.StartsWith(OldPrefix);
+
+    /// <summary>The steps use something Course before 0.17 can't read.</summary>
+    public static bool NewParts(IEnumerable<Step> steps) => steps.Any(s => s.Or.Count > 0 || s.OnlyIf.Count > 0 || s.Has(Goal.ItemLeft) || s.Has(Goal.Currency) || s.Funding == Funding.BankThenSelf);
 
     /// <summary>A queue as a code. With the game, a step's loadout also goes by its name, so another player's loadout of
     /// the same name is found; a toolbelt set goes by its name too, from <paramref name="belts"/> (else the queue's own).</summary>
@@ -62,21 +78,51 @@ static class ShareCode
                 o["o"] = $"{Catalog.Local(s.Opens.Entity)}:{Catalog.Local(s.Opens.Target)}";
                 if (s.Opens.Area.Length > 0) o["oa"] = Catalog.Local(s.Opens.Area);
             }
+            if (s.Or.Count > 0)
+            {
+                var goals = new JsonArray();
+                foreach (StepGoal g in s.Or)
+                {
+                    var x = new JsonObject { ["g"] = g.Goal.ToString(), ["n"] = g.Amount };
+                    if (g.Item.Length > 0) x["i"] = Catalog.Local(g.Item);
+                    if (g.Skill.Length > 0) x["s"] = Catalog.Local(g.Skill);
+                    goals.Add(x);
+                }
+                o["or"] = goals;
+            }
+            if (s.OnlyIf.Count > 0)
+            {
+                var conditions = new JsonArray();
+                foreach (StepCondition c in s.OnlyIf)
+                {
+                    var x = new JsonObject { ["k"] = c.Kind.ToString(), ["n"] = c.Amount, ["i"] = Catalog.Local(c.Id) };
+                    if (c.Other.Length > 0) x["v"] = Catalog.Local(c.Other);
+                    if (c.Below) x["lt"] = true;
+                    conditions.Add(x);
+                }
+                o["if"] = conditions;
+                if (s.IfNot == IfNot.Wait) o["else"] = "wait";
+            }
             steps.Add(o);
         }
         var root = new JsonObject { ["loop"] = q.Loop, ["steps"] = steps };
-        return Prefix + Convert.ToBase64String(Encoding.UTF8.GetBytes(root.ToJsonString()));
+        return (NewParts(q.Steps) ? Prefix2 : Prefix) + Convert.ToBase64String(Encoding.UTF8.GetBytes(root.ToJsonString()));
     }
 
     /// <summary>A step as a code writes it, before its ids are looked up in the game: ids without their namespace,
     /// "" for a field the code leaves out, and the default where "g", "n", "f", "sell" or "rm" is missing or unreadable.
     /// Prayers, Food and Light are the step's own settings ("pr", "fo", "li"), "" when unknown. Gear is the loadout's id
     /// ("*keep" to leave it) and GearName its name ("ld", "ldn"); Weapon and Stance "*best" or an id ("we", "st"); Belt
-    /// a toolbelt set's id and BeltName its name ("be", "ben").</summary>
+    /// a toolbelt set's id and BeltName its name ("be", "ben"). Or, OnlyIf and Wait are "or", "if" and "else", null (and
+    /// false) when the code has none.</summary>
     public sealed record CodeStep(string Action, Goal Goal, int Amount, Funding Funding, bool SellOutput, bool UseRewardMode,
         string Area, string Item, string Skill, string Group, string GroupName, string Opens, string OpensArea,
         string Prayers = "", string Food = "", string Light = "",
-        string Gear = "", string GearName = "", string Weapon = "", string Stance = "", string Belt = "", string BeltName = "");
+        string Gear = "", string GearName = "", string Weapon = "", string Stance = "", string Belt = "", string BeltName = "",
+        IReadOnlyList<CodeGoal>? Or = null, IReadOnlyList<CodeCondition>? OnlyIf = null, bool Wait = false);
+
+    public sealed record CodeGoal(Goal Goal, int Amount, string Item, string Skill);
+    public sealed record CodeCondition(ConditionKind Kind, bool Below, int Amount, string Id, string Other);
 
     /// <summary>
     /// Reads a code's text; needs no game. Problem says why when the whole code can't be read. A step that can't be read
@@ -88,6 +134,7 @@ static class ShareCode
         if (problem != null) return (new(), problem);
         if ((root as JsonObject)?["steps"] is not JsonArray list) return (new(), "The code has no steps.");
 
+        bool newer = code.Trim().StartsWith(Prefix2);
         var steps = new List<CodeStep?>();
         foreach (JsonNode? node in list)
         {
@@ -96,9 +143,30 @@ static class ShareCode
         }
         return (steps, null);
 
-        static CodeStep ReadStep(JsonObject n) => new(
+        // A list in the code, at most "most" long: null when there is none, unreadable when any part of it is.
+        static List<T>? Parts<T>(JsonObject n, string key, int most, Func<JsonObject, T> read)
+        {
+            if (n[key] == null) return null;
+            if (n[key] is not JsonArray a || a.Count > most) throw new FormatException(key);
+            return a.Count == 0 ? null : a.Select(x => read(x as JsonObject ?? throw new FormatException(key))).ToList();
+        }
+
+        static T Known<T>(string name) where T : struct, Enum =>
+            Enum.TryParse(name, out T v) && Enum.IsDefined(v) ? v : throw new FormatException(name);
+
+        static CodeGoal ReadGoal(JsonObject n)
+        {
+            Goal goal = Known<Goal>(Str(n, "g"));
+            if (!StepGoal.CanBeExtra(goal)) throw new FormatException(goal.ToString());
+            return new(goal, Int(n, "n", 1), Str(n, "i"), Str(n, "s"));
+        }
+
+        static CodeCondition ReadCondition(JsonObject n) =>
+            new(Known<ConditionKind>(Str(n, "k")), Bool(n, "lt", false), Int(n, "n", 1), Str(n, "i"), Str(n, "v"));
+
+        CodeStep ReadStep(JsonObject n) => new(
             Action: Str(n, "a"),
-            Goal: Enum.TryParse(Str(n, "g"), out Goal g) ? g : Goal.UntilStops,
+            Goal: newer ? Known<Goal>(Str(n, "g")) : Enum.TryParse(Str(n, "g"), out Goal g) ? g : Goal.UntilStops,
             Amount: Int(n, "n", 1),
             Funding: Enum.TryParse(Str(n, "f"), out Funding f) && Enum.IsDefined(f) ? f : Funding.Bank,
             SellOutput: Bool(n, "sell", true),
@@ -118,7 +186,10 @@ static class ShareCode
             Weapon: Str(n, "we"),
             Stance: Str(n, "st"),
             Belt: Str(n, "be"),
-            BeltName: Str(n, "ben"));
+            BeltName: Str(n, "ben"),
+            Or: Parts(n, "or", Step.MaxGoals - 1, ReadGoal),
+            OnlyIf: Parts(n, "if", Step.MaxConditions, ReadCondition),
+            Wait: Str(n, "else") == "wait");
     }
 
     /// <summary>Whether the queue a code came from loops ("loop"). Adding a code's steps to your queue leaves your own
@@ -129,8 +200,13 @@ static class ShareCode
     {
         problem = null;
         code = code.Trim();
-        int skip = code.StartsWith(Prefix) ? Prefix.Length : code.StartsWith(OldPrefix) ? OldPrefix.Length : -1;
-        if (skip < 0) { problem = "That is not a Course code (they start with CRS1:)."; return null; }
+        int skip = code.StartsWith(Prefix) || code.StartsWith(Prefix2) ? Prefix.Length : code.StartsWith(OldPrefix) ? OldPrefix.Length : -1;
+        if (skip < 0 && System.Text.RegularExpressions.Regex.IsMatch(code, @"^CRS\d+:"))
+        {
+            problem = "This code is from a newer Course. Update Astrolabe to load it.";
+            return null;
+        }
+        if (skip < 0) { problem = "That is not a Course code (they start with CRS1: or CRS2:)."; return null; }
         try { return JsonNode.Parse(Encoding.UTF8.GetString(Convert.FromBase64String(code[skip..]))); }
         catch { problem = "The code is damaged or incomplete."; return null; }
     }
@@ -148,6 +224,13 @@ static class ShareCode
         string? ItemId(string local) => items.FirstOrDefault(i => Catalog.Local(i.Id) == local).Id;
         string ItemName(string id) => items.FirstOrDefault(i => i.Id == id).Name ?? id;
         SkillChoice? Skill(string local) => skills.FirstOrDefault(s => Catalog.Local(s.Id) == local || s.Name == local);
+
+        // An item, skill or currency a goal or condition names: its id and name, or null (reported by the caller).
+        (string Id, string Name)? ItemOf(string local) => ItemId(local) is { } id ? (id, ItemName(id)) : null;
+        (string Id, string Name)? CurrencyOf(string local) => local.Length > 0 && Money.Find(game, local) is { } cur ? (cur.Id, cur.DisplayName.ToString()) : null;
+        (string Id, string Name)? SkillOf(string local) =>
+            game.LeveledEntities.OfType<GamesByMalcs.Melvor2.Entities.GameEntity>().FirstOrDefault(x => Catalog.Local(x.Id) == local) is { } e
+                ? (e.Id, e.DisplayName.ToString()) : null;
 
         var groups = new Dictionary<string, string>();   // the code's group ids to new ones, so they never clash with yours
         for (int index = 0; index < read.Count; index++)
@@ -187,8 +270,47 @@ static class ShareCode
                 step.GroupName = n.GroupName;
             }
 
+            // More goals and conditions first: a step missing one of them would run when or for as long as it shouldn't,
+            // so it is left out.
+            foreach (CodeGoal g in n.Or ?? Array.Empty<CodeGoal>())
+            {
+                var extra = new StepGoal { Goal = g.Goal, Amount = g.Amount };
+                if (g.Goal is Goal.BankCount or Goal.MoreItems or Goal.ItemLeft or Goal.Currency)
+                {
+                    if ((g.Goal == Goal.Currency ? CurrencyOf(g.Item) : ItemOf(g.Item)) is not { } what)
+                    {
+                        problems.Add($"{n.Action}: unknown {(g.Goal == Goal.Currency ? "currency" : "item")} {g.Item} in one of its goals");
+                        return;
+                    }
+                    (extra.Item, extra.ItemName) = what;
+                }
+                else if (g.Goal == Goal.Level)
+                {
+                    if (SkillOf(g.Skill) is not { } what) { problems.Add($"{n.Action}: unknown skill {g.Skill} in one of its goals"); return; }
+                    (extra.Skill, extra.SkillName) = what;
+                }
+                step.Or.Add(extra);
+            }
+            foreach (CodeCondition c in n.OnlyIf ?? Array.Empty<CodeCondition>())
+            {
+                var about = c.Kind == ConditionKind.Level ? SkillOf(c.Id) : c.Kind == ConditionKind.Currency ? CurrencyOf(c.Id) : ItemOf(c.Id);
+                var other = c.Kind == ConditionKind.ItemVsItem ? ItemOf(c.Other) : ("", "");
+                if (about is not { } a1 || other is not { } a2)
+                {
+                    problems.Add($"{n.Action}: unknown {(about == null ? c.Id : c.Other)} in its conditions");
+                    return;
+                }
+                step.OnlyIf.Add(new StepCondition { Kind = c.Kind, Below = c.Below, Amount = c.Amount, Id = a1.Id, Name = a1.Name, Other = a2.Item1, OtherName = a2.Item2 });
+            }
+            if (n.Wait) step.IfNot = IfNot.Wait;
+
             string itemLocal = n.Item;
-            if (step.Goal == Goal.Observed)
+            if (step.Goal == Goal.Currency)
+            {
+                if (CurrencyOf(itemLocal) is not { } cur) { problems.Add($"Unknown currency {itemLocal}"); return; }
+                (step.Item, step.ItemName) = cur;
+            }
+            else if (step.Goal == Goal.Observed)
             {
                 // "until you observe X": X is an Astrology observation, found on the action it opens ("o").
                 string o = n.Opens;

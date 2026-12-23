@@ -30,6 +30,10 @@ namespace Astrolabe.Course;
 static class LiveRates
 {
     static PlanData? s_for;
+    static Game? s_game;
+    /// <summary>The plan's own rates, which each reading goes over (<see cref="Restore"/>): the last reading's may be
+    /// another character's.</summary>
+    static List<PlanData.Rate> s_plan = new();
     static double s_at = double.NegativeInfinity;
     const double RefreshSeconds = 60;
 
@@ -43,15 +47,19 @@ static class LiveRates
     /// (<see cref="Hunting.Best"/>); off, with the way you set it.</summary>
     public static bool PickTraps { get; set; } = true;
 
-    /// <summary>Puts your live rates over <paramref name="data"/>. Cheap to call often: it runs at most once a minute per
-    /// data set, and straight away for newly loaded data. Main thread only (it reads game objects).</summary>
+    /// <summary>Puts your live rates over <paramref name="data"/>. Cheap to call often: it runs at most once a minute,
+    /// and straight away for newly loaded data or another character. It reads game objects, so call it from the thread
+    /// the game runs on: the main one, or its worker while it catches up on time away.</summary>
     public static void Apply(PlanData data, Game? game, Action<string> log)
     {
         if (game == null) return;
         double now = Godot.Time.GetTicksMsec() / 1000.0;
-        if (ReferenceEquals(data, s_for) && now - s_at < RefreshSeconds) return;
+        if (!Due(ReferenceEquals(data, s_for), ReferenceEquals(game, s_game), now - s_at)) return;
+        if (!ReferenceEquals(data, s_for)) s_plan = data.Rates.ToList();
         s_for = data;
+        s_game = game;
         s_at = now;
+        Restore(data, s_plan);
         try
         {
             var index = new Dictionary<string, int>();
@@ -80,7 +88,8 @@ static class LiveRates
                         _ => Enumerable.Empty<(string, object)>(),
                     };
                     foreach (var (key, active) in recipes)
-                        n += Put(data, index, skill, key, Rate(game, active), bottles: active is ActiveHerbloreRecipe h ? Math.Max(1, h.MaxBottledCount) : 0);
+                        if (index.TryGetValue(skill + ":" + key, out int at))
+                            n += Put(data, at, Rate(game, active, data.Rates[at].In), bottles: active is ActiveHerbloreRecipe h ? Math.Max(1, h.MaxBottledCount) : 0);
                 }
             }
             Count = n;
@@ -88,14 +97,43 @@ static class LiveRates
         catch (Exception ex) { Count = 0; log("Live rates: " + ex.Message); }
     }
 
+    /// <summary>Puts the plan's own rates back, all of them before a reading: an action it gives no live rate, or
+    /// doesn't get to when it fails, keeps none of an earlier one's.</summary>
+    internal static void Restore(PlanData data, List<PlanData.Rate> plan)
+    {
+        for (int i = 0; i < plan.Count; i++) data.Rates[i] = plan[i];
+    }
+
+    /// <summary>Whether to read the rates again, <paramref name="age"/> seconds after the last time.</summary>
+    internal static bool Due(bool samePlan, bool sameGame, double age) => !samePlan || !sameGame || age >= RefreshSeconds;
+
     /// <summary>
     /// The live rate of one action. A hunt is rated with the setup its step will use (<see cref="Hunting.Used"/>), not
-    /// the one it has now; with no way to trap the animal (no trap in the bank and no trapless) there is none, so the
-    /// plan's rate, which lists a trap, stays.
+    /// the one it has now; with no way to trap the animal (no trap in the bank and no trapless), with the trap that
+    /// <paramref name="listed"/>, what the plan's own rate uses, names.
     /// </summary>
-    static RecipeRate? Rate(Game game, object active) => active is ActiveHuntingAnimal hunt
-        ? Hunting.Used(game, hunt, PickTraps) is { } s ? RecipeRate.OfHunt(hunt, s.Trap, s.Chance, s.Preserve) : null
+    static RecipeRate? Rate(Game game, object active, List<(string Item, double PerHour)> listed) => active is ActiveHuntingAnimal hunt
+        ? Hunting.Used(game, hunt, PickTraps, listed.Select(x => x.Item)) is { } s ? RecipeRate.OfHunt(hunt, s.Trap, s.Chance, s.Preserve) : null
         : RecipeRate.Of(active);
+
+    /// <summary>The live rate of an action that makes things from ingredients; null for any other.</summary>
+    public static RecipeRate? Making(Game game, ActionRef a)
+    {
+        if (!game.Entities.TryGetObjectById(a.Entity, out GameEntity? e) || e == null) return null;
+        foreach (object c in e.Components.Values)
+        {
+            object? active = c switch
+            {
+                ArtisanActionComponent art => (object?)art.ActiveRecipes.Values.FirstOrDefault(r => r.Recipe.Id == a.Target),
+                CookingActionComponent cook => cook.ActiveRecipes.Values.FirstOrDefault(r => r.Recipe.Id == a.Target),
+                HerbloreActionComponent herb => herb.ActiveRecipes.Values.FirstOrDefault(r => r.Recipe.Id == a.Target),
+                FiremakingActionComponent fire => fire.ActiveRecipes.Values.FirstOrDefault(r => r.Recipe.Id == a.Target),
+                _ => null,
+            };
+            if (active != null) return RecipeRate.Of(active);
+        }
+        return null;
+    }
 
     /// <summary>What a plan asks for of what an action uses: items, but not supplies (food, bait), which the action
     /// runs without.</summary>
@@ -104,9 +142,9 @@ static class LiveRates
     // Herblore (bottles above 0): RecipeRate counts one bottle, and plan.json's Herblore action is a whole batch of
     // bottles, so the rate is a batch's: your seconds for one, the bottles a Times goal counts in it, and its uses
     // (see Uses).
-    static int Put(PlanData data, Dictionary<string, int> index, string skill, string recipe, RecipeRate? a, int bottles)
+    static int Put(PlanData data, int i, RecipeRate? a, int bottles)
     {
-        if (a == null || !index.TryGetValue(skill + ":" + recipe, out int i)) return 0;
+        if (a == null) return 0;
         double perHour = a.PerHour;
         data.Rates[i] = data.Rates[i] with
         {

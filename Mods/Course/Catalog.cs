@@ -36,9 +36,26 @@ static class Catalog
     static List<(string Id, string Name)>? s_items;
     static Game? s_for;
 
+    /// <summary>Forgets what was read from another character's game: every character opened has its own item objects,
+    /// so a list of the last one's finds nothing in this one's.</summary>
+    public static void Fresh(Game game)
+    {
+        if (s_for == game) return;
+        s_for = game;
+        s_skills = null;
+        s_items = null;
+        s_outputs.Clear();
+        s_inputs.Clear();
+        s_needsInput.Clear();
+        SkillInputs.Clear();
+    }
+
+    /// <summary>What each skill's actions use up, once worked out (the step form's "only this many are left").</summary>
+    internal static readonly Dictionary<string, List<Item>> SkillInputs = new();
+
     public static List<SkillChoice> Skills(Game game)
     {
-        if (s_for != game) { s_for = game; s_skills = null; s_items = null; }
+        Fresh(game);
         return s_skills ??= BuildSkills(game);
     }
 
@@ -306,6 +323,7 @@ static class Catalog
     /// <summary>Every item an action can give: products, random and rare drops, monster and dungeon loot. Main product first.</summary>
     public static List<Item> Outputs(Game game, ActionRef r)
     {
+        Fresh(game);
         string key = r.Entity + "|" + r.Target + "|" + r.Area;
         if (s_outputs.TryGetValue(key, out var hit)) return hit;
         var found = new List<Item>();
@@ -330,9 +348,27 @@ static class Catalog
         return s_outputs[key] = found.Distinct().ToList();
     }
 
+    static readonly Dictionary<string, List<(Item Item, int Quantity)>> s_inputs = new();
+
+    /// <summary>What one go of an action uses from the bank, with the base recipe's amounts.</summary>
+    public static List<(Item Item, int Quantity)> Inputs(Game game, ActionRef r)
+    {
+        Fresh(game);
+        string key = r.Entity + "|" + r.Target + "|" + r.Area;
+        if (s_inputs.TryGetValue(key, out var hit)) return hit;
+        var list = new List<(Item, int)>();
+        object? data = DataOf(game, r);
+        if (data != null)
+            foreach (string p in new[] { "Ingredients", "EntryCost" })
+                if (data.GetType().GetProperty(p)?.GetValue(data) is GamesByMalcs.Melvor2.Data.Recipes.RecipeIngredients ing)
+                    foreach (ItemQuantity q in ing.Items) list.Add((q.Item, q.Quantity));
+        return s_inputs[key] = list;
+    }
+
     /// <summary>True when the action uses up items (recipes, agility entry costs) and so can stop by itself.</summary>
     public static bool NeedsInput(Game game, ActionRef r)
     {
+        Fresh(game);
         string key = r.Entity + "|" + r.Target + "|" + r.Area;
         if (s_needsInput.TryGetValue(key, out bool hit)) return hit;
         bool needs = false;

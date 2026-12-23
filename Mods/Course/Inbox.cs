@@ -40,7 +40,7 @@ sealed class Inbox
             string taken = file + ".read";
             try { File.Move(file, taken, overwrite: true); } catch { continue; }
             string label = lines.FirstOrDefault(l => l.StartsWith('#'))?.TrimStart('#').Trim() ?? "";
-            string code = lines.FirstOrDefault(l => l.StartsWith("CRS1:") || l.StartsWith("AQ1:"))?.Trim() ?? "";
+            string code = lines.Select(l => l.Trim()).FirstOrDefault(ShareCode.IsCode) ?? "";
             List<Step> steps;
             List<string> problems;
             try { (steps, problems) = ShareCode.Import(game, code, _queue.State.Belts); }

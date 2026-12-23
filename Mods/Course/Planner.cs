@@ -41,6 +41,15 @@ sealed class PlanData
         /// Herblore rate. 1 elsewhere.</summary>
         public double Doubling { get; init; } = 1;
 
+        /// <summary>Whether the bank has enough of every ingredient to start it once (for a batch, one bottle), by the
+        /// count <paramref name="have"/> gives for an item's local id. At least one of each where
+        /// <see cref="Uses"/> doesn't say how many.</summary>
+        public bool Fed(Func<string, int> have) => In.All(i =>
+        {
+            int start = Uses.FirstOrDefault(u => u.Item == i.Item)?.Start ?? 1;
+            return have(i.Item) >= Math.Max(1, (int)Math.Ceiling(start / (double)Math.Max(1, Batch)));
+        });
+
         /// <summary>How many of <paramref name="item"/> one batch makes when nothing doubles (0 when the action is no
         /// batch): what its bottles are sure to make, so a step to whole batches of it ends in its last batch.</summary>
         public double PerBatch(string item) => Batch <= 1 || Doubling <= 0 ? 0
@@ -385,7 +394,29 @@ sealed class Planner
     /// something it needs can't be made at your levels. 0 for actions that use nothing.
     /// </summary>
     public double InputHours(PlanData.Rate r) =>
-        r.In.Sum(x => x.PerHour * (_costNow.TryGetValue(x.Item, out double c) ? c : double.PositiveInfinity));
+        r.In.Sum(x => x.PerHour * GatherHours(x.Item));
+
+    /// <summary>Hours of play to get one of an item with what you can do now; infinity when you can't.</summary>
+    public double GatherHours(string item) => _costNow.TryGetValue(item, out double c) ? c : double.PositiveInfinity;
+
+    readonly Dictionary<string, List<Ingredients.Way>> _ways = new();
+
+    /// <summary>The actions you can do now that make an item.</summary>
+    List<Ingredients.Way> Ways(string item)
+    {
+        if (_ways.TryGetValue(item, out var hit)) return hit;
+        var list = new List<Ingredients.Way>();
+        foreach (var r in _data.Rates)
+        {
+            double per = r.Out.FirstOrDefault(x => x.Item == item).PerHour;
+            if (per > 0 && r.Level <= Level(r.Skill) && !Avoided(r) && !Closed(r)) list.Add(new(per, r.In));
+        }
+        return _ways[item] = list;
+    }
+
+    /// <summary>Hours to get so many of an item, its ingredients from the bank first (<see cref="Ingredients.Make"/>).</summary>
+    public (double Hours, double Sold) Make(string item, double need, Func<string, double> price, Dictionary<string, double> used) =>
+        Ingredients.Make(item, need, Ways, i => Bank(i), GatherHours, price, used);
 
     double UnitCost(string item) =>
         _costNow.TryGetValue(item, out double a) ? a : _costAny.TryGetValue(item, out double b) ? b : double.PositiveInfinity;
@@ -420,11 +451,13 @@ sealed class Planner
     /// Several items at once ("own N in total" each), sharing what they have in common: the steps for all of them,
     /// every line after the lines that make its ingredients.
     /// </summary>
-    public List<PlanLine> PlanMany(IEnumerable<(string Item, int Target)> wants)
+    public List<PlanLine> PlanMany(IEnumerable<(string Item, int Target)> items)
     {
+        var wants = items.ToList();
         var lines = new Dictionary<string, PlanLine>();
         var order = new List<string>();
         _used.Clear();
+        foreach (var (item, kept) in SetAside(wants, Bank)) _used[item] = kept;
         foreach (var (item, target) in wants)
         {
             double need = Math.Max(0, target - Bank(item));
@@ -449,6 +482,11 @@ sealed class Planner
         }
         return sorted;
     }
+
+    /// <summary>What the bank holds of the items wanted, up to their targets: not to be used up making one another (an
+    /// Ironsteel Spike Shield takes bars, and spikes made from bars).</summary>
+    public static Dictionary<string, double> SetAside(IEnumerable<(string Item, int Target)> wants, Func<string, int> bank) =>
+        wants.GroupBy(w => w.Item).ToDictionary(g => g.Key, g => (double)Math.Min(g.Max(w => w.Target), bank(g.Key)));
 
     void Expand(string item, double need, Dictionary<string, PlanLine> lines, List<string> order, HashSet<string> seen, int depth, bool root)
     {

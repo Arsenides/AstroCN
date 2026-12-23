@@ -101,12 +101,24 @@ sealed class QueueHud
         }
     }
 
-    /// <summary>Sound, taskbar flash and a notice on the panel.</summary>
-    public void Alert(Game? game, string text)
+    /// <summary>A quiet notice on the panel, for something you just did.</summary>
+    public void Say(Game? game, string text)
+    {
+        Notice(text, 5);
+        Update(game, force: true);
+    }
+
+    void Notice(string text, double seconds)
     {
         _notice.Text = text;
         _notice.Visible = true;
-        _noticeUntil = Time.GetTicksMsec() / 1000.0 + 12;
+        _noticeUntil = Time.GetTicksMsec() / 1000.0 + seconds;
+    }
+
+    /// <summary>Sound, taskbar flash and a notice on the panel.</summary>
+    public void Alert(Game? game, string text)
+    {
+        Notice(text, 12);
         try
         {
             // The game's own level-up chime.

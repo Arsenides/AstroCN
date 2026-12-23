@@ -60,19 +60,33 @@ static class Mastery
 
     /// <summary>
     /// One open task and what Course would do for it. Hours: what's left at the action's speed (NaN where that isn't
-    /// known). A rare drop's hours are the average wait.
+    /// known). A rare drop's hours are the average wait. Gather: hours of gathering its ingredients on top, for a step
+    /// that gathers them (<see cref="Plan"/> fills it in).
     /// </summary>
-    public sealed record Pick(ActiveMasteryGuildTask Task, ActionRef? Action, int Points, double Hours, Item? Wear = null, string Need = "")
+    public sealed record Pick(ActiveMasteryGuildTask Task, ActionRef? Action, int Points, double Hours, Item? Wear = null, string Need = "", double Gather = 0)
     {
         /// <summary>Points an hour; tasks with no known time rank after every timed one.</summary>
-        public double Rate => double.IsNaN(Hours) ? -1 : Hours <= 0 ? double.MaxValue : Points / Hours;
+        public double Rate => double.IsNaN(Hours) ? -1 : Hours + Gather <= 0 ? double.MaxValue : Points / (Hours + Gather);
+
+        /// <summary>The bank feeds nothing that works on it: only a step that gathers its ingredients can.</summary>
+        public bool Unfed { get; init; }
     }
 
     // Open is asked for by the summary, the State column, the time estimate and the running step: work it out once a
     // couple of seconds per skill (it walks every task and the actions that could do it).
     static readonly Dictionary<string, (long At, List<Pick> Picks)> s_open = new();
-    static readonly Dictionary<string, (long At, double? Hours, double Short)> s_hoursTo = new();
+    static readonly Dictionary<string, (long At, double? Hours, double Short, double Gather)> s_hoursTo = new();
     const long CacheMs = 2000;
+
+    /// <summary>Drops the tasks, rates and rankings of the character open before.</summary>
+    public static void Forget()
+    {
+        s_open.Clear();
+        s_hoursTo.Clear();
+        s_users.Clear();
+        s_best.Clear();
+        s_gold.Clear();
+    }
 
     /// <summary>Course's options for Mastery steps (set by the queue): pick the priority fish and bait for the task.</summary>
     public static bool Tune = true;
@@ -102,7 +116,7 @@ static class Mastery
     }
 
     /// <summary>
-    /// For a step: the tasks to work on, quickest points first (points over the hours left; tasks with no known time
+    /// For a step: the tasks to work on, quickest points first (points over the hours left, gathering its ingredients included; tasks with no known time
     /// after, lowest tier first). One per action, and only actions open now that fit the step's funding.
     /// </summary>
     public static List<Pick> Plan(Game game, string entityId, Funding funding)
@@ -110,13 +124,21 @@ static class Mastery
         // What the skill can run now at this funding (Fastest XP's own filter: unlocked, and the bank feeds it).
         var allowed = new HashSet<string>(Starter.BestFor(game, entityId, funding).Select(Key));
         bool any = allowed.Count == 0;
+        var gathering = Starter.Gathering(game, funding);
         return Open(game, entityId)
-            .Where(p => p.Action != null && (any ? !Catalog.IsLocked(Catalog.DataOf(game, p.Action) ?? p.Action) : allowed.Contains(Key(p.Action))))
+            .Where(p => p.Action != null && (!p.Unfed || Gathers(funding)) && (any ? !Catalog.IsLocked(Catalog.DataOf(game, p.Action) ?? p.Action) : allowed.Contains(Key(p.Action))))
+            .Select(p => p with { Gather = gathering(p.Action!, p.Hours) })
             .OrderByDescending(p => p.Rate)
             .ThenBy(p => p.Points)
             .GroupBy(p => Key(p.Action!)).Select(g => g.First())
             .ToList();
     }
+
+    static bool Gathers(Funding funding) => funding is Funding.Self or Funding.BankThenSelf;
+
+    /// <summary>Open tasks a step with this funding leaves because the bank has no ingredients for them.</summary>
+    public static int UnfedCount(Game game, string entityId, Funding funding) =>
+        Gathers(funding) ? 0 : Open(game, entityId).Count(p => p.Action != null && p.Unfed);
 
     /// <summary>The actions for a step, in <see cref="Plan"/>'s order.</summary>
     public static List<ActionRef> For(Game game, string entityId, Funding funding) =>
@@ -141,61 +163,85 @@ static class Mastery
         action == null ? null : Open(game, entityId).Where(p => p.Action != null && Key(p.Action) == Key(action))
             .OrderByDescending(p => p.Rate).FirstOrDefault();
 
+    /// <summary>The task a step is on with this action: <paramref name="was"/> while it is open, else the quickest one.</summary>
+    public static Pick? Current(Game game, string entityId, ActionRef action, Pick? was) =>
+        (was == null ? null : Open(game, entityId).FirstOrDefault(p => p.Task == was.Task && p.Action != null && Key(p.Action) == Key(action)))
+        ?? On(game, entityId, action);
+
+    /// <summary>A task's time in words, gathering said on its own; "" when it isn't known.</summary>
+    public static string TimeText(Pick p) => double.IsNaN(p.Hours) ? ""
+        : QueueWindow.Duration(p.Hours) + (double.IsInfinity(p.Gather) ? ", more than the bank lasts for"
+            : p.Gather * 60 >= 1 ? $" and {QueueWindow.Duration(p.Gather)} gathering" : "");
+
     /// <summary>
     /// About how long until the rank: the quickest points first, a task's next tier counted once the one before is
     /// done (they share progress, so only the extra part counts). Null when the tasks Course can time don't reach it.
+    /// For a step that gathers its ingredients the gathering counts (<see cref="GatherTo"/> says how much of it that is).
     /// </summary>
-    public static double? HoursTo(Game game, string entityId, string rankId)
+    public static double? HoursTo(Game game, string entityId, string rankId, Funding funding = Funding.Bank)
     {
-        string key = entityId + "|" + rankId;
+        string key = entityId + "|" + rankId + "|" + funding;
         long now = Environment.TickCount64;
         if (s_hoursTo.TryGetValue(key, out var hit) && now - hit.At < CacheMs) return hit.Hours;
-        (double? Hours, double Short) result = (null, 0);
-        try { result = WorkOutHoursTo(game, entityId, rankId); } catch { }
-        s_hoursTo[key] = (now, result.Hours, result.Short);
+        (double? Hours, double Short, double Gather) result = (null, 0, 0);
+        try { result = WorkOutHoursTo(game, entityId, rankId, funding); } catch { }
+        s_hoursTo[key] = (now, result.Hours, result.Short, result.Gather);
         return result.Hours;
     }
 
     /// <summary>When <see cref="HoursTo"/> is null: how many of the rank's points are in tasks Course can't time or do.</summary>
-    public static double ShortOf(Game game, string entityId, string rankId)
+    public static double ShortOf(Game game, string entityId, string rankId, Funding funding = Funding.Bank)
     {
-        HoursTo(game, entityId, rankId);
-        return s_hoursTo.TryGetValue(entityId + "|" + rankId, out var hit) ? hit.Short : 0;
+        HoursTo(game, entityId, rankId, funding);
+        return s_hoursTo.TryGetValue(entityId + "|" + rankId + "|" + funding, out var hit) ? hit.Short : 0;
     }
 
-    static (double? Hours, double Short) WorkOutHoursTo(Game game, string entityId, string rankId)
+    /// <summary>How many of <see cref="HoursTo"/>'s hours are gathering ingredients.</summary>
+    public static double GatherTo(Game game, string entityId, string rankId, Funding funding)
     {
-        if (Guild(game, entityId) is not { } guild || Ranks(guild).FirstOrDefault(r => r.Id == rankId) is not { } rank) return (null, 0);
+        HoursTo(game, entityId, rankId, funding);
+        return s_hoursTo.TryGetValue(entityId + "|" + rankId + "|" + funding, out var hit) ? hit.Gather : 0;
+    }
+
+    static (double? Hours, double Short, double Gather) WorkOutHoursTo(Game game, string entityId, string rankId, Funding funding)
+    {
+        if (Guild(game, entityId) is not { } guild || Ranks(guild).FirstOrDefault(r => r.Id == rankId) is not { } rank) return (null, 0, 0);
         double need = guild.GetPointsForRank(rank) - guild.CurrentPoints;
-        if (need <= 0) return (0, 0);
+        if (need <= 0) return (0, 0, 0);
+        var gathering = Starter.Gathering(game, funding);
         var skills = Catalog.Skills(game);
         // The task that each task opens (its next tier).
         var next = new Dictionary<MasteryGuildTask, ActiveMasteryGuildTask>();
         foreach (ActiveMasteryGuildTask t in guild.ActiveTasks.Values)
             if (t.Task.LinkedTask is { } prev) next[prev] = t;
         // Each open task and the tiers after it, as extra hours per tier.
-        var chains = new List<List<(int Points, double Hours)>>();
+        var chains = new List<List<(int Points, double Hours, double Gather)>>();
         foreach (Pick p in Open(game, entityId))
         {
             // Equip tasks Course can do take no time.
-            if (p.Wear != null && CanWear(game, p.Wear)) { chains.Add(new() { (p.Points, 0) }); continue; }
-            var chain = new List<(int, double)>();
+            if (p.Wear != null && CanWear(game, p.Wear)) { chains.Add(new() { (p.Points, 0, 0) }); continue; }
+            var chain = new List<(int, double, double)>();
             Pick cur = p;
-            double before = 0;
-            while (cur.Action != null && !double.IsNaN(cur.Hours))
+            double before = 0, gathered = 0;
+            while (cur.Action != null && !double.IsNaN(cur.Hours) && (!cur.Unfed || Gathers(funding)))
             {
-                chain.Add((cur.Points, Math.Max(0, cur.Hours - before)));
+                // What the bank can't feed to the end and can't be gathered has no time.
+                double gather = gathering(cur.Action, cur.Hours);
+                if (double.IsInfinity(gather)) break;
+                double extra = Math.Max(0, gather - gathered);
+                chain.Add((cur.Points, Math.Max(0, cur.Hours - before) + extra, extra));
                 before = Math.Max(before, cur.Hours);
+                gathered = Math.Max(gathered, gather);
                 if (!next.TryGetValue(cur.Task.Task, out var n) || n.IsComplete) break;
                 Pick np = Estimate(game, skills, entityId, n);
                 // A next tier on another action doesn't share the progress.
-                if (np.Action == null || Key(np.Action) != Key(cur.Action)) before = 0;
+                if (np.Action == null || Key(np.Action) != Key(cur.Action)) before = gathered = 0;
                 cur = np;
             }
             if (chain.Count > 0) chains.Add(chain);
         }
         var at = new int[chains.Count];
-        double hours = 0, got = 0;
+        double hours = 0, got = 0, inGathering = 0;
         while (got < need)
         {
             int best = -1;
@@ -203,16 +249,17 @@ static class Mastery
             for (int i = 0; i < chains.Count; i++)
             {
                 if (at[i] >= chains[i].Count) continue;
-                var (pts, h) = chains[i][at[i]];
+                var (pts, h, _) = chains[i][at[i]];
                 double rate = h <= 0 ? double.MaxValue : pts / h;
                 if (rate > bestRate) { bestRate = rate; best = i; }
             }
-            if (best < 0) return (null, need - got);
-            var (bp, bh) = chains[best][at[best]++];
+            if (best < 0) return (null, need - got, 0);
+            var (bp, bh, bg) = chains[best][at[best]++];
             got += bp;
             hours += bh;
+            inGathering += bg;
         }
-        return (hours, 0);
+        return (hours, 0, inGathering);
     }
 
     /// <summary>What a task asks for, in the game's words, as plain text ("Fish Gusty Cliffside 51 / 100").</summary>
@@ -236,15 +283,18 @@ static class Mastery
 
     // Set by Work when a task waits on something the player has to get ("needs Seed Bait in the bank").
     static string s_need = "";
+    // Set by Best and Gold when the bank feeds none of the skill's actions, so theirs has to be gathered for.
+    static bool s_unfed;
 
     static Pick Estimate(Game game, List<SkillChoice> skills, string entityId, ActiveMasteryGuildTask t)
     {
         ActionChoice? a = null;
         double hours = double.NaN;
         s_need = "";
+        s_unfed = false;
         try { (a, hours) = Work(game, skills, entityId, t); } catch { }
         Item? wear = t.Task.TriggerGoal is ItemEquippedTrigger eq ? eq.Item : null;
-        return new Pick(t, a?.Ref, t.Task.Category.BasePoints, hours, wear, s_need);
+        return new Pick(t, a?.Ref, t.Task.Category.BasePoints, hours, wear, s_need) { Unfed = s_unfed };
     }
 
     /// <summary>
@@ -395,6 +445,25 @@ static class Mastery
                     return (Choice(gold[0].Ref), gold[0].Gp > 0 ? rest / gold[0].Gp : None);
                 }
         }
+        // "Preserve 60 Dawnsteel Bars", "Spend 500 Iron Ore": an action that uses the item, not one that makes it.
+        (Item? Item, bool Preserved)? uses = goal switch
+        {
+            GamesByMalcs.Melvor2.Components.ArtisanAction.PreserveItemGoal p => (p.Item, true),
+            GamesByMalcs.Melvor2.Entities.Cooking.Goals.PreserveCookingItemGoal p => (p.Item, true),
+            GamesByMalcs.Melvor2.Entities.Herblore.Goals.PreserveHerbloreItemGoal p => (p.Item, true),
+            GamesByMalcs.Melvor2.Entities.Firemaking.PreserveFiremakingItemGoal p => (p.Item, true),
+            SpendItemGoal p => (p.Item, false),
+            _ => null,
+        };
+        if (uses is { } use)
+        {
+            var (act, perHour) = User(game, own, use.Item, use.Preserved);
+            if (act == null && use.Preserved) s_need = "nothing you can do preserves it yet";
+            return (act, act != null ? rest / perHour : None);
+        }
+        // Gear and toolbelt items used up, and items lost: the player's to arrange.
+        if (goal is LoseItemValueGoal or GamesByMalcs.Melvor2.Components.Equipment.Goals.ConsumeItemGoal
+            or GamesByMalcs.Melvor2.Components.Toolbelt.Goals.ConsumeToolbeltItemGoal) return (null, None);
         // "Fish Gusty Cliffside 100 times": the action the goal names, one count per action (per felled tree, broken
         // rock or finished target for the goals that count those).
         var named = Named(goal);
@@ -412,6 +481,37 @@ static class Mastery
         double h = data != null && Starter.RateFor(game, data, hit.Ref) is { } rate
             && Queue.TimesHours(CountsDone(goal.GetType()) ? rate : rate with { Done = 1 }, rest) is double timed ? timed : None;
         return (hit, h);
+    }
+
+    static readonly Dictionary<string, (long At, ActionChoice? Action, double PerHour)> s_users = new();
+
+    /// <summary>
+    /// The skill's action that uses the most of an item (null: of anything) an hour, or preserves the most of it. One
+    /// that's open beats one that's locked, then one the bank has the ingredients for. Null when none does. Kept for 10
+    /// seconds, as every recipe that takes the item is rated.
+    /// </summary>
+    static (ActionChoice? Action, double PerHour) User(Game game, SkillChoice? own, Item? item, bool preserved)
+    {
+        if (own == null) return (null, 0);
+        string key = $"{own.Id}|{item?.Id}|{preserved}";
+        long now = Environment.TickCount64;
+        if (s_users.TryGetValue(key, out var hit) && now - hit.At < 10_000) return (hit.Action, hit.PerHour);
+        ActionChoice? best = null;
+        (bool Open, bool Fed, double Per) top = default;
+        foreach (ActionChoice a in own.Actions)
+        {
+            var inputs = Catalog.Inputs(game, a.Ref);
+            if (inputs.Count == 0 || (item != null && inputs.All(x => x.Item != item))) continue;
+            if (LiveRates.Making(game, a.Ref) is not { Seconds: > 0 } live) continue;
+            double per = live.Used.Where(p => p.Item != null && !p.Supply && (item == null || p.Item == item))
+                .Sum(p => preserved ? Math.Max(0, p.ToStart - p.PerAction) : p.PerAction) * 3600 / live.Seconds;
+            if (per <= 0) continue;
+            (bool Open, bool Fed, double Per) score = (!Catalog.IsLocked(Catalog.DataOf(game, a.Ref) ?? a.Ref),
+                inputs.All(x => Queue.BankCount(game, x.Item.Id) >= x.Quantity), per);
+            if (best == null || score.CompareTo(top) > 0) (best, top) = (a, score);
+        }
+        s_users[key] = (now, best, top.Per);
+        return (best, top.Per);
     }
 
     /// <summary>The skill's action that makes the item fastest, with how many an hour (0 where the plan doesn't say).</summary>
@@ -434,25 +534,53 @@ static class Mastery
     }
 
     // Fastest XP and Most GP rankings, asked for by every level and GP task of a skill: once a couple of seconds.
-    static readonly Dictionary<string, (long At, List<(ActionRef Ref, double Xp)> List)> s_best = new();
-    static readonly Dictionary<string, (long At, List<(ActionRef Ref, double Gp)> List)> s_gold = new();
+    static readonly Dictionary<string, (long At, List<(ActionRef Ref, double Xp)> List, bool Unfed)> s_best = new();
+    static readonly Dictionary<string, (long At, List<(ActionRef Ref, double Gp)> List, bool Unfed)> s_gold = new();
 
     static List<(ActionRef Ref, double Xp)> Best(Game game, string skill)
     {
         long now = Environment.TickCount64;
-        if (s_best.TryGetValue(skill, out var hit) && now - hit.At < CacheMs) return hit.List;
-        var list = Starter.BestScored(game, skill);
-        s_best[skill] = (now, list);
-        return list;
+        if (!s_best.TryGetValue(skill, out var hit) || now - hit.At >= CacheMs)
+        {
+            var list = Starter.BestScored(game, skill);
+            bool unfed = false;
+            // Nothing the bank feeds: what gathering for it would pick, at its own speed (the gathering is counted
+            // apart, by Starter.Gathering).
+            if (list.Count == 0 && PlanData.Loaded is { } data)
+            {
+                foreach (var (r, _) in Starter.BestScored(game, skill, Funding.BankThenSelf))
+                    if (Starter.RateFor(game, data, r) is { Xp: > 0 } rate) list.Add((r, rate.Xp));
+                unfed = list.Count > 0;
+            }
+            s_best[skill] = hit = (now, list, unfed);
+        }
+        s_unfed = hit.Unfed;
+        return hit.List;
     }
 
     static List<(ActionRef Ref, double Gp)> Gold(Game game, string skill)
     {
         long now = Environment.TickCount64;
-        if (s_gold.TryGetValue(skill, out var hit) && now - hit.At < CacheMs) return hit.List;
-        var list = Starter.GoldScored(game, skill);
-        s_gold[skill] = (now, list);
-        return list;
+        if (!s_gold.TryGetValue(skill, out var hit) || now - hit.At >= CacheMs)
+        {
+            var list = Starter.GoldScored(game, skill);
+            bool unfed = false;
+            // As in Best, valued as the tasks count it: the items' base price.
+            if (list.Count == 0 && PlanData.Loaded is { } data)
+            {
+                foreach (var (r, _) in Starter.GoldScored(game, skill, Funding.BankThenSelf))
+                {
+                    if (Starter.RateFor(game, data, r) is not { } rate) continue;
+                    double value = Catalog.Outputs(game, r).DistinctBy(i => Catalog.Local(i.Id))
+                        .Sum(i => (i.SellsFor?.Quantity ?? 0) * rate.Out.Where(o => o.Item == Catalog.Local(i.Id)).Sum(o => o.PerHour));
+                    if (value > 0) list.Add((r, value));
+                }
+                unfed = list.Count > 0;
+            }
+            s_gold[skill] = hit = (now, list, unfed);
+        }
+        s_unfed = hit.Unfed;
+        return hit.List;
     }
 
     // ---- hunting ----

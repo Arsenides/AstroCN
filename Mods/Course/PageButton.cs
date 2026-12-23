@@ -14,16 +14,20 @@ namespace Astrolabe.Course;
 /// <summary>
 /// A "Queue" button in the top-right corner of every skill and combat page the game shows. It opens Course's
 /// Add a step tab with that skill picked, and the recipe selected on the page (or the action running there) filled
-/// in, so a step is one more click away. The button lives on the page itself, so it goes away with the page.
+/// in, so a step is one more click away. Shift+click adds the step straight away. The button lives on the page itself, so it goes away with the page.
 /// </summary>
 sealed class PageButton
 {
     const string NodeName = "AstrolabeQueueButton";
-    readonly Action<ActionRef> _open;
+    readonly Action<ActionRef> _open, _add;
     double _next;
     Node? _page;
 
-    public PageButton(Action<ActionRef> open) => _open = open;
+    public PageButton(Action<ActionRef> open, Action<ActionRef> add)
+    {
+        _open = open;
+        _add = add;
+    }
 
     /// <summary>Takes the button off the page shown now (the option was switched off).</summary>
     public void Clear()
@@ -52,10 +56,10 @@ sealed class PageButton
         GameEntity? entity = EntityOf(page);
         if (entity == null || Catalog.Skills(game).All(s => s.Id != entity.Id)) return;   // bank, shop, passive skills
 
-        var b = Kit.Btn("Queue", () => _open(Pick(game, entity)), action: true);
+        var b = Kit.Btn("Queue", () => (Input.IsKeyPressed(Key.Shift) ? _add : _open)(Pick(game, entity)), action: true);
         b.Name = NodeName;
         b.Theme = Kit.Theme;
-        b.TooltipText = $"Add a {entity.DisplayName} step to Course: opens its Add a step tab with this page's action picked";
+        b.TooltipText = $"Add a {entity.DisplayName} step to Course: opens its Add a step tab with this page's action picked.\nShift+click: add it to the end of the queue straight away, with the goal of the last step you added";
         b.SetAnchorsPreset(Control.LayoutPreset.TopRight);
         b.GrowHorizontal = Control.GrowDirection.Begin;
         b.OffsetLeft = -122;
