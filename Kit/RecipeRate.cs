@@ -48,6 +48,12 @@ sealed class RecipeRate
     public double Xp { get; private init; }
     /// <summary>The chance an action succeeds (Cooking, Thieving); 1 elsewhere.</summary>
     public double Success { get; private init; } = 1;
+    /// <summary>How much of one action the game counts as one done: a felled tree (Woodcutting) or a broken rock
+    /// (Mining) per hit, a target got through its last stage (Thieving) per attempt; 1 elsewhere.</summary>
+    public double Done { get; private init; } = 1;
+    /// <summary>The doubling chance's factor in <see cref="Made"/> (1.1 for 10%) where all of it doubles (Herblore);
+    /// 1 elsewhere.</summary>
+    public double Doubling { get; private init; } = 1;
     /// <summary>What one action is called when it isn't an item made ("hit", "cast", "attempt", "lap"); empty otherwise.</summary>
     public string Each { get; private init; } = "";
     /// <summary>Average hit points lost per action (Thieving, Agility).</summary>
@@ -149,8 +155,9 @@ sealed class RecipeRate
         var st = h.Stats;
         int bottles = Math.Max(1, h.MaxBottledCount);
         double ms = (st.PreparingInterval.Value + st.HeatingInterval.Value + st.StirringInterval.Value) / bottles + st.BottlingInterval.Value;
-        var r = new RecipeRate { Seconds = ms / 1000.0, Xp = st.Experience.XpToAdd.Value };
-        r.PickOne(st.Products.Values.Select(p => p.Value), 1 + Chance(st.DoublingChance));
+        double doubling = 1 + Chance(st.DoublingChance);
+        var r = new RecipeRate { Seconds = ms / 1000.0, Xp = st.Experience.XpToAdd.Value, Doubling = doubling };
+        r.PickOne(st.Products.Values.Select(p => p.Value), doubling);
         r.AddCosts(st.ItemCost.Values.Select(x => x.Value), st.CurrencyCost.Values.Select(x => x.Value), 1 - Chance(st.PreservationChance));
         return r;
     }
@@ -190,7 +197,7 @@ sealed class RecipeRate
             hits[h] = 1 + (1 - instant) * rest;
         }
         double cut = 1 / hits[max], doubling = 1 + Chance(st.DoublingChance);
-        var r = new RecipeRate { Seconds = st.Interval.Value / 1000.0, Xp = cut * st.Experience.XpToAdd.Value, Each = "hit" };
+        var r = new RecipeRate { Seconds = st.Interval.Value / 1000.0, Xp = cut * st.Experience.XpToAdd.Value, Done = cut, Each = "hit" };
         r.Made.Add(new Part(t.Recipe.Product.Item, null, cut * st.ProductQuantity.Value * doubling, 0));
         r.AddChances(st.OnHitItemChances.Values.Select(v => v.Value), doubling);
         r.AddChances(st.OnCutItemChances.Values.Select(v => v.Value), cut * doubling);
@@ -212,7 +219,7 @@ sealed class RecipeRate
         double hitsPerBreak = b >= 1 ? 1 : (1 - Math.Pow(1 - b, n)) / b;
         double brk = 1 / hitsPerBreak, doubling = 1 + Chance(st.DoublingChance), shatter = Chance(st.ShatterChance);
         double ore = (st.ProductQuantity.Value + Chance(st.AdditionalProductQuantityChance)) * doubling * (1 + 2 * shatter);
-        var r = new RecipeRate { Seconds = st.Interval.Value / 1000.0, Xp = brk * (1 + shatter) * st.Experience.XpToAdd.Value, Each = "hit" };
+        var r = new RecipeRate { Seconds = st.Interval.Value / 1000.0, Xp = brk * (1 + shatter) * st.Experience.XpToAdd.Value, Done = brk, Each = "hit" };
         r.Made.Add(new Part(m.Recipe.Product.Item, null, brk * ore, 0));
         if (m.Recipe.BarItem is { } bar) r.Made.Add(new Part(bar, null, brk * Chance(st.BarItemChance) * doubling, 0));
         r.AddChances(st.OnHitItemChances.Values.Select(v => v.Value), doubling);
@@ -288,7 +295,7 @@ sealed class RecipeRate
         double done = p / ExpectedActions(Math.Max(1, st.MaxStages.Value), Chance(st.SkipStageChance));
         double hp = (1 - p) * (1 - Chance(st.DamageAvoidanceChance)) * (1 + Math.Max(1, t.Recipe.Damage)) / 2.0;
         double fortune = 1 + st.Fortune.Value / 100, doubling = 1 + Chance(st.DoublingChance);
-        var r = new RecipeRate { Seconds = ms / 1000.0, Xp = done * st.Experience.XpToAdd.Value, Success = p, Each = "attempt", HpPerAction = hp };
+        var r = new RecipeRate { Seconds = ms / 1000.0, Xp = done * st.Experience.XpToAdd.Value, Success = p, Done = done, Each = "attempt", HpPerAction = hp };
         if (st.CurrencyReward.Value is { } gold)
             r.Made.Add(new Part(null, gold.Currency, p * Clamp01(st.CurrencyLootChance.Value) * (gold.MinQuantity + gold.MaxQuantity) / 2.0, 0));
         r.AddTable(t.Recipe.CommonDropTable, p * Clamp01(st.CommonLootChance.Value), fortune, doubling);
@@ -378,10 +385,18 @@ sealed class RecipeRate
     // products scaled by its size (on average 0.9 plus the journal level over 100), doubled with the doubling chance,
     // twice as many for a rare species (plus its extra products), and the XP scaled the same way. Survey finds come
     // at most once per catch. One action here is one catch.
-    static RecipeRate? Hunting(ActiveHuntingAnimal a)
+    static RecipeRate? Hunting(ActiveHuntingAnimal a) =>
+        OfHunt(a, a.TraplessEnabled ? null : a.SelectedTrap, a.Stats.TrappingSuccessChance.Value, Chance(a.Stats.PreservationChance));
+
+    /// <summary>
+    /// The animal's rate when hunted with <paramref name="trap"/> (null: trapless or no trap) at a trapping
+    /// <paramref name="chance"/>, the trap kept with chance <paramref name="preserve"/> on each try, rather than with the
+    /// way it is set up now. Null when the chance is 0.
+    /// </summary>
+    public static RecipeRate? OfHunt(ActiveHuntingAnimal a, Item? trap, double chance, double preserve)
     {
         var st = a.Stats;
-        double c = Clamp01(st.TrappingSuccessChance.Value);
+        double c = Clamp01(chance);
         if (c <= 0) return null;
         double miss = 1 - Clamp01(st.TrackingSuccessChance.Value), surveys = 1 + miss + miss * miss;
         var (min, max) = st.TrackingSteps.Value;
@@ -413,12 +428,21 @@ sealed class RecipeRate
         foreach (var v in st.SurveyingProducts.Values)
             if (v.Value is { } q && q.Chance > 0)
                 r.Made.Add(new Part(q.Item, null, (1 - Math.Pow(1 - Clamp01(q.Chance), surveys)) * q.Quantity * doubling, 0));
-        if (!a.TraplessEnabled && a.SelectedTrap is { } trap)
-            r.Used.Add(new Part(trap, null, tries * (1 - Chance(st.PreservationChance)), 1));
-        if (a.UseBait && a.Animal.PreferredBait is { } bait)
-            r.Used.Add(new Part(bait, null, tries, 0));
+        r.Used.AddRange(HuntUses(trap, a.UseBait ? a.Animal.PreferredBait : null, tries, preserve));
         r.Merge();
         return r;
+    }
+
+    /// <summary>
+    /// What a catch uses: <paramref name="trap"/> on each of its <paramref name="tries"/> unless preserved (one in the
+    /// bank to start), and <paramref name="bait"/> on each try, a supply as Fishing's bait is: the hunt runs without it.
+    /// </summary>
+    internal static List<Part> HuntUses(Item? trap, Item? bait, double tries, double preserve)
+    {
+        var used = new List<Part>();
+        if (trap != null) used.Add(new Part(trap, null, tries * (1 - Clamp01(preserve)), 1));
+        if (bait != null) used.Add(new Part(bait, null, tries, 0, Supply: true));
+        return used;
     }
 
     // AstrologyActionComponent: each study takes one interval and gives the XP, then every event of the constellation

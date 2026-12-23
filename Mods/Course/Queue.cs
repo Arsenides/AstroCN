@@ -1223,9 +1223,9 @@ sealed class Queue
         if (outPer <= 0) return list;
         double make = s.Goal == Goal.BankCount ? s.Amount - BankCount(game, s.Item) : s.Amount - (s.Begun ? Gained(game, s) : 0);
         if (make <= 0) return list;
-        foreach (var (input, perHour) in r.In)
+        foreach (var (input, _) in r.In)
         {
-            int need = (int)Math.Ceiling(make * perHour / outPer - 1e-9);
+            int need = (int)Math.Ceiling(r.Needs(input, make, outPer) - 1e-9);
             string? full = Catalog.Items(game).Select(i => i.Id).FirstOrDefault(id => Catalog.Local(id) == input);
             int have = full == null ? 0 : BankCount(game, full);
             if (need > have) list.Add((input, data.Items.TryGetValue(input, out string? n) ? n : input, need, have));
@@ -1328,6 +1328,50 @@ sealed class Queue
         }
     }
 
+    /// <summary>
+    /// Whether one of the game's "action performed" reports from a <paramref name="component"/> is a time done for a
+    /// Times goal: a success only. Not a sub-step (hunting's tracking, one agility obstacle, cleared or not) or a hit on
+    /// a rock that breaks nothing. A swing at a tree, one strike of a smithed item, a hunting trap (caught or not) or a
+    /// steal (one stage of a heist) is not one either: trees, artisan recipes, hunting, thieving and agility count on
+    /// their own events, when the tree falls, the item is made, the animal is trapped, the target's last stage is done
+    /// or the course (or arena) is finished.
+    /// </summary>
+    internal static bool CountsAsDone(Type component, ActionPerformedEventArgs e)
+    {
+        if (e.IsSubAction) return false;
+        if (OwnCounts.Any(o => o.Component.IsAssignableFrom(component))) return false;
+        return e switch
+        {
+            GamesByMalcs.Melvor2.Entities.Mining.RockMinedEventArgs rock => rock.WasBroken,
+            _ => true,
+        };
+    }
+
+    /// <summary>Hours for <paramref name="left"/> more times done at <paramref name="rate"/>: its seconds are for one
+    /// action (a hit, an attempt), and only its <see cref="PlanData.Rate.Done"/> share of one counts. Null without a
+    /// rate to go by.</summary>
+    internal static double? TimesHours(PlanData.Rate? rate, double left) =>
+        rate is { Sec: > 0, Done: > 0 } ? left * rate.Sec / rate.Done / 3600 : null;
+
+    /// <summary>
+    /// The skills a Times goal counts on their own event, not on "action performed" (see <see cref="CountsAsDone"/>),
+    /// and how to join that event: a tree felled, an artisan item made, an animal trapped, a thieving target's last
+    /// stage done, an agility course (or arena) finished. One list, so a skill is counted one way, never both or none.
+    /// </summary>
+    internal static readonly (Type Component, Action<object, Action> Join)[] OwnCounts =
+    {
+        (typeof(GamesByMalcs.Melvor2.Entities.Woodcutting.WoodcuttingActionComponent),
+            (c, done) => ((GamesByMalcs.Melvor2.Entities.Woodcutting.WoodcuttingActionComponent)c).TreeCut += (_, _) => done()),
+        (typeof(GamesByMalcs.Melvor2.Components.ArtisanAction.ArtisanActionComponent),
+            (c, done) => ((GamesByMalcs.Melvor2.Components.ArtisanAction.ArtisanActionComponent)c).RecipeCreated += (_, _) => done()),
+        (typeof(GamesByMalcs.Melvor2.Entities.Hunting.HuntingActionComponent),
+            (c, done) => ((GamesByMalcs.Melvor2.Entities.Hunting.HuntingActionComponent)c).AnimalTrapped += (_, _) => done()),
+        (typeof(GamesByMalcs.Melvor2.Entities.Thieving.ThievingActionComponent),
+            (c, done) => ((GamesByMalcs.Melvor2.Entities.Thieving.ThievingActionComponent)c).ThievingActionComplete += (_, _) => done()),
+        (typeof(GamesByMalcs.Melvor2.Entities.Agility.AgilityActionComponent),
+            (c, done) => ((GamesByMalcs.Melvor2.Entities.Agility.AgilityActionComponent)c).CourseCompleted += (_, _) => done()),
+    };
+
     void Hook(Game game)
     {
         // The game's tick list is read by the offline worker, so only join it while the game is running normally.
@@ -1339,21 +1383,17 @@ sealed class Queue
             var bus = typeof(Game).GetProperty("EventBus", BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance)?.GetValue(game) as GameEventBus;
             bus?.ActionPerformed.Subscribe((sender, e) =>
             {
-                // Raised for every finished action (also on the offline thread); sub-steps like hunting's tracking are skipped.
-                if (e.IsSubAction || sender is not ActionComponent c || c.Entity is GamesByMalcs.Melvor2.Entities.Combat.CombatEntity) return;
-                // A swing at a tree, a hit on a rock that gives nothing, or one strike of a smithed item is not a finished
-                // one: trees and smithing count below when the tree falls or the item is made.
-                if (c is GamesByMalcs.Melvor2.Entities.Woodcutting.WoodcuttingActionComponent or GamesByMalcs.Melvor2.Components.ArtisanAction.ArtisanActionComponent) return;
-                if (e is GamesByMalcs.Melvor2.Entities.Mining.RockMinedEventArgs { WasBroken: false }) return;
-                Counted(c.Entity.Id);
+                // Raised for every finished action (also on the offline thread).
+                if (sender is not ActionComponent c || c.Entity is GamesByMalcs.Melvor2.Entities.Combat.CombatEntity) return;
+                if (CountsAsDone(c.GetType(), e)) Counted(c.Entity.Id);
             });
             foreach (GameEntity ent in game.Entities.GetAllObjects())
                 foreach (var comp in ent.Components.Values)
                 {
                     string id = ent.Id;
-                    if (comp is GamesByMalcs.Melvor2.Entities.Woodcutting.WoodcuttingActionComponent wc) wc.TreeCut += (_, _) => Counted(id);
-                    else if (comp is GamesByMalcs.Melvor2.Components.ArtisanAction.ArtisanActionComponent ar) ar.RecipeCreated += (_, _) => Counted(id);
-                    else if (comp is GamesByMalcs.Melvor2.Entities.Combat.CombatActionComponent cbt)
+                    foreach (var own in OwnCounts)
+                        if (own.Component.IsInstanceOfType(comp)) own.Join(comp, () => Counted(id));
+                    if (comp is GamesByMalcs.Melvor2.Entities.Combat.CombatActionComponent cbt)
                     {
                         cbt.PlayerDied += (_, e) => Died(e.LostItem);
                         cbt.IsPausedChanged += (_, e) => FightPausedChanged(e.NewValue);
@@ -1549,7 +1589,7 @@ sealed class Queue
                     // The running step's own pace, once it has a minute of it (combat has no planner rates, so a kill or
                     // dungeon run step is only timed this way).
                     if (s.Begun && Pace(s, (int)Math.Min(done, int.MaxValue)) is double pace) return left / pace;
-                    return rate != null && rate.Sec > 0 ? left * rate.Sec / 3600 : null;
+                    return TimesHours(rate, left);
                 }
             case Goal.JournalLevel:
                 {
@@ -1796,6 +1836,7 @@ sealed class Queue
         _lastOnlineUtc = DateTime.UtcNow;
         Hook(game);
         if (game.CharacterName != _character) LoadFor(game.CharacterName);
+        LiveRates.PickTraps = State.HuntTune;   // the planner's Hunting rates follow the trap the steps will use
         if (_wasOffline || _hadOffline || _pendingChanged) AfterOffline();
 
         // Slayer rules all the time (Options), unless a Slayer tasks step is applying them already.
@@ -2497,12 +2538,12 @@ sealed class Queue
         PlanData? data = PlanData.Loaded;
         if (data == null || Starter.RateFor(game, data, act) is not { } rate || rate.In.Count == 0) return false;
         var ids = Catalog.Items(game).Select(i => i.Id).ToList();
-        var wants = new List<(string Local, string Full, double PerHour)>();
+        var wants = new List<(string Local, string Full, double PerHour, int Start)>();
         foreach (var (local, perHour) in rate.In)
         {
             string? full = ids.FirstOrDefault(id => Catalog.Local(id) == local);
             if (full == null) return false;
-            wants.Add((local, full, perHour));
+            wants.Add((local, full, perHour, rate.Uses.FirstOrDefault(u => u.Item == local)?.Start ?? 1));
         }
         bool low = false;
         foreach (var w in wants)
@@ -2517,7 +2558,7 @@ sealed class Queue
         if (now - s.GatherWindowStart > 1800) { s.GatherWindowStart = now; s.Gathers = 0; }
         // Fastest XP may buy what no skill makes (Sushi Base); Most GP never spends GP on its own ingredients.
         var planner = new Planner(data, game, selfFunded: true, buy: !s.IsGold && State.SelfBuys);
-        List<PlanLine> lines = planner.PlanMany(wants.Select(w => (w.Local, s.Reserve[w.Full] + Math.Max(1, (int)Math.Ceiling(w.PerHour * GatherHours)))));
+        List<PlanLine> lines = planner.PlanMany(wants.Select(w => (w.Local, s.Reserve[w.Full] + Math.Max(w.Start, (int)Math.Ceiling(w.PerHour * GatherHours)))));
         planner.ResolveIds(lines);
         List<Step> steps = lines.Any(l => l.Problem.Length > 0) ? new() : planner.ToSteps(lines);
         // No way to gather it, or rounds of gathering that don't last (a gather step keeps being skipped): pick

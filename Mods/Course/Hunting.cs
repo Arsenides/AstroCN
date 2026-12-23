@@ -78,6 +78,25 @@ static class Hunting
         return best;
     }
 
+    /// <summary>The way the animal is set up now, or null when it has neither a trap nor trapless on.</summary>
+    public static Setup? Current(ActiveHuntingAnimal a) =>
+        Current(a.TraplessEnabled, a.SelectedTrap, a.Stats.TrappingSuccessChance.Value, a.Stats.PreservationChance.Total.Value);
+
+    /// <summary>A setup from its parts: trapless (which keeps any trap chosen before, unused), a selected trap, or
+    /// neither (null).</summary>
+    internal static Setup? Current(bool trapless, Item? trap, double chance, double preserve)
+    {
+        chance = Math.Clamp(chance, 0, 1);
+        if (trapless) return new Setup(null, true, chance, 1);
+        return trap != null ? new Setup(trap, false, chance, Math.Clamp(preserve, 0, 1)) : null;
+    }
+
+    /// <summary>The way a hunting step will hunt the animal: the best way (<see cref="Best"/>) when steps pick the
+    /// trap, the way it is set up now otherwise.</summary>
+    public static Setup? Used(Game game, ActiveHuntingAnimal a, bool pickTraps) => Used(pickTraps, () => Best(game, a), Current(a));
+
+    internal static Setup? Used(bool pickTraps, Func<Setup?> best, Setup? current) => pickTraps ? best() : current;
+
     /// <summary>
     /// One caught animal, on average, with a trapping chance: (hours, trap tries, tracking actions). Uses the animal's
     /// live speeds (gear, levels and bait already in them).

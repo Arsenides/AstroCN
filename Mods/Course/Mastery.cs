@@ -395,7 +395,8 @@ static class Mastery
                     return (Choice(gold[0].Ref), gold[0].Gp > 0 ? rest / gold[0].Gp : None);
                 }
         }
-        // "Fish Gusty Cliffside 100 times": the action the goal names, one count per action.
+        // "Fish Gusty Cliffside 100 times": the action the goal names, one count per action (per felled tree, broken
+        // rock or finished target for the goals that count those).
         var named = Named(goal);
         if (named.Count == 0) return (null, None);
         var ids = new HashSet<string>(named.Select(n => n.Id));
@@ -408,7 +409,8 @@ static class Mastery
             hit = own?.Actions.FirstOrDefault(a => Catalog.Outputs(game, a.Ref).Any(items.Contains));
             if (hit == null) return (null, None);
         }
-        double h = data != null && Starter.RateFor(game, data, hit.Ref) is { Sec: > 0 } rate ? rest * rate.Sec / 3600 : None;
+        double h = data != null && Starter.RateFor(game, data, hit.Ref) is { } rate
+            && Queue.TimesHours(CountsDone(goal.GetType()) ? rate : rate with { Done = 1 }, rest) is double timed ? timed : None;
         return (hit, h);
     }
 
@@ -752,6 +754,14 @@ static class Mastery
     }
 
     /// <summary>The game objects a task's goal or condition names (public properties, and lists of them).</summary>
+    /// <summary>Whether a task's goal counts what a live rate calls done (<see cref="PlanData.Rate.Done"/>): a felled
+    /// tree, a broken rock, a thieving target got through its last stage. Other goals count each action.</summary>
+    internal static bool CountsDone(Type goal) =>
+        typeof(GamesByMalcs.Melvor2.Entities.Woodcutting.Goals.CutTreeGoal).IsAssignableFrom(goal)
+        || typeof(GamesByMalcs.Melvor2.Entities.Mining.Goals.MineRockGoal).IsAssignableFrom(goal)
+        || typeof(GamesByMalcs.Melvor2.Entities.Thieving.Goals.PickpocketTargetGoal).IsAssignableFrom(goal)
+        || typeof(GamesByMalcs.Melvor2.Entities.Thieving.Goals.PickpocketTargetTypeGoal).IsAssignableFrom(goal);
+
     static List<INamespacedObject> Named(object spec)
     {
         var found = new List<INamespacedObject>();

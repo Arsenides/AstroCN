@@ -22,7 +22,62 @@ sealed class PlanData
     public const string Url = "https://astrolabe-melvor.github.io/plan.json";
 
     public sealed record Rate(string Id, string Skill, string Name, int Level, double Sec, double Xp,
-        List<(string Item, double PerHour)> Out, List<(string Item, double PerHour)> In);
+        List<(string Item, double PerHour)> Out, List<(string Item, double PerHour)> In)
+    {
+        /// <summary>How much of one action the game counts as done, as a Times goal counts it: a felled tree or a broken
+        /// rock per hit, a thieving target got through its last stage per attempt (your live rates); 1 for plan.json's
+        /// rates.</summary>
+        public double Done { get; init; } = 1;
+
+        /// <summary>What one action of <see cref="In"/>'s items needs and uses, where known. Without it only the
+        /// per-hour averages are known, and plans use those.</summary>
+        public List<Use> Uses { get; init; } = new();
+
+        /// <summary>The actions one of its actions is, where it is a batch: Herblore's bottles, with
+        /// <see cref="Sec"/> and <see cref="Uses"/> a whole batch's (your live rates). 1 elsewhere.</summary>
+        public int Batch { get; init; } = 1;
+
+        /// <summary>The doubling chance's factor in <see cref="Out"/> (1.1 for 10%), where it is known: a live
+        /// Herblore rate. 1 elsewhere.</summary>
+        public double Doubling { get; init; } = 1;
+
+        /// <summary>How many of <paramref name="item"/> one batch makes when nothing doubles (0 when the action is no
+        /// batch): what its bottles are sure to make, so a step to whole batches of it ends in its last batch.</summary>
+        public double PerBatch(string item) => Batch <= 1 || Doubling <= 0 ? 0
+            : Math.Round(Out.Where(x => x.Item == item).Sum(x => x.PerHour) * Sec / 3600 / Doubling, 3);
+
+        /// <summary>
+        /// How many of <paramref name="item"/> to make so that <paramref name="make"/> are made in whole batches: once a
+        /// batch has brewed, all of its bottles are worth filling, and stopping after the first throws the brewing of
+        /// the rest away. <paramref name="make"/> itself when the action is no batch.
+        /// </summary>
+        public double Whole(string item, double make)
+        {
+            double perBatch = PerBatch(item);
+            if (make <= 0 || perBatch <= 0) return make;
+            return Math.Ceiling(make / perBatch - 1e-9) * perBatch;
+        }
+
+        /// <summary>
+        /// How many of <paramref name="input"/> making <paramref name="make"/> of an output (made at
+        /// <paramref name="outPerHour"/>) takes. Every action needs its whole recipe in the bank to start, so this is
+        /// one whole recipe and the average use for each action after it, the actions rounded up: a cowl from 5
+        /// leather needs 5 though preservation makes the average 4. Without <see cref="Uses"/> for it, the average.
+        /// </summary>
+        public double Needs(string input, double make, double outPerHour)
+        {
+            if (make <= 0 || outPerHour <= 0) return 0;
+            double average = make * In.Where(x => x.Item == input).Sum(x => x.PerHour) / outPerHour;
+            Use? use = Uses.FirstOrDefault(u => u.Item == input);
+            if (use == null || use.Start <= 0 || use.PerAction <= 0) return average;
+            double actions = Math.Ceiling(average / use.PerAction - 1e-9);
+            return use.Start + Math.Max(0, actions - 1) * use.PerAction;
+        }
+    }
+
+    /// <summary>An ingredient of one action: how many it needs in the bank to start, and how many it uses on average
+    /// (fewer with preservation).</summary>
+    public sealed record Use(string Item, int Start, double PerAction);
 
     public string GameVersion { get; private set; } = "";
     public Dictionary<string, string> Items { get; } = new();
@@ -62,7 +117,7 @@ sealed class PlanData
     {
         if (s_loading != null && !s_loading.IsCompleted) return s_data;
         string file = Path.Combine(folder, "plan.json");
-        if (s_data == null && File.Exists(file)) { s_data = TryParse(File.ReadAllText(file), log); Source = "base game rates"; }
+        if (s_data == null && File.Exists(file)) { s_data = Parse(File.ReadAllText(file), log); Source = "base game rates"; }
 
         // Your own rates from Astrolabe Tools change as you play: look again every 5 minutes. The wiki copy is
         // refreshed once a day.
@@ -81,7 +136,7 @@ sealed class PlanData
                 State = "asking Astrolabe Tools";
                 using var cts = new System.Threading.CancellationTokenSource(TimeSpan.FromSeconds(2));
                 string json = await http.GetStringAsync(ToolsUrl, cts.Token);
-                PlanData? mine = TryParse(json, log);
+                PlanData? mine = Parse(json, log);
                 if (mine != null)
                 {
                     s_data = mine;
@@ -93,7 +148,7 @@ sealed class PlanData
             catch { /* Tools not running: fall back to the wiki's data */ }
             // Tools stopped since its rates were loaded: go back to the wiki's copy instead of keeping its (old) rates
             // under the label "your rates" until the game restarts.
-            if (Source.Contains("Astrolabe Tools") && File.Exists(file) && TryParse(File.ReadAllText(file), log) is { } copy)
+            if (Source.Contains("Astrolabe Tools") && File.Exists(file) && Parse(File.ReadAllText(file), log) is { } copy)
             {
                 s_data = copy;
                 Source = "base game rates";
@@ -104,7 +159,7 @@ sealed class PlanData
             {
                 State = "downloading";
                 string json = await http.GetStringAsync(Url);
-                PlanData? fresh = TryParse(json, log);
+                PlanData? fresh = Parse(json, log);
                 if (fresh != null) { File.WriteAllText(file, json); s_data = fresh; Source = "base game rates"; }
                 State = s_data != null ? "ready" : "download failed";
             }
@@ -113,7 +168,8 @@ sealed class PlanData
         return s_data;
     }
 
-    static PlanData? TryParse(string json, Action<string> log)
+    /// <summary>Reads plan.json (or Astrolabe Tools' copy); null, with a log line, when it can't.</summary>
+    internal static PlanData? Parse(string json, Action<string> log)
     {
         try
         {
@@ -121,6 +177,7 @@ sealed class PlanData
             var d = new PlanData();
             JsonElement root = doc.RootElement;
             d.GameVersion = root.TryGetProperty("gameVersion", out var v) ? v.GetString() ?? "" : "";
+            bool personal = root.TryGetProperty("personal", out var p0) && p0.ValueKind == JsonValueKind.True;
             foreach (JsonProperty p in root.GetProperty("items").EnumerateObject()) d.Items[p.Name] = p.Value.GetString() ?? p.Name;
             foreach (JsonElement r in root.GetProperty("rates").EnumerateArray())
             {
@@ -130,15 +187,37 @@ sealed class PlanData
                 var input = Pairs(r.GetProperty("in"));
                 // Bait only speeds Fishing and Hunting up; the planner does not make you produce it.
                 if (skill is "Fishing" or "Hunting") input.RemoveAll(x => x.Item1.EndsWith("Bait"));
+                double seconds = r.TryGetProperty("sec", out var sec) && sec.ValueKind == JsonValueKind.Number ? sec.GetDouble() : 0;
                 d.Rates.Add(new Rate(r.GetProperty("id").GetString() ?? "", skill, r.GetProperty("name").GetString() ?? "",
                     r.TryGetProperty("level", out var lv) && lv.ValueKind == JsonValueKind.Number ? lv.GetInt32() : 1,
-                    r.TryGetProperty("sec", out var sec) && sec.ValueKind == JsonValueKind.Number ? sec.GetDouble() : 0,
+                    seconds,
                     r.TryGetProperty("xp", out var xp) && xp.ValueKind == JsonValueKind.Number ? xp.GetDouble() : 0,
-                    Pairs(r.GetProperty("out")), input));
+                    Pairs(r.GetProperty("out")), input)
+                { Uses = personal ? new() : Recipe(input, seconds) });
             }
             return d;
         }
         catch (Exception e) { log("plan.json unreadable: " + e.Message); return null; }
+    }
+
+    /// <summary>
+    /// What one action needs, from base rates: per hour x seconds per action, when that is a whole number for every
+    /// input (plan.json rounds per-hour numbers, so within 0.01). Base rates have no preservation, so that is the
+    /// recipe. Herblore's seconds are a whole batch of bottles, so its recipe is a batch's, and plans make whole
+    /// batches: once a batch has brewed, all of its bottles are worth filling. Not a whole number (Hunting's traps,
+    /// Agility's arena tickets): an average, not a recipe, so none.
+    /// </summary>
+    static List<Use> Recipe(List<(string Item, double PerHour)> input, double seconds)
+    {
+        if (seconds <= 0) return new();
+        var uses = new List<Use>();
+        foreach (var (item, perHour) in input)
+        {
+            double each = perHour * seconds / 3600;
+            if (Math.Round(each) < 1 || Math.Abs(each - Math.Round(each)) > 0.01) return new();
+            uses.Add(new Use(item, (int)Math.Round(each), Math.Round(each)));
+        }
+        return uses;
     }
 }
 
@@ -151,6 +230,7 @@ sealed class PlanLine
     public int Target;               // "until the bank holds"
     public double Hours;
     public PlanData.Rate? Rate;      // null: no action makes it (bring it yourself)
+    public double PerBatch;          // made in whole batches of this many (Herblore); 0: not a batch
     public ActionRef? Action;
     public int LevelNeeded;          // above your level: level up first
     public List<Step>? Unlock;       // the action isn't open yet: these steps open it (levels, an Astrology observation)
@@ -313,6 +393,9 @@ sealed class Planner
     /// <summary>The steps, ingredients first. <paramref name="more"/>: make N more; otherwise own N in total.</summary>
     public const string GoldLine = "*gp";
 
+    /// <summary>A line's amount to make in whole batches where its action is one (<see cref="PlanData.Rate.Whole"/>).</summary>
+    static double Whole(PlanLine l, double need) => l.Rate?.Whole(l.Item, need) ?? need;
+
     public List<PlanLine> Plan(string item, int amount, bool more)
     {
         var lines = new Dictionary<string, PlanLine>();
@@ -326,8 +409,9 @@ sealed class Planner
         {
             if (l.Gold) { l.Have = (int)Math.Min(int.MaxValue, ShopSource.Gp(_game)); l.Target = (int)Math.Min(int.MaxValue, Math.Ceiling(l.Need)); continue; }
             l.Have = Bank(l.Item);
-            l.Target = (int)Math.Ceiling(l.Have + l.Need);
-            if (l.Item == item) l.Target = more ? have + amount : amount;
+            l.PerBatch = l.Rate?.PerBatch(l.Item) ?? 0;
+            l.Target = (int)Math.Ceiling(l.Have + Whole(l, l.Need));
+            if (l.Item == item) l.Target = (int)Math.Ceiling(have + Whole(l, more ? amount : amount - have));
         }
         return order.Select(k => lines[k]).ToList();
     }
@@ -349,7 +433,8 @@ sealed class Planner
         foreach (PlanLine l in lines.Values)
         {
             l.Have = Bank(l.Item);
-            l.Target = (int)Math.Ceiling(l.Have + l.Need);
+            l.PerBatch = l.Rate?.PerBatch(l.Item) ?? 0;
+            l.Target = (int)Math.Ceiling(l.Have + Whole(l, l.Need));
         }
         // Ingredients first. Expanding a second item can move a shared ingredient after the first item's line.
         var sorted = new List<PlanLine>();
@@ -520,8 +605,8 @@ sealed class Planner
         if (best.Level > Level(best.Skill)) { line.LevelNeeded = best.Level; line.Problem = $"needs {best.Skill} level {best.Level}"; }
         if (line.Action == null && line.Problem.Length == 0) line.Problem = "action not found in this game version";
 
-        foreach (var (input, perHour) in best.In)
-            Expand(input, need * perHour / bestOut, lines, order, seen, depth + 1, root: false);
+        foreach (var (input, _) in best.In)
+            Expand(input, best.Needs(input, need, bestOut), lines, order, seen, depth + 1, root: false);
 
         order.Remove(item);
         order.Add(item);   // after its ingredients
