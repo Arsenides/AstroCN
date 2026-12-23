@@ -2,6 +2,13 @@ Extract the zips into the Melvor Idle 2 game folder (next to the game's program)
 
 Already using Melvor Mod Loader? Keep it and extract only the mod zips you want. Astrolabe mods now run on either loader. Update all Astrolabe mods together with this release.
 
+## 0.5.16
+- Course 0.16.7: a Times goal counts what the game counts: caught animals (not every trap), finished thieving targets (not every attempt), finished agility courses or arenas; its time estimate goes per tree felled, rock broken or target finished, and so do Mastery Guild task estimates (thanks jonbarksdale, #13).
+- Course 0.16.7: plans start with a whole recipe for the first craft (5 leather for a cowl, though preservation makes the average 4), plan Herblore in whole batches, rate a hunt with the trap its step will use, and treat a hunt's bait as a supply like Fishing's (#13).
+- Hold 0.7.6: rules for items you don't have right now show in the Bank table (under a Not in bank tab button), so you can change or remove them, and Clear all rules removes every keep and junk rule (shop rules stay). Before, a rule was only reachable while you had the item.
+- Course 0.16.7: step groups start folded, so a long plan takes one line until you open it. Click a group's heading (or its arrow) to show or fold its steps; when the queue reaches a group, it opens so you can see the running step (thanks luosky, #14). Dragging steps is easier to aim: a line by the pointer says where they'll go (into a group, out of it, before a step), a group they'd join lights up, and they can be dropped at the very end of the list. Hold a step on a folded group for a second to open it, the list scrolls when you drag near its edge, and right-click a step for Move into a group.
+- Spyglass 0.5.7: the XP/h labels on skill cards no longer show through the game's menu and popups.
+
 ## 0.5.15
 - Course 0.16.6: healing in fights no longer eats after every hit. Eating by hand restarts your attack, so Course now eats only when one of the monster's biggest hits could knock you out before the game's auto-eat (never above half HP), or, if you pick it, only below an HP % you set (Options > Food: Heal in fights, Eat).
 

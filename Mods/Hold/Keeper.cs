@@ -94,7 +94,9 @@ public sealed class Keeper
     }
 
     /// <summary>Every stack in the bank with its sell price (with your sale bonuses) and tab.</summary>
-    public List<Row> Rows(Game game)
+    /// <summary>One row per bank stack. With <paramref name="withRules"/>, also a row (0 owned, Tab -1) for each item that
+    /// has a rule but isn't in the bank, so its rule can be seen and changed or removed.</summary>
+    public List<Row> Rows(Game game, bool withRules = false)
     {
         var rows = new List<Row>();
         BankEntity? bank = Bank(game);
@@ -114,6 +116,14 @@ public sealed class Keeper
             try { tab = inv.GetTabIndexForItem(st.Item); } catch { }
             rows.Add(new Row(st.Item, st.Item.DisplayName.ToString(), ((IInventory)inv).GetQuantity(st.Item), price, tab, st.IsLocked));
         }
+        if (withRules)
+            foreach (string id in Book.Keep.Keys)
+            {
+                if (rows.Any(r => r.Item.Id == id)) continue;
+                Item? item = null;
+                try { game.Data.GetDataRegistryOutput<Item>().TryGetObjectById(id, out item); } catch { }
+                if (item != null) rows.Add(new Row(item, item.DisplayName.ToString(), 0, item.SellsFor is { } p ? p.Quantity : 0, -1, false));
+            }
         return rows;
     }
 
@@ -179,6 +189,14 @@ public sealed class Keeper
         if (Book.Sold.Count > 500) Book.Sold.RemoveRange(500, Book.Sold.Count - 500);
         if (!auto) { Save(); Changed?.Invoke(); }
         return gp;
+    }
+
+    /// <summary>Removes every keep and junk rule (shop rules stay).</summary>
+    public void ClearRules()
+    {
+        Book.Keep.Clear();
+        Save();
+        Changed?.Invoke();
     }
 
     public void SetRule(string itemId, long? keep)

@@ -37,7 +37,8 @@ sealed class HoldWindow
     readonly Button _apply, _sellNow, _sellRules;
     readonly CheckBox _auto;
     readonly Tree _table, _sold;
-    int _tabFilter = -1;
+    const int AllTabs = int.MinValue; // not -1: that is the "Not in bank" tab
+    int _tabFilter = AllTabs;
     string? _selected;
     List<Row> _rows = new();
 
@@ -128,7 +129,9 @@ sealed class HoldWindow
             _k.SellByRules(g, auto: false);
         }, action: true);
         _auto = Kit.Check("Sell by my rules automatically", false, on => _k.SetAuto(on), "Checked every 10 seconds while you play. Locked bank stacks are never sold.");
-        bank.AddChild(Kit.Row(_due, _auto, _sellRules));
+        var clearRules = Kit.Ask("Clear all rules", "Press again to clear them", () => _k.ClearRules());
+        clearRules.TooltipText = "Removes every keep and junk rule, including rules for items you don't have right now. Shop rules stay.";
+        bank.AddChild(Kit.Row(_due, _auto, _sellRules, clearRules));
 
         // Bury all and Open all: a confirm line first, saying what they would use and give.
         Button buryBtn = WithTip(Kit.Btn("Bury all", () => AskBulk(bury: true)), "Bury every buryable item (bones and the like) for its currency. Locked stacks and what your rules keep are left.");
@@ -374,7 +377,7 @@ sealed class HoldWindow
         return a >= 1e9 ? $"{v / 1e9:0.##}B" : a >= 1e6 ? $"{v / 1e6:0.##}M" : a >= 1e4 ? $"{v / 1e3:0.#}k" : $"{v:N0}";
     }
 
-    string TabName(int tab) => tab >= 0 && tab < _tabNames.Count ? _tabNames[tab] : $"Tab {tab + 1}";
+    string TabName(int tab) => tab < 0 ? "Not in bank" : tab < _tabNames.Count ? _tabNames[tab] : $"Tab {tab + 1}";
 
     string RuleText(string id) =>
         !_k.Book.Keep.TryGetValue(id, out long keep) ? "" : keep == 0 ? "junk: sell all" : $"keep {keep:N0}, sell the rest";
@@ -390,26 +393,27 @@ sealed class HoldWindow
         if (_tab == 2) { FillSold(); return; }
         if (_tab == 3) { FillCleanup(); return; }
 
-        _rows = _k.Rows(game);
+        _rows = _k.Rows(game, withRules: true);
         var (used, max) = _k.Slots(game);
         _summary.Text = $"{used} of {max} slots used. The bank sells for {Num(_rows.Sum(r => r.Worth))} GP in all.";
 
         // One button per bank tab, named as in the game, with what it is worth; click to show just that tab.
         _tabNames = _k.TabNames(game);
         foreach (Node n in _tabs.GetChildren()) { _tabs.RemoveChild(n); n.QueueFree(); }
-        var all = Kit.Btn("All tabs", () => { _tabFilter = -1; Refresh(); });
+        var all = Kit.Btn("All tabs", () => { _tabFilter = AllTabs; Refresh(); });
         all.ThemeTypeVariation = "Tab";
         all.ToggleMode = true;
-        all.SetPressedNoSignal(_tabFilter < 0);
+        all.SetPressedNoSignal(_tabFilter == AllTabs);
         _tabs.AddChild(all);
-        foreach (var g in _rows.GroupBy(r => r.Tab).OrderBy(g => g.Key))
+        foreach (var g in _rows.GroupBy(r => r.Tab).OrderBy(g => g.Key < 0 ? int.MaxValue : g.Key))
         {
             int tab = g.Key;
-            var b = Kit.Btn($"{TabName(tab)}  {Num(g.Sum(r => r.Worth))}", () => { _tabFilter = tab; Refresh(); });
+            string amount = tab < 0 ? $"{g.Count()} rule{(g.Count() == 1 ? "" : "s")}" : Num(g.Sum(r => r.Worth));
+            var b = Kit.Btn($"{TabName(tab)}  {amount}", () => { _tabFilter = tab; Refresh(); });
             b.Icon = Kit.Icon(g.OrderByDescending(r => r.Worth).First().Item.Icon, 18);
             b.ThemeTypeVariation = "Tab";
             b.ToggleMode = true;
-            b.TooltipText = $"Tab {tab + 1}: {TabName(tab)}, {g.Count()} stacks worth {Num(g.Sum(r => r.Worth))} GP";
+            b.TooltipText = tab < 0 ? $"{g.Count()} rules for items you don't have right now" : $"Tab {tab + 1}: {TabName(tab)}, {g.Count()} stacks worth {Num(g.Sum(r => r.Worth))} GP";
             b.SetPressedNoSignal(_tabFilter == tab);
             _tabs.AddChild(b);
         }
@@ -429,7 +433,7 @@ sealed class HoldWindow
         _table.Clear();
         TreeItem root = _table.CreateItem();
         string q = _search.Text.Trim();
-        IEnumerable<Row> rows = _rows.Where(r => _tabFilter < 0 || r.Tab == _tabFilter);
+        IEnumerable<Row> rows = _rows.Where(r => _tabFilter == AllTabs || r.Tab == _tabFilter);
         if (q.Length > 0) rows = rows.Where(r => r.Name.Contains(q, StringComparison.OrdinalIgnoreCase));
         rows = _show.Selected switch
         {
@@ -450,7 +454,7 @@ sealed class HoldWindow
             t.SetText(2, r.Price > 0 ? Num(r.Price) : "nothing");
             t.SetText(3, r.Worth > 0 ? Num(r.Worth) : "");
             t.SetText(4, TabName(r.Tab));
-            t.SetTooltipText(4, $"Tab {r.Tab + 1}: {TabName(r.Tab)}");
+            t.SetTooltipText(4, r.Tab < 0 ? "You have none; the rule is kept for when you get some" : $"Tab {r.Tab + 1}: {TabName(r.Tab)}");
             t.SetText(5, r.Locked ? "locked, never sold" : RuleText(r.Item.Id));
             t.SetCustomColor(4, Kit.Dim);
             if (r.Locked) t.SetCustomColor(5, Kit.Dim);
@@ -854,7 +858,7 @@ sealed class HoldWindow
             return;
         }
         _cleanRetry.Visible = false;
-        _cleanRows = Cleanup.Rows(game, _k.Rows(game));
+        _cleanRows = Cleanup.Rows(game, _k.Rows(game));   // bank stacks only
         _cleanTicked.IntersectWith(_cleanRows.Select(r => r.Bank.Item.Id));
         _cleanSummary.Text = _cleanRows.Count == 0
             ? "Nothing to clean up: no spare or outgrown gear, and nothing unused."

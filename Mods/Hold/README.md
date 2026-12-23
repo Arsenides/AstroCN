@@ -6,7 +6,7 @@ What your bank is worth, what to keep, and what to buy. Built on Astrolabe Loade
 
 - Slots used and what the whole bank sells for, at your real sell prices (with sale bonuses).
 - One button per bank tab, named as in the game (renames follow), with what that tab is worth; click one to show only that tab.
-- A searchable table: amount, price each, total worth, tab and rule. Filters for items with or without a rule, and items worth nothing to sell.
+- A searchable table: amount, price each, total worth, tab and rule. Filters for items with or without a rule, and items worth nothing to sell. Rules for items you don't have right now show under Not in bank, and Clear all rules removes every keep and junk rule.
 
 ## Rules
 

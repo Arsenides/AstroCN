@@ -753,7 +753,6 @@ static class Mastery
         catch { return false; }
     }
 
-    /// <summary>The game objects a task's goal or condition names (public properties, and lists of them).</summary>
     /// <summary>Whether a task's goal counts what a live rate calls done (<see cref="PlanData.Rate.Done"/>): a felled
     /// tree, a broken rock, a thieving target got through its last stage. Other goals count each action.</summary>
     internal static bool CountsDone(Type goal) =>
@@ -762,6 +761,7 @@ static class Mastery
         || typeof(GamesByMalcs.Melvor2.Entities.Thieving.Goals.PickpocketTargetGoal).IsAssignableFrom(goal)
         || typeof(GamesByMalcs.Melvor2.Entities.Thieving.Goals.PickpocketTargetTypeGoal).IsAssignableFrom(goal);
 
+    /// <summary>The game objects a task's goal or condition names (public properties, and lists of them).</summary>
     static List<INamespacedObject> Named(object spec)
     {
         var found = new List<INamespacedObject>();

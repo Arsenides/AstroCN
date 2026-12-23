@@ -316,6 +316,41 @@ sealed class RecipeRates
     /// under it falls back to the top-right corner when the card is too short. The label sits in a plain holder that
     /// fills the card, so nothing of the card's own layout moves.
     /// </summary>
+    /// <summary>
+    /// Draws the label above the card's own pictures and nothing else: last among the card's children, and raised only
+    /// as far as the highest layer drawn inside the card (the constellation art copies its icon's layer). Hidden parts
+    /// don't count: they draw nothing, and one with a raised layer put the hunting labels over the game's pause menu,
+    /// as a fixed high layer did for every card.
+    /// </summary>
+    void Lift(Control card, Control holder)
+    {
+        if (holder.GetIndex() != card.GetChildCount() - 1) card.MoveChild(holder, -1);
+        int top = 0;
+        Node? raisedBy = null;
+        void Walk(Node n, int z)
+        {
+            foreach (Node c in n.GetChildren())
+            {
+                if (c == holder) continue;
+                int cz = z;
+                if (c is CanvasItem ci)
+                {
+                    if (!ci.Visible) continue;
+                    cz = ci.ZAsRelative ? z + ci.ZIndex : ci.ZIndex;
+                }
+                if (cz > top) { top = cz; raisedBy = c; }
+                Walk(c, cz);
+            }
+        }
+        Walk(card, 0);
+        if (holder.ZIndex == top) return;
+        holder.ZIndex = top;
+        if (top > 0 && raisedBy != null && _raisedLogged.Add(card.GetType()))
+            _log($"Recipe rates: {card.GetType().Name} label drawn at layer {top} for {card.GetPathTo(raisedBy)} ({raisedBy.GetType().Name})");
+    }
+
+    readonly HashSet<Type> _raisedLogged = new();
+
     void SetLabel(Control card, string? text, string? shortText, bool best, bool loss, bool quick = false)
     {
         var holder = card.GetNodeOrNull<Control>(LabelName);
@@ -328,8 +363,7 @@ sealed class RecipeRates
         Label label;
         if (holder == null)
         {
-            // Drawn above the card's own pictures (the constellation art draws over its siblings otherwise).
-            holder = new Control { Name = LabelName, MouseFilter = Control.MouseFilterEnum.Ignore, ZIndex = 10 };
+            holder = new Control { Name = LabelName, MouseFilter = Control.MouseFilterEnum.Ignore };
             holder.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);   // fills a plain card; a container card fits it itself
             label = Kit.Label("", Kit.Dim, 12);
             label.MouseFilter = Control.MouseFilterEnum.Ignore;
@@ -344,6 +378,7 @@ sealed class RecipeRates
         }
         else label = holder.GetChild<Label>(0);
         holder.Visible = true;
+        Lift(card, holder);
         label.AddThemeColorOverride("font_color", loss ? Kit.Bad : best ? Kit.Gold : kind.Backed || kind.Bright ? Kit.Text : Kit.Dim);
         if (holder.Size.X < 8 || holder.Size.Y < 8) { label.Visible = false; return; }   // not laid out yet
 
