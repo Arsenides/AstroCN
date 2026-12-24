@@ -56,10 +56,10 @@ sealed class PageButton
         GameEntity? entity = EntityOf(page);
         if (entity == null || Catalog.Skills(game).All(s => s.Id != entity.Id)) return;   // bank, shop, passive skills
 
-        var b = Kit.Btn("Queue", () => (Input.IsKeyPressed(Key.Shift) ? _add : _open)(Pick(game, entity)), action: true);
+        var b = Kit.Btn("队列", () => (Input.IsKeyPressed(Key.Shift) ? _add : _open)(Pick(game, entity)), action: true);
         b.Name = NodeName;
         b.Theme = Kit.Theme;
-        b.TooltipText = $"Add a {entity.DisplayName} step to Course: opens its Add a step tab with this page's action picked.\nShift+click: add it to the end of the queue straight away, with the goal of the last step you added";
+        b.TooltipText = $"向航线添加一个{entity.DisplayName}步骤：打开「添加步骤」标签页并预选本页面的动作。\n按住 Shift 点击：立即加到队列末尾，目标沿用你上次添加的步骤";
         b.SetAnchorsPreset(Control.LayoutPreset.TopRight);
         b.GrowHorizontal = Control.GrowDirection.Begin;
         b.OffsetLeft = -122;

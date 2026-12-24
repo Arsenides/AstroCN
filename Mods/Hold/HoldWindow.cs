@@ -128,9 +128,9 @@ sealed class HoldWindow
             if (due.Count > 0) Messages.Publish("anchor.backup", $"货舱按规则出售前（{due.Count} 项物品）");
             _k.SellByRules(g, auto: false);
         }, action: true);
-        _auto = Kit.Check("Sell by my rules automatically", false, on => _k.SetAuto(on), "Checked every 10 seconds while you play. Locked bank stacks are never sold.");
-        var clearRules = Kit.Ask("Clear all rules", "Press again to clear them", () => _k.ClearRules());
-        clearRules.TooltipText = "Removes every keep and junk rule, including rules for items you don't have right now. Shop rules stay.";
+        _auto = Kit.Check("自动按我的规则出售", false, on => _k.SetAuto(on), "游戏时每 10 秒检查一次。被锁定的仓库堆叠永远不会出售。");
+        var clearRules = Kit.Ask("清除所有规则", "再按一次即清除", () => _k.ClearRules());
+        clearRules.TooltipText = "移除所有保留与垃圾规则，包括你当前没有的物品的规则。商店规则不受影响。";
         bank.AddChild(Kit.Row(_due, _auto, _sellRules, clearRules));
 
         // Bury all and Open all: a confirm line first, saying what they would use and give.
@@ -377,7 +377,7 @@ sealed class HoldWindow
         return a >= 1e8 ? $"{v / 1e8:0.##}亿" : a >= 1e4 ? $"{v / 1e4:0.##}万" : $"{v:N0}";
     }
 
-    string TabName(int tab) => tab < 0 ? "Not in bank" : tab < _tabNames.Count ? _tabNames[tab] : $"Tab {tab + 1}";
+    string TabName(int tab) => tab < 0 ? "不在仓库" : tab < _tabNames.Count ? _tabNames[tab] : $"标签页 {tab + 1}";
 
     string RuleText(string id) =>
         !_k.Book.Keep.TryGetValue(id, out long keep) ? "" : keep == 0 ? "垃圾：全部出售" : $"保留 {keep:N0}，其余出售";
@@ -400,7 +400,7 @@ sealed class HoldWindow
         // One button per bank tab, named as in the game, with what it is worth; click to show just that tab.
         _tabNames = _k.TabNames(game);
         foreach (Node n in _tabs.GetChildren()) { _tabs.RemoveChild(n); n.QueueFree(); }
-        var all = Kit.Btn("All tabs", () => { _tabFilter = AllTabs; Refresh(); });
+        var all = Kit.Btn("全部标签页", () => { _tabFilter = AllTabs; Refresh(); });
         all.ThemeTypeVariation = "Tab";
         all.ToggleMode = true;
         all.SetPressedNoSignal(_tabFilter == AllTabs);
@@ -408,12 +408,12 @@ sealed class HoldWindow
         foreach (var g in _rows.GroupBy(r => r.Tab).OrderBy(g => g.Key < 0 ? int.MaxValue : g.Key))
         {
             int tab = g.Key;
-            string amount = tab < 0 ? $"{g.Count()} rule{(g.Count() == 1 ? "" : "s")}" : Num(g.Sum(r => r.Worth));
+            string amount = tab < 0 ? $"{g.Count()} 条规则" : Num(g.Sum(r => r.Worth));
             var b = Kit.Btn($"{TabName(tab)}  {amount}", () => { _tabFilter = tab; Refresh(); });
             b.Icon = Kit.Icon(g.OrderByDescending(r => r.Worth).First().Item.Icon, 18);
             b.ThemeTypeVariation = "Tab";
             b.ToggleMode = true;
-            b.TooltipText = tab < 0 ? $"{g.Count()} rules for items you don't have right now" : $"Tab {tab + 1}: {TabName(tab)}, {g.Count()} stacks worth {Num(g.Sum(r => r.Worth))} GP";
+            b.TooltipText = tab < 0 ? $"{g.Count()} 条当前没有的物品的规则" : $"标签页 {tab + 1}：{TabName(tab)}，{g.Count()} 个堆叠，价值 {Num(g.Sum(r => r.Worth))} 金币";
             b.SetPressedNoSignal(_tabFilter == tab);
             _tabs.AddChild(b);
         }
@@ -454,8 +454,8 @@ sealed class HoldWindow
             t.SetText(2, r.Price > 0 ? Num(r.Price) : "无");
             t.SetText(3, r.Worth > 0 ? Num(r.Worth) : "");
             t.SetText(4, TabName(r.Tab));
-            t.SetTooltipText(4, r.Tab < 0 ? "You have none; the rule is kept for when you get some" : $"Tab {r.Tab + 1}: {TabName(r.Tab)}");
-            t.SetText(5, r.Locked ? "locked, never sold" : RuleText(r.Item.Id));
+            t.SetTooltipText(4, r.Tab < 0 ? "你没有该物品；规则会保留，待你获得后生效" : $"标签页 {r.Tab + 1}：{TabName(r.Tab)}");
+            t.SetText(5, r.Locked ? "已锁定，永不出售" : RuleText(r.Item.Id));
             t.SetCustomColor(4, Kit.Dim);
             if (r.Locked) t.SetCustomColor(5, Kit.Dim);
             else if (_k.Book.Keep.TryGetValue(r.Item.Id, out long keep)) t.SetCustomColor(5, keep == 0 ? Kit.Gold : Kit.Link);

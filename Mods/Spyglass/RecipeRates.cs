@@ -346,7 +346,7 @@ sealed class RecipeRates
         if (holder.ZIndex == top) return;
         holder.ZIndex = top;
         if (top > 0 && raisedBy != null && _raisedLogged.Add(card.GetType()))
-            _log($"Recipe rates: {card.GetType().Name} label drawn at layer {top} for {card.GetPathTo(raisedBy)} ({raisedBy.GetType().Name})");
+            _log($"配方收益率：{card.GetType().Name} 标签绘制在层 {top}，来自 {card.GetPathTo(raisedBy)}（{raisedBy.GetType().Name}）");
     }
 
     readonly HashSet<Type> _raisedLogged = new();

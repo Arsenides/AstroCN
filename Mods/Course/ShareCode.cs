@@ -30,7 +30,7 @@ static class ShareCode
     const string Prefix2 = "CRS2:";
 
     /// <summary>What a queue needs a newer Course for, said wherever its code is copied.</summary>
-    public const string NeedsNewer = "It uses \"or\" goals, conditions, newer goals or the newest Materials choice, so it only loads in Course 0.17 or newer.";
+    public const string NeedsNewer = "它使用了「或」目标、条件、较新的目标或最新的「材料」选项，因此只能在航线 0.17 或更高版本中载入。";
 
     /// <summary>The text looks like a share code (any version this Course reads).</summary>
     public static bool IsCode(string text) => text.StartsWith(Prefix) || text.StartsWith(Prefix2) || text.StartsWith(OldPrefix);
@@ -203,10 +203,10 @@ static class ShareCode
         int skip = code.StartsWith(Prefix) || code.StartsWith(Prefix2) ? Prefix.Length : code.StartsWith(OldPrefix) ? OldPrefix.Length : -1;
         if (skip < 0 && System.Text.RegularExpressions.Regex.IsMatch(code, @"^CRS\d+:"))
         {
-            problem = "This code is from a newer Course. Update Astrolabe to load it.";
+            problem = "这段代码来自更新版本的航线。请更新星盘后再载入。";
             return null;
         }
-        if (skip < 0) { problem = "That is not a Course code (they start with CRS1: or CRS2:)."; return null; }
+        if (skip < 0) { problem = "这不是航线代码（它们以 CRS1: 或 CRS2: 开头）。"; return null; }
         try { return JsonNode.Parse(Encoding.UTF8.GetString(Convert.FromBase64String(code[skip..]))); }
         catch { problem = "代码已损坏或不完整。"; return null; }
     }
@@ -279,14 +279,14 @@ static class ShareCode
                 {
                     if ((g.Goal == Goal.Currency ? CurrencyOf(g.Item) : ItemOf(g.Item)) is not { } what)
                     {
-                        problems.Add($"{n.Action}: unknown {(g.Goal == Goal.Currency ? "currency" : "item")} {g.Item} in one of its goals");
+                        problems.Add($"{n.Action}：某个目标中有未知的{(g.Goal == Goal.Currency ? "货币" : "物品")} {g.Item}");
                         return;
                     }
                     (extra.Item, extra.ItemName) = what;
                 }
                 else if (g.Goal == Goal.Level)
                 {
-                    if (SkillOf(g.Skill) is not { } what) { problems.Add($"{n.Action}: unknown skill {g.Skill} in one of its goals"); return; }
+                    if (SkillOf(g.Skill) is not { } what) { problems.Add($"{n.Action}：某个目标中有未知的技能 {g.Skill}"); return; }
                     (extra.Skill, extra.SkillName) = what;
                 }
                 step.Or.Add(extra);
@@ -297,7 +297,7 @@ static class ShareCode
                 var other = c.Kind == ConditionKind.ItemVsItem ? ItemOf(c.Other) : ("", "");
                 if (about is not { } a1 || other is not { } a2)
                 {
-                    problems.Add($"{n.Action}: unknown {(about == null ? c.Id : c.Other)} in its conditions");
+                    problems.Add($"{n.Action}：其条件中有未知的 {(about == null ? c.Id : c.Other)}");
                     return;
                 }
                 step.OnlyIf.Add(new StepCondition { Kind = c.Kind, Below = c.Below, Amount = c.Amount, Id = a1.Id, Name = a1.Name, Other = a2.Item1, OtherName = a2.Item2 });
@@ -307,7 +307,7 @@ static class ShareCode
             string itemLocal = n.Item;
             if (step.Goal == Goal.Currency)
             {
-                if (CurrencyOf(itemLocal) is not { } cur) { problems.Add($"Unknown currency {itemLocal}"); return; }
+                if (CurrencyOf(itemLocal) is not { } cur) { problems.Add($"未知货币 {itemLocal}"); return; }
                 (step.Item, step.ItemName) = cur;
             }
             else if (step.Goal == Goal.Observed)

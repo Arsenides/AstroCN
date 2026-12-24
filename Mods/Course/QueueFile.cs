@@ -18,7 +18,7 @@ static class QueueFile
         try { return JsonSerializer.Deserialize<QueueState>(json, options); }
         catch (JsonException) { }
 
-        if (JsonNode.Parse(json) is not JsonObject root) throw new JsonException("not a queue");
+        if (JsonNode.Parse(json) is not JsonObject root) throw new JsonException("不是队列文件");
         var clean = new JsonObject();
         var left = new List<string>();
         int steps = 0;
@@ -33,9 +33,9 @@ static class QueueFile
                 clean[name] = kept;
             }
             else if (Fits<QueueState>(new JsonObject { [name] = value?.DeepClone() }, options)) clean[name] = value?.DeepClone();
-            else left.Add($"the setting {name}");
+            else left.Add($"设置项 {name}");
         }
-        if (steps > 0) left.Insert(0, steps == 1 ? "1 step" : $"{steps} steps");
+        if (steps > 0) left.Insert(0, steps == 1 ? "1 个步骤" : $"{steps} 个步骤");
         lost = string.Join(", ", left);
         return clean.Deserialize<QueueState>(options);
     }

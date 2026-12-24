@@ -196,9 +196,9 @@ public sealed class Step
 
     /// <summary>What ends the step, in words; several goals joined with "or".</summary>
     public string GoalText() =>
-        IsSell ? $"keep {Amount:N0}, sell the rest"
-        : IsOpen ? Amount > 0 ? $"keep {Amount:N0}, open the rest" : "open them all"
-        : IsBury ? $"until {Amount:N0} prayer points"
+        IsSell ? $"保留 {Amount:N0}，其余出售"
+        : IsOpen ? Amount > 0 ? $"保留 {Amount:N0}，其余打开" : "全部打开"
+        : IsBury ? $"直到 {Amount:N0} 祝祭点"
         : OrText(Goals.Select(g => g.Text(this)));
 
     /// <summary>"until 100 Yew Log in the bank or 3 more Eagle Nest": "until" once for goals in a row that share it.</summary>
@@ -208,8 +208,8 @@ public sealed class Step
         bool until = false;
         foreach (string goal in goals)
         {
-            bool now = goal.StartsWith("until ", StringComparison.Ordinal);
-            all += (all.Length > 0 ? " or " : "") + (now && until ? goal[6..] : goal);
+            bool now = goal.StartsWith("直到", StringComparison.Ordinal);
+            all += (all.Length > 0 ? "或" : "") + (now && until ? goal[2..] : goal);
             until = now;
         }
         return all;
@@ -217,7 +217,7 @@ public sealed class Step
 
     /// <summary>"only if Fishing is level 40 or higher, else it waits", or "" with no conditions.</summary>
     public string ConditionText() => OnlyIf.Count == 0 ? ""
-        : $"only if {string.Join(" and ", OnlyIf.Select(c => c.Text()))}, else {(IfNot == IfNot.Wait ? "it waits" : "it is skipped")}";
+        : $"仅当 {string.Join(" 且 ", OnlyIf.Select(c => c.Text()))}，否则{(IfNot == IfNot.Wait ? "等待" : "跳过")}";
 
     /// <summary>A Times goal in the goal list: what it counts for a dungeon, a monster, or anything else.</summary>
     public static string TimesGoalLabel(bool dungeon, bool combat) =>
@@ -572,13 +572,13 @@ sealed class Queue
         State = Read(LiveFile) ?? new QueueState();
         ShareOptions();
         LoadHistory();
-        Status = State.Running ? "Resuming" : CanResume ? "Paused" : "Not running";
+        Status = State.Running ? "正在继续" : CanResume ? "已暂停" : "未运行";
         if (State.Unread.Length > 0)
         {
             // Without some of its steps the rest might not be what you want: wait for you.
             bool was = State.Running;
-            if (was) { State.Running = false; State.PausedUtc = UtcNow; Status = "Paused: part of the queue couldn't be read"; }
-            Note($"This version of Course can't read {State.Unread} of your queue file (a newer version made them), so they are left out{(was ? " and the queue is paused" : "")}. The whole file is kept as {Path.GetFileName(LiveFile)}.bad");
+            if (was) { State.Running = false; State.PausedUtc = UtcNow; Status = "已暂停：部分队列内容无法读取"; }
+            Note($"此版本的航线无法读取你的队列文件中的 {State.Unread} 项内容（可能由更新版本创建），因此已将其略过{(was ? "，且队列已暂停" : "")}。完整文件已保留为 {Path.GetFileName(LiveFile)}.bad");
         }
         Notify();
     }
@@ -606,7 +606,7 @@ sealed class Queue
             if (_toldUnread.Add(file))
             {
                 File.Copy(file, file + ".bad", true);
-                _log($"{Path.GetFileName(file)}: left out {lost}, which this version can't read. The whole file is kept as {Path.GetFileName(file)}.bad.");
+                _log($"{Path.GetFileName(file)}：已略过 {lost}（此版本无法读取）。完整文件已保留为 {Path.GetFileName(file)}.bad。");
             }
             return q;
         }
@@ -754,9 +754,9 @@ sealed class Queue
             n.Steps = q.Steps.Select(s => s.Copy()).ToList();
             n.Running = false; n.PausedUtc = null;
             State = n;
-            Status = $"Loaded \"{q.Name}\"" + (q.Unread.Length > 0 ? $", without {q.Unread} this version can't read" : "");
+            Status = $"已载入「{q.Name}」" + (q.Unread.Length > 0 ? $"，已略过此版本无法读取的 {q.Unread} 项" : "");
         });
-        if (q.Unread.Length > 0) Note($"Loaded \"{q.Name}\" without {q.Unread}: a newer version of Course made them. The whole file is kept with .bad after its name");
+        if (q.Unread.Length > 0) Note($"已载入「{q.Name}」，并略过 {q.Unread} 项（可能由更新版本的航线创建）。完整文件已另存为原名后加 .bad 的文件");
     }
 
     public void DeleteSaved(string name)
@@ -1183,14 +1183,14 @@ sealed class Queue
     public void StopStep(bool remove)
     {
         if (CurrentSteps().FirstOrDefault() is not { } step) return;
-        Change("stop a step", () =>
+        Change("停止步骤", () =>
         {
-            Note($"Step {State.Steps.IndexOf(step) + 1}, {Label(step)}: stopped by you" + (remove ? " and taken off the list" : ""));
+            Note($"第 {State.Steps.IndexOf(step) + 1} 步，{Label(step)}：已被你停止" + (remove ? "，并已从列表移除" : ""));
             if (_game is { } game && step.Begun && Starter.IsRunning(game, step.Effective)) Starter.Component(game, step.Effective)?.TryStop(true);
             if (remove) { State.Steps.Remove(step); return; }
             step.Done = true;
             step.Waiting = false;
-            step.State = "stopped";
+            step.State = "已停止";
         });
     }
 
@@ -1258,7 +1258,7 @@ sealed class Queue
             if (!s.Begun || s.Done) continue;
             if (_game != null)
                 foreach (StepGoal g in s.Goals.Where(x => x.Goal == Goal.MoreItems)) g.Held ??= BankCount(_game, g.Item) - g.StartCount;
-            if (s == cur) s.State = "paused";
+            if (s == cur) s.State = "已暂停";
         }
     }
 
@@ -1567,8 +1567,8 @@ sealed class Queue
     public string Progress(Game? game, Step s)
     {
         if (game == null || s.IsSell) return "";
-        if (s.IsOpen) return $"{BankCount(game, s.Item):N0} in the bank";
-        if (s.IsBury) return $"{PrayerCare.Points(game):N0} prayer points";
+        if (s.IsOpen) return $"仓库中有 {BankCount(game, s.Item):N0} 个";
+        if (s.IsBury) return $"{PrayerCare.Points(game):N0} 祝祭点";
         return Progress(game, s, s.Or.Count == 0 ? s.First : s.Goals.OrderByDescending(g => Share(game, s, g)).First());
     }
 
@@ -1595,7 +1595,7 @@ sealed class Queue
     {
         switch (g.Goal)
         {
-            case Goal.Level: return $"level {Level(game, g.Skill)} / {g.Amount}";
+            case Goal.Level: return $"等级 {Level(game, g.Skill)} / {g.Amount}";
             case Goal.BankCount:
                 {
                     int n = BankCount(game, g.Item);
@@ -1609,31 +1609,31 @@ sealed class Queue
             case Goal.Knowledge:
                 {
                     double k = Knowledge(game, s);
-                    return $"{k:N0} / {g.Amount:N0} knowledge{Eta(s, (int)k - g.StartCount, (int)Math.Ceiling(g.Amount - k))}";
+                    return $"{k:N0} / {g.Amount:N0} 知识{Eta(s, (int)k - g.StartCount, (int)Math.Ceiling(g.Amount - k))}";
                 }
             case Goal.MinorNodes:
                 {
                     var c = Constellation(game, s);
                     if (c == null) return "";
                     double k = c.Knowledge, need = NodeKnowledge(c.Constellation, g.Amount);
-                    if (need < 0) return $"it has {c.Constellation.MinorNodeUnlockKnowledge.Count} minor nodes";
-                    return $"{Math.Min(c.AvailableMinorNodeCount, g.Amount)} / {g.Amount} open, {k:N0} / {need:N0} knowledge{Eta(s, (int)k - g.StartCount, (int)Math.Ceiling(need - k))}";
+                    if (need < 0) return $"它有 {c.Constellation.MinorNodeUnlockKnowledge.Count} 个次级节点";
+                    return $"{Math.Min(c.AvailableMinorNodeCount, g.Amount)} / {g.Amount} 个已解锁，{k:N0} / {need:N0} 知识{Eta(s, (int)k - g.StartCount, (int)Math.Ceiling(need - k))}";
                 }
             case Goal.Technique:
-                return $"level {Finesse.Technique(game, g.Item)?.Experience.Level ?? 0} / {g.Amount}";
+                return $"等级 {Finesse.Technique(game, g.Item)?.Experience.Level ?? 0} / {g.Amount}";
             case Goal.JournalLevel:
-                return $"journal level {JournalLevel(game, s)} / {g.Amount}";
+                return $"日志等级 {JournalLevel(game, s)} / {g.Amount}";
             case Goal.Observed:
-                return Observed(game, s, g) ? "observed" : "watching for it (random)";
+                return Observed(game, s, g) ? "已观测到" : "正在观察（随机）";
             case Goal.Gold:
                 {
                     long gp = ShopSource.Gp(game);
-                    return $"{gp:N0} / {g.Amount:N0} GP";
+                    return $"{gp:N0} / {g.Amount:N0} 金币";
                 }
             case Goal.ItemLeft:
                 {
                     int n = Owned(game, g.Item);
-                    return $"{n:N0} left, down to {g.Amount:N0}{Eta(s, g.StartCount - n, n - g.Amount)}";
+                    return $"剩 {n:N0} 个，降至 {g.Amount:N0}{Eta(s, g.StartCount - n, n - g.Amount)}";
                 }
             case Goal.Currency:
                 {
@@ -1649,7 +1649,7 @@ sealed class Queue
             case Goal.Minutes:
                 if (!s.Begun) return Minutes(g.Amount);
                 double left = g.Amount - Elapsed(s).TotalMinutes;
-                return left > 0 ? $"{Minutes((int)Math.Ceiling(left))} left" : "done";
+                return left > 0 ? $"还剩 {Minutes((int)Math.Ceiling(left))}" : "已完成";
             default: return "";
         }
     }
@@ -1942,10 +1942,10 @@ sealed class Queue
         if (did.Length > 0 && did != _foodNote)
         {
             // Nothing left to eat: worth an alert, unless the queue does something about it itself (Options: when a step runs out).
-            if (!did.StartsWith(Finesse.NoFood)) Note($"{cur.Label}: {did}");
-            else if (!State.Running || State.FoodOut == FoodOut.KeepGoing) Raise($"{cur.Label}: {did}");
+            if (!did.StartsWith(Finesse.NoFood)) Note($"{cur.Label}：{did}");
+            else if (!State.Running || State.FoodOut == FoodOut.KeepGoing) Raise($"{cur.Label}：{did}");
         }
-        _foodNote = did.StartsWith("ate") ? "" : did;   // repeat "ate" notes, not "no healing food" ones
+        _foodNote = did.StartsWith("吃了") ? "" : did;   // repeat "ate" notes, not "no healing food" ones
     }
 
     /// <summary>
@@ -2210,8 +2210,8 @@ sealed class Queue
 
     /// <summary>"Woodcutting: Mahogany Tree", or for a train-a-skill step "Train Woodcutting (Mahogany Tree)".</summary>
     public static string Label(Step s) =>
-        (s.IsBest || s.IsSlayer ? s.Resolved != null ? $"{s.Action.Label} ({Short(s.Resolved.Label)})" : s.Action.Label : s.Action.Label)
-        + (!s.IsBest ? "" : s.Funding == Funding.None ? ", nothing from the bank" : s.Funding == Funding.Self ? ", self-funded" : s.Funding == Funding.BankThenSelf ? ", bank then gathered" : "");
+        (s.IsBest || s.IsSlayer ? s.Resolved != null ? $"{s.Action.Label}（{Short(s.Resolved.Label)}）" : s.Action.Label : s.Action.Label)
+        + (!s.IsBest ? "" : s.Funding == Funding.None ? "，不使用仓库物品" : s.Funding == Funding.Self ? "，自行采集材料" : s.Funding == Funding.BankThenSelf ? "，先用仓库材料再采集" : "");
 
     // "Agility: Jump 3 (best path) (Simple Path)" -> "Jump 3: Simple Path"
     static string Short(string label)
@@ -2255,15 +2255,15 @@ sealed class Queue
         if (!s.Begun && !s.Cleared && s.OnlyIf.Count > 0)
         {
             if (now < s.RetryAt) return false;
-            if (!s.IsErrand && Met(game, s) != null) return Done(s, $"{s.Action.Label}: goal already met", "already met");
+            if (!s.IsErrand && Met(game, s) != null) return Done(s, $"{s.Action.Label}：目标已达成", "目标已达成");
             if (s.OnlyIf.FirstOrDefault(c => !c.Holds(game)) is { } fails)
             {
-                if (s.IfNot == IfNot.Skip) return PassBy(s, $"Step {index + 1}, {Label(s)}: passed by, it runs only if {fails.Text()}");
+                if (s.IfNot == IfNot.Skip) return PassBy(s, $"第 {index + 1} 步，{Label(s)}：已略过，仅当{fails.Text()}时才运行");
                 s.RetryAt = now + 5;
                 s.Waiting = true;
-                string until = $"waiting until {fails.Text()}";
+                string until = $"等待中，直到{fails.Text()}";
                 if (s.State == until) return false;
-                if (s.State.Length == 0) Note($"Step {index + 1}, {Label(s)}: {until}");
+                if (s.State.Length == 0) Note($"第 {index + 1} 步，{Label(s)}：{until}");
                 s.State = until;
                 return true;
             }
@@ -2320,7 +2320,7 @@ sealed class Queue
         }
 
         if (!s.Begun && Met(game, s) != null)
-            return Done(s, $"{s.Action.Label}: goal already met", "already met");
+            return Done(s, $"{s.Action.Label}：目标已达成", "目标已达成");
 
         bool switched = false;
         // Slayer tasks: every few seconds apply the reroll/extend rules and fight the top task (a finished task moves on).
@@ -2387,15 +2387,15 @@ sealed class Queue
             if (top == null && s.Resolved == null)
             {
                 s.Waiting = true;
-                s.State = PlanData.Loaded == null && (s.IsGold || s.Funding != Funding.Bank) ? "waiting for the planner data (" + PlanData.State + ")"
-                    : s.Funding == Funding.None ? "waiting: everything here uses something from the bank"
-                    : s.Funding == Funding.Self ? "waiting: nothing here can be gathered for at your levels"
-                    : s.Funding == Funding.BankThenSelf && !s.IsMastery ? "waiting: nothing here has its ingredients in the bank or can be gathered for at your levels"
-                    : s.IsMastery && s.Funding == Funding.Bank ? "waiting: no Mastery Guild task left that Course can work on with what's in the bank"
-                    : s.IsMastery ? "waiting: no Mastery Guild task left that Course can work on (the rest are yours to do)"
-                    : s.IsGold ? "waiting: nothing makes GP with what you have"
-                    : Opener.IsShut(game, s.Action) ? "waiting: nothing to train yet"
-                    : "waiting: nothing to train with what's in the bank (Materials: gather the ingredients itself would get them)";
+                s.State = PlanData.Loaded == null && (s.IsGold || s.Funding != Funding.Bank) ? "等待中：规划器数据尚未就绪（" + PlanData.State + "）"
+                    : s.Funding == Funding.None ? "等待中：这里的一切都要用到仓库里的东西"
+                    : s.Funding == Funding.Self ? "等待中：以你当前等级没有可采集的内容"
+                    : s.Funding == Funding.BankThenSelf && !s.IsMastery ? "等待中：这里没有材料已在仓库或可在你当前等级采集的动作"
+                    : s.IsMastery && s.Funding == Funding.Bank ? "等待中：没有能用仓库现有材料处理的精通等级任务了"
+                    : s.IsMastery ? "等待中：没有航线可处理的精通等级任务了（其余需你亲自完成）"
+                    : s.IsGold ? "等待中：凭你现有的东西没有能赚金币的方式"
+                    : Opener.IsShut(game, s.Action) ? "等待中：暂无可训练的内容"
+                    : "等待中：凭仓库现有材料没有可训练的内容（材料设为「自行采集材料」即可获取）";
             }
             // Most GP: turn what it made into GP.
             if (s.IsGold && s.SellOutput && s.Resolved != null)
@@ -2525,7 +2525,7 @@ sealed class Queue
                 s.StartedUtc = UtcNow;
                 foreach (StepGoal g in s.Goals) { g.StartCount = Count(game, s, g); g.Held = null; }
                 s.TimesDone = 0;
-                Note($"Step {index + 1}: {Label(s)}, {s.GoalText()}");
+                Note($"第 {index + 1} 步：{Label(s)}，{s.GoalText()}");
             }
             s.Waiting = false;
             s.Restarts = s.Tries = 0;
@@ -2533,7 +2533,7 @@ sealed class Queue
             return true;
         }
 
-        if (Met(game, s) is { } met) return Done(s, $"{Label(s)}: done ({met.Text(s)})", "done");
+        if (Met(game, s) is { } met) return Done(s, $"{Label(s)}：已完成（{met.Text(s)}）", "已完成");
 
         // A dungeon "until it stops by itself": done after the run, not when a death or no food ends it.
         if (s.RunEnded)
@@ -2640,21 +2640,21 @@ sealed class Queue
             if (CombatSetup.OutOfAmmo(game))
             {
                 string ammo = State.AmmoSwap ? CombatSetup.MoreAmmo(game, act) : "";
-                if (ammo.Length > 0) { Note($"{Label(s)}: out of ammo, {ammo}"); return true; }
-                lacks = "ammo";
+                if (ammo.Length > 0) { Note($"{Label(s)}：弹药耗尽，{ammo}"); return true; }
+                lacks = "弹药";
             }
             else lacks = CombatSetup.RunesShort(game);
             if (lacks.Length > 0)
             {
                 Starter.Component(game, act)?.TryStop(true);
-                string stopped = $"{Label(s)}: stopped, out of {lacks}";
+                string stopped = $"{Label(s)}：已停止，{lacks}耗尽";
                 return s.Has(Goal.UntilStops) ? Done(s, stopped, "done") : Skip(s, stopped);
             }
         }
 
         if (!Starter.IsRunning(game, act))
         {
-            if (s.Has(Goal.UntilStops)) return Done(s, $"{Label(s)}: stopped by itself", "done");
+            if (s.Has(Goal.UntilStops)) return Done(s, $"{Label(s)}：已自行停止", "已完成");
 
             // It ended early (out of materials, or something else took over). Restart a few times, then wait.
             if (now - s.LastRestart > 60) s.Restarts = 0;
@@ -3039,7 +3039,7 @@ sealed class Queue
         Note(note);
         s.Done = true;
         s.Waiting = false;
-        s.State = "passed by: condition not met";
+        s.State = "已略过：条件不满足";
         return true;
     }
 

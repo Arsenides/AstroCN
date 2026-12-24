@@ -126,7 +126,7 @@ sealed class PlanData
     {
         if (s_loading != null && !s_loading.IsCompleted) return s_data;
         string file = Path.Combine(folder, "plan.json");
-        if (s_data == null && File.Exists(file)) { s_data = Parse(File.ReadAllText(file), log); Source = "base game rates"; }
+        if (s_data == null && File.Exists(file)) { s_data = Parse(File.ReadAllText(file), log); Source = "游戏基础速率"; }
 
         // Your own rates from Astrolabe Tools change as you play: look again every 5 minutes. The wiki copy is
         // refreshed once a day.
@@ -157,7 +157,7 @@ sealed class PlanData
             catch { /* Tools not running: fall back to the wiki's data */ }
             // Tools stopped since its rates were loaded: go back to the wiki's copy instead of keeping its (old) rates
             // under the label "your rates" until the game restarts.
-            if (Source.Contains("Astrolabe Tools") && File.Exists(file) && Parse(File.ReadAllText(file), log) is { } copy)
+            if (Source.Contains("星盘工具") && File.Exists(file) && Parse(File.ReadAllText(file), log) is { } copy)
             {
                 s_data = copy;
                 Source = "游戏基础速率";
@@ -169,8 +169,8 @@ sealed class PlanData
                 State = "正在下载";
                 string json = await http.GetStringAsync(Url);
                 PlanData? fresh = Parse(json, log);
-                if (fresh != null) { File.WriteAllText(file, json); s_data = fresh; Source = "base game rates"; }
-                State = s_data != null ? "ready" : "download failed";
+                if (fresh != null) { File.WriteAllText(file, json); s_data = fresh; Source = "游戏基础速率"; }
+                State = s_data != null ? "就绪" : "下载失败";
             }
             catch (Exception e) { State = s_data != null ? "就绪（离线副本）" : "无法下载：" + e.Message; log("plan.json：" + e.Message); }
         });

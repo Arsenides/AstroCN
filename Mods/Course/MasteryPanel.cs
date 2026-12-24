@@ -54,18 +54,18 @@ sealed class MasteryPanel
 
         _sel = Kit.Label("", null, 14);
         _sel.CustomMinimumSize = new Vector2(160, 0);
-        _queueNext = Kit.Btn("Queue to next rank", QueueNext, action: true);
-        _queueNext.TooltipText = "Adds a Mastery Guild step for this skill, until its next rank, at the end of the queue.";
-        _wear = Kit.Btn("Do equip tasks now", Wear);
-        _wear.TooltipText = "Every open \"equip this item\" task whose item is in the bank: Course puts the item on for a moment, then your own gear goes straight back.";
+        _queueNext = Kit.Btn("排程至下一等级", QueueNext, action: true);
+        _queueNext.TooltipText = "在队列末尾添加该技能的精通等级步骤，直到下一等级。";
+        _wear = Kit.Btn("立即完成装备任务", Wear);
+        _wear.TooltipText = "所有物品在仓库中的开放「装备此物品」任务：航线会短暂穿上该物品，然后立即放回你原来的装备。";
         _fund = new OptionButton { CustomMinimumSize = new Vector2(250, 0) };
-        _fund.AddItem("bank, then gather more", (int)Funding.BankThenSelf);
-        _fund.AddItem("what's in the bank", (int)Funding.Bank);
-        _fund.AddItem("nothing from the bank", (int)Funding.None);
-        _fund.AddItem("gather it all", (int)Funding.Self);
-        _fund.TooltipText = "What the queued step may use for ingredients, as Materials on Add a step. The times above count the gathering it takes.";
+        _fund.AddItem("先用仓库里的，再采集更多", (int)Funding.BankThenSelf);
+        _fund.AddItem("仅用仓库里的", (int)Funding.Bank);
+        _fund.AddItem("不动用仓库", (int)Funding.None);
+        _fund.AddItem("全部采集", (int)Funding.Self);
+        _fund.TooltipText = "排程的步骤可以使用哪些材料，与「添加步骤」中的「材料」相同。上方的时长已计入为此所需的采集时间。";
         _fund.ItemSelected += _ => { _q.SetOption(s => s.MasteryFunding = (Funding)_fund.GetSelectedId()); Fill(); };
-        box.AddChild(Kit.Row(_sel, _queueNext, Kit.Label("using", null, 13, "Dim"), _fund, Kit.Spacer(), _wear));
+        box.AddChild(Kit.Row(_sel, _queueNext, Kit.Label("使用", null, 13, "Dim"), _fund, Kit.Spacer(), _wear));
 
         _detail = Kit.Label("", null, 13, "Dim");
         _detail.AutowrapMode = TextServer.AutowrapMode.WordSmart;
@@ -135,7 +135,7 @@ sealed class MasteryPanel
                     }
                     double? h = was.Hours;
                     double shortBy = was.Short;
-                    r.SetText(4, h is double hours ? (hours <= 0 ? "now" : "about " + QueueWindow.Duration(hours) + (was.Gather * 60 >= 1 ? $" ({QueueWindow.Duration(was.Gather)} gathering)" : "")) : shortBy > 0 ? $"{shortBy:N0} points short" : "not timed");
+                    r.SetText(4, h is double hours ? (hours <= 0 ? "现在" : "约 " + QueueWindow.Duration(hours) + (was.Gather * 60 >= 1 ? $"（含采集 {QueueWindow.Duration(was.Gather)}）" : "")) : shortBy > 0 ? $"还差 {shortBy:N0} 点" : "无法估算");
                     r.SetCustomColor(4, h == null ? Kit.Dim : Kit.Text);
                 }
                 int yours = Mastery.Yours(game, e.Id).Count;
@@ -179,10 +179,10 @@ sealed class MasteryPanel
         var parts = new List<string>();
         var plan = runs ? Mastery.Plan(game, e.Id, _q.State.MasteryFunding) : new List<Mastery.Pick>();
         if (plan.Count > 0)
-            parts.Add("Quickest points first: " + string.Join(", ", plan.Take(5).Select((p, i) =>
-                $"{i + 1}. {Mastery.Describe(p.Task)} ({p.Points} pt{(p.Points == 1 ? "" : "s")}" + (Mastery.TimeText(p) is { Length: > 0 } time ? ", " + time : "") + ")")));
+            parts.Add("先做单位时间得分最高的：" + string.Join("，", plan.Take(5).Select((p, i) =>
+                $"{i + 1}. {Mastery.Describe(p.Task)}（{p.Points} 分" + (Mastery.TimeText(p) is { Length: > 0 } time ? ", " + time : "") + "）")));
         int unfed = runs ? Mastery.UnfedCount(game, e.Id, _q.State.MasteryFunding) : 0;
-        if (unfed > 0) parts.Add($"The bank has no ingredients for {unfed} more (\"bank, then gather more\" does {(unfed == 1 ? "it" : "them")})");
+        if (unfed > 0) parts.Add($"仓库中的材料不足以再做 {unfed} 个（选择「先用仓库里的，再采集更多」可解决）");
         var wear = Mastery.Wearable(game, e.Id);
         if (wear.Count > 0) parts.Add($"航线可完成的装备任务（{wear.Count}）：" + string.Join("、", wear.Take(4).Select(p => p.Wear!.DisplayName.ToString())));
         var yours = Mastery.Yours(game, e.Id);
@@ -201,7 +201,7 @@ sealed class MasteryPanel
         if (next == null || skill == null) return;
         _q.Add(new Step
         {
-            Action = new ActionRef { Entity = skill.Id, Target = Mastery.Target, Label = $"{skill.Name}: Mastery Guild tasks" },
+            Action = new ActionRef { Entity = skill.Id, Target = Mastery.Target, Label = $"{skill.Name}：精通等级任务" },
             Goal = Goal.MasteryRank, Item = next.Id, ItemName = next.DisplayName.ToString(), Funding = _q.State.MasteryFunding,
         });
         _detail.Text = $"已添加：{skill.Name} 的精通等级任务，直到 {next.DisplayName}。";

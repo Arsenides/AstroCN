@@ -23,8 +23,8 @@ sealed partial class QueueWindow
     /// <summary>The two boxes under the Until row and the buttons at its end.</summary>
     void BuildMore(VBoxContainer form, HBoxContainer goalRow)
     {
-        _orAdd = WithTip(Kit.Btn("+ or", () => AddGoal(null)), "Add another goal. The step ends when any one of its goals is met.");
-        _ifAdd = WithTip(Kit.Btn("+ only if", () => AddCondition(null)), "Add a condition. It is looked at once, when the step's turn comes: when it doesn't hold, the step is skipped or waits.");
+        _orAdd = WithTip(Kit.Btn("+ 或", () => AddGoal(null)), "再添加一个目标。其中任一目标达成时，步骤即结束。");
+        _ifAdd = WithTip(Kit.Btn("+ 仅当", () => AddCondition(null)), "添加一个条件。它只在该步骤轮到时检查一次：若不满足，则该步骤会被跳过或等待。");
         goalRow.AddChild(_orAdd);
         goalRow.AddChild(_ifAdd);
         _orBox = new VBoxContainer { Visible = false };
@@ -32,11 +32,11 @@ sealed partial class QueueWindow
         _ifBox = new VBoxContainer { Visible = false };
         form.AddChild(_ifBox);
         _ifNot = new OptionButton { CustomMinimumSize = new Vector2(170, 0) };
-        _ifNot.AddItem("skip the step", (int)IfNot.Skip);
-        _ifNot.AddItem("wait for it", (int)IfNot.Wait);
-        _ifNot.TooltipText = "Skip goes on to the next step. Wait holds the queue here, so the steps below wait too; your character does the idle action, or carries on with what it was doing when none is set.";
+        _ifNot.AddItem("跳过该步骤", (int)IfNot.Skip);
+        _ifNot.AddItem("等待", (int)IfNot.Wait);
+        _ifNot.TooltipText = "「跳过」会继续执行下一步。「等待」会让队列停在这里，下面的步骤也会一起等待；此时你的角色会执行空闲动作，若未设置则继续当前动作。";
         _ifNot.ItemSelected += _ => UpdateSummary();
-        _ifNotRow = Kit.Row(Field("If not"), _ifNot, Kit.Label("Looked at once, when the step's turn comes.", null, 12, "Dim"));
+        _ifNotRow = Kit.Row(Field("否则"), _ifNot, Kit.Label("在该步骤轮到时只检查一次。", null, 12, "Dim"));
         _ifNotRow.Visible = false;
         form.AddChild(_ifNotRow);
     }
@@ -150,16 +150,16 @@ sealed partial class QueueWindow
     /// <summary>A goal's name for a step that has one its action isn't offered (a pasted code can).</summary>
     static string GoalName(Goal g) => g switch
     {
-        Goal.UntilStops => "it stops by itself",
-        Goal.BankCount => "the bank holds",
-        Goal.MoreItems => "I gain",
-        Goal.Level => "a skill reaches",
-        Goal.Times => "it is done",
-        Goal.JournalLevel => "its journal reaches",
-        Goal.ItemLeft => "only this many are left",
-        Goal.Gold => "I have this much GP",
-        Goal.Currency => "I have this much of",
-        _ => "time passes",
+        Goal.UntilStops => "自行停止",
+        Goal.BankCount => "仓库拥有",
+        Goal.MoreItems => "我获得",
+        Goal.Level => "技能达到",
+        Goal.Times => "完成次数",
+        Goal.JournalLevel => "日志等级达到",
+        Goal.ItemLeft => "只剩这么多",
+        Goal.Gold => "拥有这么多金币",
+        Goal.Currency => "拥有这么多的",
+        _ => "经过时间",
     };
 
     void ShowMore()
@@ -169,7 +169,7 @@ sealed partial class QueueWindow
         _orAdd.Visible = goals && _ors.Count < Step.MaxGoals - 1;
         _ifBox.Visible = _ifNotRow.Visible = _ifs.Count > 0;
         _ifAdd.Visible = _ifs.Count < Step.MaxConditions;
-        for (int i = 0; i < _ifs.Count; i++) _ifs[i].Lead.Text = i == 0 ? "Only if" : "and";
+        for (int i = 0; i < _ifs.Count; i++) _ifs[i].Lead.Text = i == 0 ? "仅当" : "且";
     }
 
     /// <summary>Whether a shown goal row counts items coming into the bank.</summary>
@@ -181,12 +181,12 @@ sealed partial class QueueWindow
         if (!_do.IsBank)
             foreach (GoalRow r in _ors)
             {
-                if (r.Build() is not { } g) { _incomplete = "Choose what each goal counts."; return null; }
+                if (r.Build() is not { } g) { _incomplete = "请选择每个目标统计的内容。"; return null; }
                 s.Or.Add(g);
             }
         foreach (ConditionRow r in _ifs)
         {
-            if (r.Build() is not { } c) { _incomplete = "Choose what each condition looks at."; return null; }
+            if (r.Build() is not { } c) { _incomplete = "请选择每个条件检查的内容。"; return null; }
             s.OnlyIf.Add(c);
         }
         if (_ifs.Count > 0) s.IfNot = (IfNot)_ifNot.GetSelectedId();
@@ -198,41 +198,41 @@ sealed partial class QueueWindow
     {
         if (s.OnlyIf.Count > 0)
         {
-            text += $". Runs {s.ConditionText()}";
+            text += $"。{s.ConditionText()}";
             var no = s.OnlyIf.Where(c => !c.Holds(game)).Select(c => c.Text()).ToList();
-            text += no.Count == 0 ? " (all true now)" : $" (not true now: {string.Join("; ", no)})";
-            if (s.OnlyIf.Any(c => c.Kind == ConditionKind.ItemVsItem && c.Id == c.Other)) warn.Add("One condition compares an item with itself.");
+            text += no.Count == 0 ? "（当前全部满足）" : $"（当前不满足：{string.Join("；", no)}）";
+            if (s.OnlyIf.Any(c => c.Kind == ConditionKind.ItemVsItem && c.Id == c.Other)) warn.Add("有一个条件把物品与它自身作比较。");
         }
         if (s.IsErrand) return;
         // The single goals the form has always had are checked below it, each in its own words.
         if (_queue.Met(game, s) is { } met && (met != s.First || met.Goal is Goal.ItemLeft or Goal.Currency or Goal.Gold))
-            warn.Add($"It is already met: {met.Text(s)}, so this step would be skipped.");
+            warn.Add($"现已满足：{met.Text(s)}，因此该步骤会被跳过。");
         var goals = s.Goals.ToList();
-        if (goals.Where((g, i) => goals.Take(i).Any(g.SameCount)).Any()) warn.Add("Two of its goals count the same thing, so only the one reached first matters.");
+        if (goals.Where((g, i) => goals.Take(i).Any(g.SameCount)).Any()) warn.Add("有两个目标统计的是同一件事，因此只有最先达成的那个有效。");
         if (!s.IsBest && !s.IsGold && !s.IsSlayer && !s.IsMastery)
         {
             List<Item> used = LeftUsed(game, s.Action);
             foreach (StepGoal left in goals.Where(x => x.Goal == Goal.ItemLeft && used.All(i => i.Id != x.Item)))
                 if (Catalog.Outputs(game, s.Action).Any(i => i.Id == left.Item))
-                    warn.Add($"This action gives {left.ItemName}, so the count goes up, not down, unless something else uses it.");
+                    warn.Add($"该动作会产出{left.ItemName}，因此数量只会增加而不会减少，除非另有用途会消耗它。");
                 else if (Catalog.Inputs(game, s.Action).Count > 0)
-                    warn.Add($"The recipe doesn't use {left.ItemName}, so that goal is only reached if something else does.");
+                    warn.Add($"该配方不使用{left.ItemName}，因此只有当其他东西消耗它时才会达成那个目标。");
         }
         if (!s.Has(Goal.UntilStops))
             foreach (StepGoal g in goals.Where(x => x.Goal == Goal.ItemLeft))
                 foreach (var (item, uses) in Catalog.Inputs(game, s.Action))
                     if (item.Id == g.Item && uses - 1 > g.Amount)
-                        warn.Add($"It uses {uses:N0} {g.ItemName} at a time, so it can run short with up to {uses - 1:N0} left and wait for more. Use {uses - 1:N0} here, or add \"or materials run out\".");
+                        warn.Add($"它每次要消耗 {uses:N0} 个{g.ItemName}，因此剩余不足 {uses - 1:N0} 个时就会停下等待补充。此处请填 {uses - 1:N0}，或添加「或材料耗尽」。");
     }
 
     // ---- what the pickers list ----
 
     static List<PickItem> SkillPicks(IEnumerable<GamesByMalcs.Melvor2.Entities.GameEntity> skills, Game game) =>
-        skills.Select(e => new PickItem(e.Id, e.DisplayName.ToString(), e.Icon, Note: $"level {Queue.Level(game, e.Id)}")).ToList();
+        skills.Select(e => new PickItem(e.Id, e.DisplayName.ToString(), e.Icon, Note: $"等级 {Queue.Level(game, e.Id)}")).ToList();
 
     static List<PickItem> CurrencyPicks(Game game, bool gp) =>
         Money.All(game).Where(c => gp || c.Id != ShopSource.Gold)
-            .Select(c => new PickItem(c.Id, c.DisplayName.ToString(), c.Icon, Note: $"have {Money.Have(game, c.Id):N0}")).ToList();
+            .Select(c => new PickItem(c.Id, c.DisplayName.ToString(), c.Icon, Note: $"拥有 {Money.Have(game, c.Id):N0}")).ToList();
 
     /// <summary>"Only N left": what the action, or any action of a skill whose step picks its own, uses up. Where that
     /// can be anything (food, runes, ammo): what's known first, then the rest of the bank.</summary>
@@ -241,9 +241,9 @@ sealed partial class QueueWindow
         if (Uses(game, a) is { } all)
             return all.Select(i => (Item: i, Have: Queue.Owned(game, i.Id)))
                 .OrderBy(x => x.Have == 0).ThenBy(x => a.Target.StartsWith('*') ? x.Item.DisplayName.ToString() : "")
-                .Select(x => new PickItem(x.Item.Id, x.Item.DisplayName.ToString(), x.Item.Icon, x.Have == 0, x.Have == 0 ? "none" : $"have {x.Have:N0}")).ToList();
-        var first = LeftUsed(game, a).Select(i => new PickItem(i.Id, i.DisplayName.ToString(), i.Icon, Note: $"used here, have {Queue.Owned(game, i.Id):N0}"));
-        return first.Concat(BankPicks(game).Select(p => p with { Dim = false, Note = $"have {Queue.Owned(game, p.Id):N0}" })).DistinctBy(p => p.Id).ToList();
+                .Select(x => new PickItem(x.Item.Id, x.Item.DisplayName.ToString(), x.Item.Icon, x.Have == 0, x.Have == 0 ? "无" : $"拥有 {x.Have:N0}")).ToList();
+        var first = LeftUsed(game, a).Select(i => new PickItem(i.Id, i.DisplayName.ToString(), i.Icon, Note: $"此处使用，拥有 {Queue.Owned(game, i.Id):N0}"));
+        return first.Concat(BankPicks(game).Select(p => p with { Dim = false, Note = $"拥有 {Queue.Owned(game, p.Id):N0}" })).DistinctBy(p => p.Id).ToList();
     }
 
     /// <summary>
@@ -298,7 +298,7 @@ sealed partial class QueueWindow
                 if (st.Quantity > 0) have[st.Item.Id] = any.Inventory.GetQuantity(st.Item);
         // What you have first, then the rest.
         _itemPicks = Catalog.Items(game)
-            .Select(i => new PickItem(i.Id, i.Name, Catalog.ItemIcon(game, i.Id), !have.ContainsKey(i.Id), have.TryGetValue(i.Id, out int n) ? $"have {n:N0}" : "none"))
+            .Select(i => new PickItem(i.Id, i.Name, Catalog.ItemIcon(game, i.Id), !have.ContainsKey(i.Id), have.TryGetValue(i.Id, out int n) ? $"拥有 {n:N0}" : "无"))
             .OrderBy(p => p.Dim).ThenBy(p => p.Text).ToList();
         _itemPicksFor = game;
         _itemPicksAt = Time.GetTicksMsec();
@@ -311,7 +311,7 @@ sealed partial class QueueWindow
         if (!string.IsNullOrEmpty(id) && picks.All(p => p.Id != id))
         {
             Item? item = Catalog.FindItem(game, id);
-            if (item != null || name.Length > 0) picks = picks.Append(new PickItem(id, item?.DisplayName.ToString() ?? name, item?.Icon, true, "not from this action")).ToList();
+            if (item != null || name.Length > 0) picks = picks.Append(new PickItem(id, item?.DisplayName.ToString() ?? name, item?.Icon, true, "非此动作产出")).ToList();
         }
         to.SetItems(picks, id);
     }
@@ -365,12 +365,12 @@ sealed partial class QueueWindow
             _w = w;
             _kind.ItemSelected += _ => { Show(KitGame.Current, null); w.RefreshTargets(); };
             _n = Number(130, () => { ToClock(); Changed(); });
-            _h = Kit.Spin(new SpinBox { MinValue = 0, MaxValue = 1666, Format = Kit.SpinText(suffix: "h"), CustomMinimumSize = new Vector2(100, 0) });
-            _m = Kit.Spin(new SpinBox { MinValue = 0, MaxValue = 59, Format = Kit.SpinText(suffix: "min"), CustomMinimumSize = new Vector2(110, 0) });
+            _h = Kit.Spin(new SpinBox { MinValue = 0, MaxValue = 1666, Format = Kit.SpinText(suffix: "小时"), CustomMinimumSize = new Vector2(100, 0) });
+            _m = Kit.Spin(new SpinBox { MinValue = 0, MaxValue = 59, Format = Kit.SpinText(suffix: "分钟"), CustomMinimumSize = new Vector2(110, 0) });
             _h.ValueChanged += _ => FromClock();
             _m.ValueChanged += _ => FromClock();
-            _what = Picker(240, "Choose", () => { if (KitGame.Current is { } game) Suggest(game); Changed(); });
-            Root = Kit.Row(Field("or"), _kind, _n, _h, _m, _what.Button, WithTip(Kit.Btn("x", () => w.Remove(this)), "Take this goal off"));
+            _what = Picker(240, "请选择", () => { if (KitGame.Current is { } game) Suggest(game); Changed(); });
+            Root = Kit.Row(Field("或"), _kind, _n, _h, _m, _what.Button, WithTip(Kit.Btn("x", () => w.Remove(this)), "移除此目标"));
         }
 
         void Changed() { if (!_filling) _w.UpdateSummary(); }
@@ -447,15 +447,15 @@ sealed partial class QueueWindow
                 _h.Visible = _m.Visible = timed;
                 _n.Visible = !timed && g != Goal.UntilStops;
                 _what.Visible = picks;
-                string unit = g switch { Goal.Times => Step.TimesUnit(_w._do.IsSlayer, IsDungeon(game, a)), Goal.Gold => "GP", _ => "" };
-                _n.Format = Kit.SpinText(g is Goal.Level or Goal.JournalLevel ? "level" : "", unit);
+                string unit = g switch { Goal.Times => Step.TimesUnit(_w._do.IsSlayer, IsDungeon(game, a)), Goal.Gold => "金币", _ => "" };
+                _n.Format = Kit.SpinText(g is Goal.Level or Goal.JournalLevel ? "等级" : "", unit);
                 Root.MoveChild(_what.Button, g == Goal.Level ? 2 : 5);
                 _what.AutoSelect = g != Goal.ItemLeft;
                 string? id = g == Goal.Level ? from?.Skill : from?.Item;
                 if (g == Goal.ItemLeft && from == null) id = LeftUsed(game, a).FirstOrDefault()?.Id;
                 if (g == Goal.Level) Offer(game, _what, SkillPicks(Catalog.LevelSkills(game, a.Entity), game), id, from?.SkillName ?? "");
                 else if (g is Goal.BankCount or Goal.MoreItems)
-                    Offer(game, _what, Catalog.Outputs(game, a).Select(i => new PickItem(i.Id, i.DisplayName.ToString(), Catalog.ItemIcon(game, i.Id), Note: $"have {Queue.BankCount(game, i.Id):N0}")).ToList(), id, from?.ItemName ?? "");
+                    Offer(game, _what, Catalog.Outputs(game, a).Select(i => new PickItem(i.Id, i.DisplayName.ToString(), Catalog.ItemIcon(game, i.Id), Note: $"拥有 {Queue.BankCount(game, i.Id):N0}")).ToList(), id, from?.ItemName ?? "");
                 else if (g == Goal.ItemLeft) Offer(game, _what, _w.LeftPicks(game, a), id, from?.ItemName ?? "");
                 else if (g == Goal.Currency) Offer(game, _what, CurrencyPicks(game, gp: false), id, from?.ItemName ?? "");
                 Suggest(game);
@@ -498,22 +498,22 @@ sealed partial class QueueWindow
         readonly SearchPicker _what, _other;
         readonly SpinBox _n;
         bool _filling;
-        public Label Lead { get; } = Field("Only if");
+        public Label Lead { get; } = Field("仅当");
         public HBoxContainer Root { get; }
 
         public ConditionRow(QueueWindow w)
         {
             _w = w;
-            _kind.AddItem("skill level", (int)ConditionKind.Level);
-            _kind.AddItem("the bank's count", (int)ConditionKind.BankCount);
-            _kind.AddItem("item against item", (int)ConditionKind.ItemVsItem);
-            _kind.AddItem("currency", (int)ConditionKind.Currency);
+            _kind.AddItem("技能等级", (int)ConditionKind.Level);
+            _kind.AddItem("仓库数量", (int)ConditionKind.BankCount);
+            _kind.AddItem("物品对比物品", (int)ConditionKind.ItemVsItem);
+            _kind.AddItem("货币", (int)ConditionKind.Currency);
             _kind.ItemSelected += _ => { if (KitGame.Current is { } game) Show(game, null); Changed(); };
             _cmp.ItemSelected += _ => Changed();
-            _what = Picker(200, "Choose", () => { if (KitGame.Current is { } game) Suggest(game); Changed(); });
-            _other = Picker(200, "Choose", Changed);
+            _what = Picker(200, "请选择", () => { if (KitGame.Current is { } game) Suggest(game); Changed(); });
+            _other = Picker(200, "请选择", Changed);
             _n = Number(130, Changed);
-            Root = Kit.Row(Lead, _kind, _what.Button, _cmp, _n, _other.Button, WithTip(Kit.Btn("x", () => w.Remove(this)), "Take this condition off"));
+            Root = Kit.Row(Lead, _kind, _what.Button, _cmp, _n, _other.Button, WithTip(Kit.Btn("x", () => w.Remove(this)), "移除此条件"));
         }
 
         void Changed() { if (!_filling) _w.UpdateSummary(); }
@@ -537,10 +537,10 @@ sealed partial class QueueWindow
                 _other.Visible = pair;
                 int below = from != null ? (from.Below ? 1 : 0) : Math.Max(0, _cmp.Selected);
                 _cmp.Clear();
-                _cmp.AddItem(pair ? "at least as many as" : "at least");
-                _cmp.AddItem(pair ? "fewer than" : k == ConditionKind.Level ? "below" : "less than");
+                _cmp.AddItem(pair ? "不少于" : "至少");
+                _cmp.AddItem(pair ? "少于" : k == ConditionKind.Level ? "低于" : "少于");
                 _cmp.Select(below);
-                _n.Format = Kit.SpinText(k == ConditionKind.Level ? "level" : "");
+                _n.Format = Kit.SpinText(k == ConditionKind.Level ? "等级" : "");
                 var picks = k switch
                 {
                     ConditionKind.Level => SkillPicks(game.LeveledEntities.OfType<GamesByMalcs.Melvor2.Entities.GameEntity>(), game).OrderBy(p => p.Text).ToList(),

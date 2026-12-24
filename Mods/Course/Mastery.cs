@@ -170,8 +170,8 @@ static class Mastery
 
     /// <summary>A task's time in words, gathering said on its own; "" when it isn't known.</summary>
     public static string TimeText(Pick p) => double.IsNaN(p.Hours) ? ""
-        : QueueWindow.Duration(p.Hours) + (double.IsInfinity(p.Gather) ? ", more than the bank lasts for"
-            : p.Gather * 60 >= 1 ? $" and {QueueWindow.Duration(p.Gather)} gathering" : "");
+        : QueueWindow.Duration(p.Hours) + (double.IsInfinity(p.Gather) ? "，超过仓库库存能支撑的时长"
+            : p.Gather * 60 >= 1 ? $"，其中采集需 {QueueWindow.Duration(p.Gather)}" : "");
 
     /// <summary>
     /// About how long until the rank: the quickest points first, a task's next tier counted once the one before is
@@ -458,7 +458,7 @@ static class Mastery
         if (uses is { } use)
         {
             var (act, perHour) = User(game, own, use.Item, use.Preserved);
-            if (act == null && use.Preserved) s_need = "nothing you can do preserves it yet";
+            if (act == null && use.Preserved) s_need = "目前没有可保留它的做法";
             return (act, act != null ? rest / perHour : None);
         }
         // Gear and toolbelt items used up, and items lost: the player's to arrange.

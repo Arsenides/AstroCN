@@ -40,24 +40,24 @@ public sealed class StepGoal
     /// <summary>The goal in words, for the step it belongs to.</summary>
     public string Text(Step s) => Goal switch
     {
-        Goal.UntilStops when s.IsDungeon => "until the run is done",
-        Goal.UntilStops => "until it stops by itself",
-        Goal.Level => $"until {SkillName} level {Amount}",
-        Goal.BankCount => $"until {Amount:N0} {ItemName} in the bank",
-        Goal.MoreItems => $"until {Amount:N0} more {ItemName}",
-        Goal.Minutes => $"for {Queue.Minutes(Amount)}",
-        Goal.Times when s.IsSlayer => $"{Amount:N0} task{(Amount == 1 ? "" : "s")} done",
-        Goal.Times when s.IsDungeon => $"{Amount:N0} run{(Amount == 1 ? "" : "s")}",
-        Goal.Times => $"{Amount:N0} time{(Amount == 1 ? "" : "s")}",
-        Goal.Gold => $"until you have {Amount:N0} GP",
-        Goal.Technique => $"until {ItemName} reaches level {Amount}",
-        Goal.JournalLevel => $"until its journal level {Amount}",
-        Goal.Observed => $"until you observe {ItemName}" + (s.Opens != null ? $" (opens {s.Opens.Label})" : ""),
-        Goal.Knowledge => $"until {ItemName} has {Amount:N0} knowledge",
-        Goal.MinorNodes => $"until {ItemName} can unlock minor node {Amount}",
-        Goal.MasteryRank => $"until {ItemName}",
-        Goal.ItemLeft => Amount == 0 ? $"until no {ItemName} are left" : $"until only {Amount:N0} {ItemName} are left",
-        Goal.Currency => $"until you have {Amount:N0} {ItemName}",
+        Goal.UntilStops when s.IsDungeon => "直到本轮结束",
+        Goal.UntilStops => "直到它自行停止",
+        Goal.Level => $"直到{SkillName}达到 {Amount} 级",
+        Goal.BankCount => $"直到仓库有 {Amount:N0} 个{ItemName}",
+        Goal.MoreItems => $"直到再获得 {Amount:N0} 个{ItemName}",
+        Goal.Minutes => $"持续 {Queue.Minutes(Amount)}",
+        Goal.Times when s.IsSlayer => $"完成 {Amount:N0} 个任务",
+        Goal.Times when s.IsDungeon => $"完成 {Amount:N0} 轮",
+        Goal.Times => $"完成 {Amount:N0} 次",
+        Goal.Gold => $"直到拥有 {Amount:N0} 金币",
+        Goal.Technique => $"直到{ItemName}达到 {Amount} 级",
+        Goal.JournalLevel => $"直到其日志达到 {Amount} 级",
+        Goal.Observed => $"直到观测到{ItemName}" + (s.Opens != null ? $"（解锁{s.Opens.Label}）" : ""),
+        Goal.Knowledge => $"直到{ItemName}的知识达到 {Amount:N0}",
+        Goal.MinorNodes => $"直到{ItemName}可解锁次级节点 {Amount}",
+        Goal.MasteryRank => $"直到{ItemName}",
+        Goal.ItemLeft => Amount == 0 ? $"直到{ItemName}用尽" : $"直到只剩 {Amount:N0} 个{ItemName}",
+        Goal.Currency => $"直到拥有 {Amount:N0} 个{ItemName}",
         _ => "",
     };
 }
@@ -111,10 +111,10 @@ public sealed class StepCondition
     /// <summary>"Fishing is level 40 or higher", to follow "only if" or "waiting until".</summary>
     public string Text() => Kind switch
     {
-        ConditionKind.Level => Below ? $"{Name} is below level {Amount}" : $"{Name} is level {Amount} or higher",
-        ConditionKind.BankCount => Below ? $"the bank has fewer than {Amount:N0} {Name}" : $"the bank has {Amount:N0} {Name} or more",
-        ConditionKind.ItemVsItem => Below ? $"the bank has fewer {Name} than {OtherName}" : $"the bank has at least as many {Name} as {OtherName}",
-        ConditionKind.Currency => Below ? $"you have less than {Amount:N0} {Name}" : $"you have {Amount:N0} {Name} or more",
+        ConditionKind.Level => Below ? $"{Name}低于 {Amount} 级" : $"{Name}达到 {Amount} 级或更高",
+        ConditionKind.BankCount => Below ? $"仓库中的{Name}少于 {Amount:N0} 个" : $"仓库中的{Name}有 {Amount:N0} 个或更多",
+        ConditionKind.ItemVsItem => Below ? $"仓库中的{Name}少于{OtherName}" : $"仓库中的{Name}不少于{OtherName}",
+        ConditionKind.Currency => Below ? $"你拥有的{Name}少于 {Amount:N0}" : $"你拥有的{Name}有 {Amount:N0} 或更多",
         _ => "",
     };
 }

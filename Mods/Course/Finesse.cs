@@ -481,7 +481,7 @@ static class Finesse
     }
 
     /// <summary>How <see cref="Feed"/>'s note starts when nothing is left that the game could eat.</summary>
-    public const string NoFood = "no food left to eat";
+    public const string NoFood = "没有可吃的食物";
 
     /// <summary>Keeps the buff food selected; when HP is within one failure of running out (or below the floor you set),
     /// switches to healing food, eats up, and switches back. Returns what it did, or "".</summary>
@@ -504,7 +504,7 @@ static class Finesse
         if (hp.Current <= low)
         {
             Item? heal = HealFood(game, rules);
-            if (heal == null) did = InBank(buff) ? $"no healing food in the bank, so the game will eat {buff!.DisplayName}" : "no healing food in the bank";
+            if (heal == null) did = InBank(buff) ? $"仓库中没有治疗食物，游戏将吃掉{buff!.DisplayName}" : "仓库中没有治疗食物";
             int ate = 0, before = hp.Current;
             var names = new List<string>();
             // Eat up to near full, in the order from Options (moving to the next food when one runs out); stop when
@@ -530,10 +530,10 @@ static class Finesse
             if (HealFood(game, rules) is { } next)
             {
                 fc.SelectFood(next);
-                if (did.Length == 0) did = $"out of {gone.DisplayName}, now eating {next.DisplayName}";
+                if (did.Length == 0) did = $"{gone.DisplayName}已吃完，现在改吃{next.DisplayName}";
             }
             // The same words whatever HP is, so it is said once.
-            else if (!did.StartsWith("ate")) did = $"{NoFood}: out of {gone.DisplayName}, and nothing in the bank may heal here, so failures can knock you out. Tick a food under Your food in Options > Food, or make some";
+            else if (!did.StartsWith("吃了")) did = $"{NoFood}：{gone.DisplayName}已吃完，且仓库中没有可在此治疗的食物，失败可能会将你击倒。请在 选项 > 食物 的「你的食物」中勾选一种食物，或制作一些";
         }
         else if (want == null && did.Length > 0 && HealFood(game, rules) is { } h && fc.SelectedFood?.Item != h) fc.SelectFood(h);
         // Food Options keep out (combat food by default) is swapped for food it may heal with, so auto-eat doesn't

@@ -328,7 +328,7 @@ static class CombatSetup
         var lacks = spell.RuneStats.RuneCosts.Values.Select(v => v.Value).Where(c => c.Quantity > 0)
             .GroupBy(c => c.Item).Where(g => ce.MagicSpells.Inventory.GetQuantity(g.Key) < g.Sum(c => c.Quantity))
             .Select(g => g.Key.DisplayName.GetPluralText(2)).ToList();
-        return string.Join(" and ", lacks);
+        return string.Join("、", lacks);
     }
 
     /// <summary>

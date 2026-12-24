@@ -90,8 +90,8 @@ sealed partial class QueueWindow
         box.AddChild(split);
 
         // Share codes: paste one to see what's in it, then pick what to do with it.
-        box.AddChild(Kit.Label("Share codes", null, 15, "Heading"));
-        _codeEdit = new LineEdit { PlaceholderText = "Paste a code here (they start with CRS1: or CRS2:)", SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+        box.AddChild(Kit.Label("分享代码", null, 15, "Heading"));
+        _codeEdit = new LineEdit { PlaceholderText = "在此粘贴分享代码（以 CRS1: 或 CRS2: 开头）", SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
         _codeEdit.TextChanged += _ => ReadCode();
         box.AddChild(Kit.Row(_codeEdit,
             WithTip(Kit.Btn("粘贴", () => { _codeEdit.Text = DisplayServer.ClipboardGet().Trim(); ReadCode(); }), "粘贴你复制的代码"),
@@ -258,8 +258,8 @@ sealed partial class QueueWindow
         }
         _savedTitle.Text = _savedPick!;
         var lines = q.Steps.Take(8).Select((s, i) => $"{i + 1}. {Queue.Label(s)} {Ends(s)}").ToList();
-        if (q.Steps.Count > 8) lines.Add($"and {q.Steps.Count - 8} more");
-        _savedSteps.Text = q.Steps.Count == 0 ? "No steps." : string.Join("\n", lines);
+        if (q.Steps.Count > 8) lines.Add($"……以及另外 {q.Steps.Count - 8} 步");
+        _savedSteps.Text = q.Steps.Count == 0 ? "没有步骤。" : string.Join("\n", lines);
         var meta = new List<string>();
         if (q.Loop) meta.Add("结束后会重新开始。");
         if (q.Idle != null) meta.Add($"等待或结束时：{q.Idle.Label}。");
@@ -267,24 +267,24 @@ sealed partial class QueueWindow
     }
 
     // Goals and, when it has any, conditions: what a saved or pasted step will do.
-    static string Ends(Step s) => s.GoalText() + (s.OnlyIf.Count > 0 ? $" ({s.ConditionText()})" : "");
+    static string Ends(Step s) => s.GoalText() + (s.OnlyIf.Count > 0 ? $"（{s.ConditionText()}）" : "");
 
     void CopySavedCode(string name)
     {
         QueueState? q = _queue.ReadSaved(name);
         if (q == null || q.Steps.Count == 0) { Warn($"「{name}」没有可分享的步骤。"); return; }
         DisplayServer.ClipboardSet(ShareCode.Export(q, KitGame.Current, _queue.State.Belts));
-        Note($"Copied a code for \"{name}\" ({q.Steps.Count} steps). " + WhoCanLoad(q.Steps));
+        Note($"已复制「{name}」的代码（{q.Steps.Count} 个步骤）。" + WhoCanLoad(q.Steps));
     }
 
     void CopyCode()
     {
         if (_queue.State.Steps.Count == 0) { Warn("队列是空的，没有可分享的内容。"); return; }
         DisplayServer.ClipboardSet(ShareCode.Export(_queue.State, KitGame.Current));
-        Note($"Copied a code for your queue ({_queue.State.Steps.Count} steps). " + WhoCanLoad(_queue.State.Steps));
+        Note($"已复制你当前队列的代码（{_queue.State.Steps.Count} 个步骤）。" + WhoCanLoad(_queue.State.Steps));
     }
 
-    static string WhoCanLoad(IEnumerable<Step> steps) => ShareCode.NewParts(steps) ? ShareCode.NeedsNewer : "Anyone can paste it here.";
+    static string WhoCanLoad(IEnumerable<Step> steps) => ShareCode.NewParts(steps) ? ShareCode.NeedsNewer : "任何版本都可以在这里粘贴使用。";
 
     /// <summary>Reads the pasted code and says what's in it; nothing changes until you pick what to do with it.</summary>
     void ReadCode()
@@ -297,10 +297,10 @@ sealed partial class QueueWindow
         _codeSteps = steps;
         _codeLoops = ShareCode.Loops(code);
         _codeButtons.Visible = steps.Count > 0;
-        string what = steps.Count == 0 ? "Nothing in this code can be added."
-            : $"{steps.Count} step{(steps.Count == 1 ? "" : "s")}: " + string.Join(", ", steps.Take(6).Select(s => $"{Queue.Label(s)} {Ends(s)}"))
-              + (steps.Count > 6 ? $", and {steps.Count - 6} more." : ".") + (_codeLoops ? " Its queue loops (kept if you save it as a new queue)." : "");
-        string bad = problems.Count == 0 ? "" : " Left out: " + string.Join("; ", problems.Take(4)) + (problems.Count > 4 ? "; and more." : ".");
+        string what = steps.Count == 0 ? "这段代码里没有可添加的内容。"
+            : $"{steps.Count} 个步骤：" + string.Join("，", steps.Take(6).Select(s => $"{Queue.Label(s)} {Ends(s)}"))
+              + (steps.Count > 6 ? $"，以及另外 {steps.Count - 6} 步。" : "。") + (_codeLoops ? " 该队列循环运行（若另存为新队列则保留）。" : "");
+        string bad = problems.Count == 0 ? "" : " 未纳入：" + string.Join("；", problems.Take(4)) + (problems.Count > 4 ? "；以及更多。" : "。");
         _codePreview.Text = what + bad;
         _codePreview.AddThemeColorOverride("font_color", steps.Count == 0 || problems.Count > 0 ? Kit.Gold : Kit.Text);
     }
@@ -311,7 +311,7 @@ sealed partial class QueueWindow
         int n = _codeSteps.Count;
         if (add) _queue.AddRange(_codeSteps.Select(s => s.Copy()));
         else { _groups.Clear(); _queue.ReplaceSteps(_codeSteps); }
-        Note(add ? $"Added {n} step{(n == 1 ? "" : "s")} to the end of your queue. Undo takes them off." : $"Your queue is now the code's {n} step{(n == 1 ? "" : "s")}. Undo brings yours back.");
+        Note(add ? $"已向当前队列末尾添加 {n} 个步骤，撤销即可移除。" : $"当前队列现在就是代码里的这 {n} 个步骤，撤销可恢复你原来的队列。");
         _codeEdit.Text = "";
         ReadCode();
     }

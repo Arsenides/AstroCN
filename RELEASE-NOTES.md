@@ -2,6 +2,12 @@ Extract the zips into the Melvor Idle 2 game folder (next to the game's program)
 
 Already using Melvor Mod Loader? Keep it and extract only the mod zips you want. Astrolabe mods now run on either loader. Update all Astrolabe mods together with this release.
 
+## 0.5.17.1
+跟进上游 0.5.16 与 0.5.17，并把新增界面文本完整汉化。把 zip 解压到 Melvor Idle 2 游戏目录即可，安装方式与上游相同；先关游戏。
+
+- 新增内容汉化：航线 0.17.0 的多目标（+ 或）、条件（+ 仅当）、新目标（剩余数量、金币、其他货币）、材料新选项「使用仓库中现有的，用完再采集更多」、分组默认折叠与拖拽落点预览、「停止步骤」按钮、Shift+点击队列按钮快速添加、分享代码 CRS2:；航线 0.16.7 的次数统计修正；货舱 0.7.6 的「不在仓库」标签页与「清除所有规则」；望远镜 0.5.7 的面板层级修正；加载器 0.5.16。
+- 版本号：0.5.17.1（上游 0.5.17 + 汉化修订 1）；航线 0.17.0.1、货舱 0.7.6.1、望远镜 0.5.7.1。
+
 ## 0.5.17
 - Course 0.17.0: a step can have several goals. Press "+ or" in Add a step: "until Fishing level 40, or 500 shrimp, or 2 hours", and the first one reached ends it.
 - Course 0.17.0: a step can have conditions. Press "+ only if": a skill's level, how many of an item the bank has, one item against another, or a currency. When they don't hold as the step's turn comes, it is skipped or waits, as you choose.

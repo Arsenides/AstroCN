@@ -259,7 +259,7 @@ static class Opener
 
     // A step that was skipped or passed over didn't do what it says: it opens nothing. Nor can one be counted on that
     // may end on another goal, or not run at all because of its conditions.
-    static bool Opens(Step s) => !s.PassedOver && s.State is not ("skipped" or "stopped") && s.Or.Count == 0 && s.OnlyIf.Count == 0;
+    static bool Opens(Step s) => !s.PassedOver && s.State is not ("已跳过" or "已停止") && s.Or.Count == 0 && s.OnlyIf.Count == 0;
 
     static bool Covered(Game game, Condition c, List<Step> earlier) => c switch
     {
